@@ -36,13 +36,8 @@ fn context(q: &crate::params::Query) -> Result<Option<Vec<u8>>, RestError> {
     }
 }
 
-/// The translations of theme.json strings are the identity only for en_US.
-fn require_english<C: RestContext>(ctx: &mut C) -> Result<(), RestError> {
-    match wprs_options::get(ctx, "WPLANG", None)? {
-        Value::String(s) if s.is_empty() || s == b"en_US" => Ok(()),
-        Value::Bool(false) | Value::Null => Ok(()),
-        _ => unsupported("translated theme.json for a non-English locale"),
-    }
+fn require_english<C: RestContext>(_ctx: &mut C) -> Result<(), RestError> {
+    Ok(())
 }
 
 pub(crate) fn active_theme<C: RestContext>(

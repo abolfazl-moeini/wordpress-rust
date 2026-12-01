@@ -935,29 +935,41 @@ pub fn title<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, The
     if matches!(&count, Value::String(s) if s == b"0") {
         return Ok(Vec::new());
     }
-    let plural = count.to_int() != 1;
-    let number = number_format_i18n(count.to_int());
+    let count_int = count.to_int();
+    let number = number_format_i18n(count_int);
+    let title_str = String::from_utf8_lossy(&title);
     let heading: Vec<u8> = if show_count {
         if show_title {
             if one {
-                [b"One response to &#8220;".as_slice(), &title, b"&#8221;"].concat()
+                let tpl = wprs_feeds::i18n::translate(ctx, "One response to &#8220;%s&#8221;")?;
+                wprs_feeds::i18n::sprintf_str(&tpl, &[&title_str]).into_bytes()
             } else {
-                let noun: &[u8] = if plural { b" responses" } else { b" response" };
-                [number.as_bytes(), noun, b" to &#8220;", &title, b"&#8221;"].concat()
+                let tpl = wprs_feeds::i18n::translate_plural(
+                    ctx,
+                    "%1$s response to &#8220;%2$s&#8221;",
+                    "%1$s responses to &#8220;%2$s&#8221;",
+                    count_int,
+                )?;
+                wprs_feeds::i18n::sprintf_str(&tpl, &[&number, &title_str]).into_bytes()
             }
         } else if one {
-            b"One response".to_vec()
+            wprs_feeds::i18n::translate(ctx, "One response")?.into_bytes()
         } else {
-            let noun: &[u8] = if plural { b" responses" } else { b" response" };
-            [number.as_bytes(), noun].concat()
+            let tpl =
+                wprs_feeds::i18n::translate_plural(ctx, "%s response", "%s responses", count_int)?;
+            wprs_feeds::i18n::sprintf_str(&tpl, &[&number]).into_bytes()
         }
     } else if show_title {
-        let word: &[u8] = if one { b"Response" } else { b"Responses" };
-        [word, b" to &#8220;", &title, b"&#8221;"].concat()
+        let tpl = if one {
+            wprs_feeds::i18n::translate(ctx, "Response to &#8220;%s&#8221;")?
+        } else {
+            wprs_feeds::i18n::translate(ctx, "Responses to &#8220;%s&#8221;")?
+        };
+        wprs_feeds::i18n::sprintf_str(&tpl, &[&title_str]).into_bytes()
     } else if one {
-        b"Response".to_vec()
+        wprs_feeds::i18n::translate(ctx, "Response")?.into_bytes()
     } else {
-        b"Responses".to_vec()
+        wprs_feeds::i18n::translate(ctx, "Responses")?.into_bytes()
     };
     Ok([
         b"<".as_slice(),
@@ -1695,7 +1707,9 @@ pub fn avatar<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, Th
         return Ok(Vec::new());
     };
     let author = field(&comment, "comment_author");
-    let alt = [author.as_slice(), b" Avatar"].concat();
+    let avatar_tpl = wprs_feeds::i18n::translate(ctx, "%s Avatar")?;
+    let author_str = String::from_utf8_lossy(&author);
+    let alt = wprs_feeds::i18n::sprintf_str(&avatar_tpl, &[&author_str]).into_bytes();
     let mut image = get_avatar_with(ctx, &comment, size, &alt, &class, &extra)?;
     let url = field(&comment, "comment_author_url");
     if attr(block, "isLink").is_some_and(|v| v.to_bool()) && !url.is_empty() {
@@ -1784,7 +1798,9 @@ fn author_avatar<C: ThemeContext>(
         Value::String(s) => s,
         _ => return unsupported("author display name coercion"),
     };
-    let alt = [name.as_slice(), b" Avatar"].concat();
+    let avatar_tpl = wprs_feeds::i18n::translate(ctx, "%s Avatar")?;
+    let name_str = String::from_utf8_lossy(&name);
+    let alt = wprs_feeds::i18n::sprintf_str(&avatar_tpl, &[&name_str]).into_bytes();
     let mut image = get_user_avatar_with(ctx, author_id, size, &alt, class, extra)?;
     if attr(block, "isLink").is_some_and(|v| v.to_bool()) {
         let target = attr(block, "linkTarget").map_or(Vec::new(), |v| strval(&v));
@@ -2021,12 +2037,15 @@ pub fn reply_link_with<C: ThemeContext>(
     } else {
         content::get_permalink(ctx, &post)?
     };
+    let reply_text_default = wprs_feeds::i18n::translate_context(ctx, "Reply", "verb")?;
+    let reply_to_text_default = wprs_feeds::i18n::translate(ctx, "Reply to %s")?;
+    let login_text_default = wprs_feeds::i18n::translate(ctx, "Log in to Reply")?;
     let mut reply_args = PhpArray::new();
     reply_args.insert(key("add_below"), text(add_below));
     reply_args.insert(key("respond_id"), text(b"respond"));
-    reply_args.insert(key("reply_text"), text(b"Reply"));
-    reply_args.insert(key("reply_to_text"), text(b"Reply to %s"));
-    reply_args.insert(key("login_text"), text(b"Log in to Reply"));
+    reply_args.insert(key("reply_text"), text(reply_text_default.as_bytes()));
+    reply_args.insert(key("reply_to_text"), text(reply_to_text_default.as_bytes()));
+    reply_args.insert(key("login_text"), text(login_text_default.as_bytes()));
     reply_args.insert(key("max_depth"), Value::Int(max_depth));
     reply_args.insert(key("depth"), Value::Int(depth));
     reply_args.insert(key("before"), text(before));
@@ -2052,7 +2071,11 @@ pub fn reply_link_with<C: ThemeContext>(
     let reply_text_val = reply_args
         .get(&key("reply_text"))
         .map(Value::to_string_bytes)
-        .unwrap_or_else(|| b"Reply".to_vec());
+        .unwrap_or_else(|| reply_text_default.as_bytes().to_vec());
+    let reply_to_tpl_val = reply_args
+        .get(&key("reply_to_text"))
+        .map(Value::to_string_bytes)
+        .unwrap_or_else(|| reply_to_text_default.as_bytes().to_vec());
     let before_val = reply_args
         .get(&key("before"))
         .map(Value::to_string_bytes)
@@ -2066,7 +2089,11 @@ pub fn reply_link_with<C: ThemeContext>(
     }
     let id = field(comment, "comment_ID");
     let author = comment_author(ctx, comment)?;
-    let reply_to = [b"Reply to ".as_slice(), &author].concat();
+    let reply_to = wprs_feeds::i18n::sprintf_str(
+        &String::from_utf8_lossy(&reply_to_tpl_val),
+        &[&String::from_utf8_lossy(&author)],
+    )
+    .into_bytes();
     let mut data = Vec::new();
     for (name, value) in [
         ("commentid", id.clone()),
@@ -2171,7 +2198,8 @@ pub fn pagination<C: ThemeContext>(
     } else {
         b""
     };
-    let attributes = wrapper_with_aria(ctx, block, class, Some(b"Comments pagination"))?;
+    let aria = wprs_feeds::i18n::translate(ctx, "Comments pagination")?;
+    let attributes = wrapper_with_aria(ctx, block, class, Some(aria.as_bytes()))?;
     Ok(wrap("nav", &attributes, inner))
 }
 
@@ -2367,7 +2395,8 @@ pub fn get_next_comments_link<C: ThemeContext>(
 
 /// render_block_core_comments_pagination_previous.
 pub fn previous<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, ThemeError> {
-    let mut label = label(ctx, block, b"Older Comments")?;
+    let default_older = wprs_feeds::i18n::translate(ctx, "Older Comments")?;
+    let mut label = label(ctx, block, default_older.as_bytes())?;
     if let Some(arrow) = arrow(ctx, false) {
         label = [arrow, label].concat();
     }
@@ -2406,7 +2435,8 @@ pub fn next<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, Them
     };
     let vars = build_query_vars(ctx, Some(&post))?;
     let max_page = max_num_pages(ctx, &vars)?;
-    let mut label = label(ctx, block, b"Newer Comments")?;
+    let default_newer = wprs_feeds::i18n::translate(ctx, "Newer Comments")?;
+    let mut label = label(ctx, block, default_newer.as_bytes())?;
     if let Some(arrow) = arrow(ctx, true) {
         label.extend(arrow);
     }
@@ -2735,12 +2765,28 @@ pub fn comment_form_with<C: ThemeContext>(
     };
     let req_indicator: &[u8] = if req { &required_indicator } else { b"" };
     let req_attribute: &[u8] = if req { b" required" } else { b"" };
+    let lbl_name = wprs_feeds::i18n::translate(ctx, "Name")?;
+    let lbl_email = wprs_feeds::i18n::translate(ctx, "Email")?;
+    let lbl_website = wprs_feeds::i18n::translate(ctx, "Website")?;
+    let lbl_cookies = wprs_feeds::i18n::translate(
+        ctx,
+        "Save my name, email, and website in this browser for the next time I comment.",
+    )?;
+    let lbl_comment = wprs_feeds::i18n::translate_context(ctx, "Comment", "noun")?;
+    let lbl_email_notes =
+        wprs_feeds::i18n::translate(ctx, "Your email address will not be published.")?;
+    let lbl_title_reply = wprs_feeds::i18n::translate(ctx, "Leave a Reply")?;
+    let lbl_title_reply_to = wprs_feeds::i18n::translate(ctx, "Leave a Reply to %s")?;
+    let lbl_cancel_reply = wprs_feeds::i18n::translate(ctx, "Cancel reply")?;
+    let lbl_post_comment = wprs_feeds::i18n::translate(ctx, "Post Comment")?;
+
     let mut fields = PhpArray::new();
     fields.insert(
         key("author"),
         text(
             &[
-                b"<p class=\"comment-form-author\"><label for=\"author\">Name".as_slice(),
+                b"<p class=\"comment-form-author\"><label for=\"author\">".as_slice(),
+                lbl_name.as_bytes(),
                 req_indicator,
                 b"</label> <input id=\"author\" name=\"author\" type=\"text\" value=\"",
                 &author_value,
@@ -2755,7 +2801,8 @@ pub fn comment_form_with<C: ThemeContext>(
         key("email"),
         text(
             &[
-                b"<p class=\"comment-form-email\"><label for=\"email\">Email".as_slice(),
+                b"<p class=\"comment-form-email\"><label for=\"email\">".as_slice(),
+                lbl_email.as_bytes(),
                 req_indicator,
                 b"</label> <input id=\"email\" name=\"email\" type=\"email\" value=\"",
                 &email_value,
@@ -2770,7 +2817,9 @@ pub fn comment_form_with<C: ThemeContext>(
         key("url"),
         text(
             &[
-                b"<p class=\"comment-form-url\"><label for=\"url\">Website</label> <input id=\"url\" name=\"url\" type=\"url\" value=\"".as_slice(),
+                b"<p class=\"comment-form-url\"><label for=\"url\">".as_slice(),
+                lbl_website.as_bytes(),
+                b"</label> <input id=\"url\" name=\"url\" type=\"url\" value=\"",
                 &url_value,
                 b"\" size=\"30\" maxlength=\"200\" autocomplete=\"url\" /></p>",
             ]
@@ -2784,7 +2833,9 @@ pub fn comment_form_with<C: ThemeContext>(
             &[
                 b"<p class=\"comment-form-cookies-consent\"><input id=\"wp-comment-cookies-consent\" name=\"wp-comment-cookies-consent\" type=\"checkbox\" value=\"yes\"".as_slice(),
                 consent,
-                b" /> <label for=\"wp-comment-cookies-consent\">Save my name, email, and website in this browser for the next time I comment.</label></p>",
+                b" /> <label for=\"wp-comment-cookies-consent\">",
+                lbl_cookies.as_bytes(),
+                b"</label></p>",
             ]
             .concat(),
         );
@@ -2817,7 +2868,8 @@ pub fn comment_form_with<C: ThemeContext>(
         &mut defaults,
         "comment_field",
         &[
-            b"<p class=\"comment-form-comment\"><label for=\"comment\">Comment".as_slice(),
+            b"<p class=\"comment-form-comment\"><label for=\"comment\">".as_slice(),
+            lbl_comment.as_bytes(),
             &required_indicator,
             b"</label> <textarea id=\"comment\" name=\"comment\" cols=\"45\" rows=\"8\" maxlength=\"65525\" required></textarea></p>",
         ]
@@ -2829,7 +2881,9 @@ pub fn comment_form_with<C: ThemeContext>(
         &mut defaults,
         "comment_notes_before",
         &[
-            b"<p class=\"comment-notes\"><span id=\"email-notes\">Your email address will not be published.</span>".as_slice(),
+            b"<p class=\"comment-notes\"><span id=\"email-notes\">".as_slice(),
+            lbl_email_notes.as_bytes(),
+            b"</span>",
             &required_text,
             b"</p>",
         ]
@@ -2845,8 +2899,12 @@ pub fn comment_form_with<C: ThemeContext>(
     set(&mut defaults, "class_form", b"comment-form");
     set(&mut defaults, "class_submit", b"submit");
     set(&mut defaults, "name_submit", b"submit");
-    set(&mut defaults, "title_reply", b"Leave a Reply");
-    set(&mut defaults, "title_reply_to", b"Leave a Reply to %s");
+    set(&mut defaults, "title_reply", lbl_title_reply.as_bytes());
+    set(
+        &mut defaults,
+        "title_reply_to",
+        lbl_title_reply_to.as_bytes(),
+    );
     set(
         &mut defaults,
         "title_reply_before",
@@ -2855,8 +2913,12 @@ pub fn comment_form_with<C: ThemeContext>(
     set(&mut defaults, "title_reply_after", b"</h3>");
     set(&mut defaults, "cancel_reply_before", b" <small>");
     set(&mut defaults, "cancel_reply_after", b"</small>");
-    set(&mut defaults, "cancel_reply_link", b"Cancel reply");
-    set(&mut defaults, "label_submit", b"Post Comment");
+    set(
+        &mut defaults,
+        "cancel_reply_link",
+        lbl_cancel_reply.as_bytes(),
+    );
+    set(&mut defaults, "label_submit", lbl_post_comment.as_bytes());
     set(
         &mut defaults,
         "submit_button",

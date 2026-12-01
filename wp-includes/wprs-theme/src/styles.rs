@@ -98,8 +98,38 @@ impl Styles {
     }
 }
 
+#[allow(dead_code)]
 pub(crate) fn block_style(handle: &str, site: &[u8]) -> Option<Style> {
+    block_style_for(handle, site, false)
+}
+
+pub(crate) fn block_style_for(handle: &str, site: &[u8], rtl: bool) -> Option<Style> {
     let name = handle.strip_prefix("wp-block-")?;
+    let rtl_entry = if rtl {
+        crate::assets::BLOCK_STYLES_RTL
+            .iter()
+            .find(|(n, _)| *n == name)
+    } else {
+        None
+    };
+    if let Some((_, css)) = rtl_entry {
+        return Some(Style {
+            handle: handle.into(),
+            src: Some(
+                [
+                    site,
+                    format!("/wp-includes/blocks/{name}/style-rtl.min.css").as_bytes(),
+                ]
+                .concat(),
+            ),
+            file: Some(css),
+            ver: "7.1.4".into(),
+            deps: Vec::new(),
+            after: Vec::new(),
+            inlined_src: None,
+            media: None,
+        });
+    }
     let Some((_, css)) = crate::assets::BLOCK_STYLES.iter().find(|(n, _)| *n == name) else {
         // register_block_style_handle registers a core block without a
         // style file with src false: enqueued, but it prints nothing.
@@ -143,12 +173,18 @@ pub(crate) fn style_tag<C: ThemeContext>(
         };
         let href = [&base, src.as_slice(), b"?ver=", style.ver.as_bytes()].concat();
         let href = esc_url(ctx, &href)?;
+        let id_suffix = if src.ends_with(b"-rtl.min.css") || src.ends_with(b"-rtl.css") {
+            b"-rtl-css".as_slice()
+        } else {
+            b"-css".as_slice()
+        };
         let id = esc_attr(ctx, style.handle.as_bytes())?;
         out.extend(
             [
                 b"<link rel='stylesheet' id='".as_slice(),
                 &id,
-                b"-css' href='",
+                id_suffix,
+                b"' href='",
                 &href,
                 b"' media='",
                 &esc_attr(ctx, style.media.as_deref().unwrap_or("all").as_bytes())?,

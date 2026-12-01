@@ -4,7 +4,7 @@
 //! Tag sort and cloud data filter callbacks and translated locales refuse.
 use crate::blocks::{escape_html, escaped, wrapper};
 use crate::term_query::{TermArgs, get_terms};
-use crate::widgets::{attributes, default_locale, get, require_unhooked, strval, unsupported};
+use crate::widgets::{attributes, get, require_unhooked, strval, unsupported};
 use crate::{ThemeContext, ThemeError};
 use std::cmp::Ordering;
 use wprs_blocks::Block;
@@ -262,11 +262,10 @@ fn generate<C: ThemeContext>(
     {
         let id = content::field(tag, "term_id");
         let name = content::field(tag, "name");
-        let formatted = format!(
-            "{} {}",
-            crate::comments::number_format_i18n(*real_count),
-            if *real_count == 1 { "item" } else { "items" }
-        );
+        let num_str = crate::comments::number_format_i18n(*real_count);
+        let plural_tpl =
+            wprs_feeds::i18n::translate_plural(ctx, "%s item", "%s items", *real_count)?;
+        let formatted = wprs_feeds::i18n::sprintf_str(&plural_tpl, &[&num_str]);
         let role: &[u8] = if url == b"#" {
             b" role=\"button\""
         } else {
@@ -310,7 +309,6 @@ fn generate<C: ThemeContext>(
 }
 
 pub fn render<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, ThemeError> {
-    default_locale(ctx)?;
     require_unhooked(
         ctx,
         &[

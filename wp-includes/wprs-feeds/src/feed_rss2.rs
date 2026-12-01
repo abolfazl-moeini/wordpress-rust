@@ -47,7 +47,7 @@ fn bloginfo_raw<C: FeedContext>(ctx: &mut C, show: &str) -> Result<Vec<u8>, Feed
         "name" => option(ctx, "blogname")?,
         "description" => option(ctx, "blogdescription")?,
         "version" => ctx.version().as_bytes().to_vec(),
-        "language" => b"en-US".to_vec(),
+        "language" => crate::i18n::bcp47_language(ctx)?.into_bytes(),
         "html_type" => option(ctx, "html_type")?,
         "comments_atom_url" => crate::permalinks::get_feed_link(ctx, "comments_atom")?,
         _ => return unsupported(format!("get_bloginfo('{show}')")),
@@ -623,7 +623,23 @@ fn invalid_feed<C: FeedContext>(ctx: &mut C, wp: &Wp) -> Result<Response, FeedEr
         "Cache-Control".into(),
         "no-cache, must-revalidate, max-age=0, no-store, private".into(),
     ));
-    let body = b"<error>\n    <code>wp_die</code>\n    <title><![CDATA[WordPress &amp;rsaquo; Error]]></title>\n    <message><![CDATA[&lt;strong&gt;Error:&lt;/strong&gt; This is not a valid feed template.]]></message>\n    <data>\n        <status>404</status>\n    </data>\n</error>\n".to_vec();
+    let wp_die_title = crate::i18n::translate(ctx, "WordPress &rsaquo; Error")?;
+    let wp_die_title_esc = wp_die_title
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;");
+    let msg_html = crate::i18n::translate(
+        ctx,
+        "<strong>Error:</strong> This is not a valid feed template.",
+    )?;
+    let msg_esc = msg_html
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;");
+    let body = format!(
+        "<error>\n    <code>wp_die</code>\n    <title><![CDATA[{wp_die_title_esc}]]></title>\n    <message><![CDATA[{msg_esc}]]></message>\n    <data>\n        <status>404</status>\n    </data>\n</error>\n"
+    )
+    .into_bytes();
     Ok(Response {
         status: 404,
         headers,

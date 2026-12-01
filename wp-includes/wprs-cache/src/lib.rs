@@ -3,12 +3,18 @@
 //! its invalidation policy are a separate layer, not implicit in this cache.
 
 pub mod cache_compat;
+pub mod shared;
+
+pub use shared::{
+    EpochStamp, PersistentCache, SharedCacheConfig, SharedCacheStats, SharedGroup,
+    SharedObjectCache,
+};
 
 use std::{
     collections::{HashMap, HashSet},
     error::Error,
     fmt,
-    sync::LazyLock,
+    sync::{Arc, LazyLock},
 };
 use wprs_php::{Key, PhpArray, Value};
 
@@ -95,6 +101,9 @@ pub struct ObjectCache {
     pub hits: u64,
     pub misses: u64,
     options_version: u64,
+    shared: Option<Arc<dyn PersistentCache>>,
+    shared_epochs: [EpochStamp; SharedGroup::COUNT],
+    shared_alloptions: Option<Arc<Value>>,
 }
 
 fn raw_group(group: &[u8]) -> Key {
@@ -122,6 +131,106 @@ impl ObjectCache {
             blog_id,
             ..Self::default()
         }
+    }
+
+    /// Construct a request-local cache backed by a process-wide
+    /// [`PersistentCache`] for single-site DB-backed groups.
+    pub fn with_shared(
+        multisite: bool,
+        blog_id: i64,
+        shared: Option<Arc<dyn PersistentCache>>,
+    ) -> Self {
+        let shared_epochs = shared
+            .as_ref()
+            .map(|cache| cache.all_epochs())
+            .unwrap_or_default();
+        Self {
+            multisite,
+            blog_id,
+            shared,
+            shared_epochs,
+            ..Self::default()
+        }
+    }
+
+    #[inline]
+    fn active_shared(&self) -> Option<&Arc<dyn PersistentCache>> {
+        if self.multisite {
+            None
+        } else {
+            self.shared.as_ref()
+        }
+    }
+
+    #[inline]
+    fn refresh_shared_epoch(&mut self, group: SharedGroup) {
+        if !self.multisite
+            && let Some(shared) = &self.shared
+        {
+            self.shared_epochs[group.index()] = shared.epoch(group);
+        }
+    }
+
+    /// Explicitly invalidate the shared `options` group (called by option write
+    /// paths in addition to the database write observer).
+    pub fn invalidate_shared_options(&mut self) {
+        self.shared_alloptions = None;
+        if let Some(shared) = self.active_shared() {
+            shared.invalidate_group(SharedGroup::Options);
+        }
+    }
+
+    /// Populate `alloptions` from a database read. When `shareable` is true
+    /// (i.e. no `pre_cache_alloptions` filter mutated the array), stores the
+    /// `Arc<Value>` in the shared L2 cache with epoch validation and reuses it
+    /// in L1 without cloning.
+    pub fn add_alloptions(&mut self, value: Value, shareable: bool) -> bool {
+        if self.suspended_additions {
+            return false;
+        }
+        static OPTIONS_GROUP: LazyLock<Key> = LazyLock::new(|| Key::String(b"options".to_vec()));
+        static ALLOPTIONS_KEY: LazyLock<Key> =
+            LazyLock::new(|| Key::String(b"alloptions".to_vec()));
+        if !self.multisite
+            && shareable
+            && let Some(shared) = &self.shared
+        {
+            let already = self.shared_alloptions.is_some()
+                || self
+                    .groups
+                    .get(&OPTIONS_GROUP)
+                    .is_some_and(|g| g.contains_key(&ALLOPTIONS_KEY));
+            if already {
+                return false;
+            }
+            let arc = Arc::new(value);
+            shared.put_alloptions(
+                Arc::clone(&arc),
+                self.shared_epochs[SharedGroup::Options.index()],
+            );
+            self.shared_alloptions = Some(arc);
+            self.options_version = self.options_version.wrapping_add(1);
+            return true;
+        }
+        if self.multisite {
+            return self
+                .add(&Value::String(b"alloptions".to_vec()), value, b"options", 0)
+                .unwrap_or(false);
+        }
+        let already = self.shared_alloptions.is_some()
+            || self
+                .groups
+                .get(&OPTIONS_GROUP)
+                .is_some_and(|g| g.contains_key(&ALLOPTIONS_KEY));
+        if already {
+            return false;
+        }
+        self.groups
+            .entry(OPTIONS_GROUP.clone())
+            .or_default()
+            .insert(ALLOPTIONS_KEY.clone(), value);
+        self.options_version = self.options_version.wrapping_add(1);
+        true
     }
     /// wp-includes/class-wp-object-cache.php::is_valid_key. Invalid inputs return
     /// an explicit error for the eventual wp_cache_* wrapper's diagnostic hook.
@@ -155,9 +264,25 @@ impl ObjectCache {
         _expire: i64,
     ) -> Result<bool, InvalidKey> {
         let is_options = group == b"options";
-        let group = normalized_group(group);
-        let key = self.key(key, &group)?;
-        self.groups.entry(group).or_default().insert(key, data);
+        let group_key = normalized_group(group);
+        let id = self.key(key, &group_key)?;
+        if is_options && !self.multisite {
+            if matches!(&id, Key::String(b) if b.as_slice() == b"alloptions") {
+                self.shared_alloptions = None;
+            }
+            if let Some(shared) = &self.shared {
+                if matches!(&id, Key::String(b) if b.as_slice() == b"notoptions") {
+                    shared.put_option(
+                        b"notoptions".to_vec(),
+                        data.clone(),
+                        self.shared_epochs[SharedGroup::Options.index()],
+                    );
+                } else {
+                    shared.invalidate_group(SharedGroup::Options);
+                }
+            }
+        }
+        self.groups.entry(group_key).or_default().insert(id, data);
         if is_options {
             self.options_version = self.options_version.wrapping_add(1);
         }
@@ -174,14 +299,36 @@ impl ObjectCache {
         if self.suspended_additions {
             return Ok(false);
         }
+        let is_options = group == b"options";
         let normalized = normalized_group(group);
         let id = self.key(key, &normalized)?;
-        if self
-            .groups
-            .get(&normalized)
-            .is_some_and(|values| values.contains_key(&id))
+        let is_alloptions =
+            is_options && matches!(&id, Key::String(b) if b.as_slice() == b"alloptions");
+        if (is_alloptions && self.shared_alloptions.is_some())
+            || self
+                .groups
+                .get(&normalized)
+                .is_some_and(|values| values.contains_key(&id))
         {
             return Ok(false);
+        }
+        if is_options
+            && !self.multisite
+            && let Some(shared) = &self.shared
+            && let Key::String(bytes) = &id
+        {
+            let expected = self.shared_epochs[SharedGroup::Options.index()];
+            if bytes.as_slice() == b"alloptions" {
+                let arc = Arc::new(data);
+                shared.put_alloptions(Arc::clone(&arc), expected);
+                self.shared_alloptions = Some(arc);
+                self.options_version = self.options_version.wrapping_add(1);
+                return Ok(true);
+            }
+            shared.put_option(bytes.clone(), data.clone(), expected);
+            self.groups.entry(normalized).or_default().insert(id, data);
+            self.options_version = self.options_version.wrapping_add(1);
+            return Ok(true);
         }
         self.set(key, data, group, expire)
     }
@@ -195,10 +342,13 @@ impl ObjectCache {
     ) -> Result<bool, InvalidKey> {
         let normalized = normalized_group(group);
         let id = self.key(key, &normalized)?;
-        if !self
-            .groups
-            .get(&normalized)
-            .is_some_and(|values| values.contains_key(&id))
+        let is_alloptions =
+            group == b"options" && matches!(&id, Key::String(b) if b.as_slice() == b"alloptions");
+        if !(is_alloptions && self.shared_alloptions.is_some())
+            && !self
+                .groups
+                .get(&normalized)
+                .is_some_and(|values| values.contains_key(&id))
         {
             return Ok(false);
         }
@@ -224,11 +374,35 @@ impl ObjectCache {
         &mut self,
         key: &Value,
         group: &[u8],
-        _force: bool,
+        force: bool,
     ) -> Result<Option<&Value>, InvalidKey> {
-        let group = normalized_group(group);
-        let key = self.key(key, &group)?;
-        let value = self.groups.get(&group).and_then(|group| group.get(&key));
+        let is_options = group == b"options";
+        let group_key = normalized_group(group);
+        let id = self.key(key, &group_key)?;
+        if is_options && !self.multisite {
+            if matches!(&id, Key::String(b) if b.as_slice() == b"alloptions") {
+                return Ok(self.get_alloptions_ref(force));
+            }
+            if !self
+                .groups
+                .get(&group_key)
+                .is_some_and(|map| map.contains_key(&id))
+                && !force
+                && let Key::String(bytes) = &id
+                && let Some(shared) = &self.shared
+            {
+                if let Some(value) = shared.get_option(bytes) {
+                    self.groups
+                        .entry(group_key.clone())
+                        .or_default()
+                        .insert(id.clone(), value);
+                } else {
+                    self.shared_epochs[SharedGroup::Options.index()] =
+                        shared.epoch(SharedGroup::Options);
+                }
+            }
+        }
+        let value = self.groups.get(&group_key).and_then(|group| group.get(&id));
         if value.is_some() {
             self.hits += 1;
         } else {
@@ -252,16 +426,34 @@ impl ObjectCache {
                 .ok()
                 .flatten();
         }
-        let value = self
+        if self
             .groups
             .get(&OPTIONS_GROUP)
-            .and_then(|group| group.get(&ALLOPTIONS_KEY));
-        if value.is_some() {
+            .is_some_and(|group| group.contains_key(&ALLOPTIONS_KEY))
+        {
             self.hits += 1;
-        } else {
-            self.misses += 1;
+            return self
+                .groups
+                .get(&OPTIONS_GROUP)
+                .and_then(|group| group.get(&ALLOPTIONS_KEY));
         }
-        value
+        if self.shared_alloptions.is_some() {
+            self.hits += 1;
+            return self.shared_alloptions.as_deref();
+        }
+        if !force
+            && !self.multisite
+            && let Some(shared) = &self.shared
+        {
+            if let Some(arc) = shared.get_alloptions() {
+                self.shared_alloptions = Some(arc);
+                self.hits += 1;
+                return self.shared_alloptions.as_deref();
+            }
+            self.shared_epochs[SharedGroup::Options.index()] = shared.epoch(SharedGroup::Options);
+        }
+        self.misses += 1;
+        None
     }
 
     /// wp-includes/class-wp-object-cache.php::delete.
@@ -269,32 +461,57 @@ impl ObjectCache {
         let is_options = group == b"options";
         let normalized = normalized_group(group);
         let id = self.key(key, &normalized)?;
+        let mut removed_shared_alloptions = false;
+        if is_options && !self.multisite {
+            if matches!(&id, Key::String(b) if b.as_slice() == b"alloptions") {
+                removed_shared_alloptions = self.shared_alloptions.take().is_some();
+            }
+            if let Some(shared) = &self.shared {
+                shared.invalidate_group(SharedGroup::Options);
+            }
+        }
         if let Key::Int(numeric_id) = id {
             match group {
                 b"comment" => {
                     self.comments.remove(&numeric_id);
+                    if let Some(shared) = self.active_shared() {
+                        shared.remove_comment(numeric_id);
+                    }
                 }
                 b"posts" => {
                     self.posts.remove(&numeric_id);
+                    if let Some(shared) = self.active_shared() {
+                        shared.remove_post(numeric_id);
+                    }
                 }
                 b"terms" => {
                     self.terms.remove(&numeric_id);
+                    if let Some(shared) = self.active_shared() {
+                        shared.remove_term(numeric_id);
+                    }
                 }
                 b"users" => {
                     self.users.remove(&numeric_id);
+                    if let Some(shared) = self.active_shared() {
+                        shared.remove_user(numeric_id);
+                    }
                 }
                 _ => {
                     if let Some(meta_group) = MetaGroup::from_group(group) {
                         self.meta.remove(&(meta_group, numeric_id));
+                        if let Some(shared) = self.active_shared() {
+                            shared.remove_meta(meta_group, numeric_id);
+                        }
                     }
                 }
             }
         }
-        let removed = self
-            .groups
-            .get_mut(&normalized)
-            .and_then(|group| group.remove(&id))
-            .is_some();
+        let removed = removed_shared_alloptions
+            || self
+                .groups
+                .get_mut(&normalized)
+                .and_then(|group| group.remove(&id))
+                .is_some();
         if removed && is_options {
             self.options_version = self.options_version.wrapping_add(1);
         }
@@ -311,6 +528,7 @@ impl ObjectCache {
     ) -> Result<Value, InvalidKey> {
         if group == b"options" {
             self.options_version = self.options_version.wrapping_add(1);
+            self.invalidate_shared_options();
         }
         let group = normalized_group(group);
         let key = self.key(key, &group)?;
@@ -397,6 +615,7 @@ impl ObjectCache {
     /// wp-includes/class-wp-object-cache.php::flush; cache.php::wp_cache_flush_runtime.
     pub fn flush(&mut self) -> bool {
         self.options_version = self.options_version.wrapping_add(1);
+        self.shared_alloptions = None;
         self.groups.clear();
         self.last_changed.clear();
         self.comments.clear();
@@ -409,6 +628,9 @@ impl ObjectCache {
         self.object_terms.clear();
         self.users.clear();
         self.user_by_login.clear();
+        if let Some(shared) = self.active_shared() {
+            shared.flush();
+        }
         true
     }
     /// wp-includes/class-wp-object-cache.php::flush_group. Unlike get/set, this
@@ -416,6 +638,7 @@ impl ObjectCache {
     pub fn flush_group(&mut self, group: &[u8]) -> bool {
         if group == b"options" {
             self.options_version = self.options_version.wrapping_add(1);
+            self.shared_alloptions = None;
         }
         let raw = raw_group(group);
         self.groups.remove(&raw);
@@ -440,6 +663,11 @@ impl ObjectCache {
                     self.object_terms.retain(|(t, _), _| t != tax);
                 }
             }
+        }
+        if let Some(shared) = self.active_shared()
+            && let Some(sg) = SharedGroup::from_group_bytes(group)
+        {
+            shared.invalidate_group(sg);
         }
         true
     }
@@ -490,6 +718,11 @@ impl ObjectCache {
     /// Uses a monotonic sequence token so two changes within the same
     /// microsecond always yield distinct salts.
     pub fn get_last_changed(&mut self, group: &[u8]) -> u64 {
+        if let Some(shared) = self.active_shared()
+            && let Some(sg) = SharedGroup::from_group_bytes(group)
+        {
+            return shared.last_changed(sg);
+        }
         let key = normalized_group(group);
         if let Some(&token) = self.last_changed.get(&key) {
             return token;
@@ -499,6 +732,14 @@ impl ObjectCache {
 
     /// wp-includes/functions.php::wp_cache_set_last_changed.
     pub fn set_last_changed(&mut self, group: &[u8]) -> u64 {
+        if let Some(shared) = self.active_shared()
+            && let Some(sg) = SharedGroup::from_group_bytes(group)
+        {
+            let token = shared.bump_last_changed(sg);
+            let normalized = normalized_group(group);
+            self.last_changed.insert(normalized, token);
+            return token;
+        }
         self.last_changed_seq = self.last_changed_seq.saturating_add(1);
         let token = self.last_changed_seq;
         let normalized = normalized_group(group);
@@ -563,45 +804,73 @@ impl ObjectCache {
     // --- Typed request-local core entity caches (mirrors WP object cache groups) ---
 
     pub fn get_comment(&mut self, id: i64) -> Option<CachedRow> {
-        match self.comments.get(&id) {
-            Some(row) => {
-                self.hits += 1;
-                Some(row.clone())
-            }
-            None => {
-                self.misses += 1;
-                None
-            }
+        if let Some(row) = self.comments.get(&id) {
+            self.hits += 1;
+            return Some(row.clone());
         }
+        if let Some(shared) = self.active_shared().cloned() {
+            if let Some(row) = shared.get_comment(id) {
+                self.comments.insert(id, row.clone());
+                self.hits += 1;
+                return Some(row);
+            }
+            self.refresh_shared_epoch(SharedGroup::Comments);
+        }
+        self.misses += 1;
+        None
     }
 
     pub fn has_comment(&self, id: i64) -> bool {
         self.comments.contains_key(&id)
+            || self
+                .active_shared()
+                .is_some_and(|shared| shared.contains_comment(id))
     }
 
     pub fn add_comment(&mut self, id: i64, row: CachedRow) {
         if self.suspended_additions {
             return;
         }
+        if let Some(shared) = self.active_shared() {
+            shared.put_comment(
+                id,
+                row.clone(),
+                self.shared_epochs[SharedGroup::Comments.index()],
+            );
+        }
         self.comments.entry(id).or_insert(row);
     }
 
     pub fn get_comment_query(&mut self, key: &str) -> Option<CommentQueryCacheEntry> {
         let salt = self.get_last_changed(b"comment");
-        match self.comment_queries.get(key) {
-            Some((stored_salt, entry)) if *stored_salt == salt => {
-                self.hits += 1;
-                Some(entry.clone())
-            }
-            _ => {
-                self.misses += 1;
-                None
-            }
+        if let Some((stored_salt, entry)) = self.comment_queries.get(key)
+            && *stored_salt == salt
+        {
+            self.hits += 1;
+            return Some(entry.clone());
         }
+        if let Some(shared) = self.active_shared().cloned() {
+            if let Some(entry) = shared.get_comment_query(key) {
+                self.comment_queries
+                    .insert(key.to_owned(), (salt, entry.clone()));
+                self.hits += 1;
+                return Some(entry);
+            }
+            self.refresh_shared_epoch(SharedGroup::Comments);
+        }
+        self.misses += 1;
+        None
     }
 
     pub fn set_comment_query(&mut self, key: String, entry: CommentQueryCacheEntry) {
         let salt = self.get_last_changed(b"comment");
+        if let Some(shared) = self.active_shared() {
+            shared.put_comment_query(
+                key.clone(),
+                entry.clone(),
+                self.shared_epochs[SharedGroup::Comments.index()],
+            );
+        }
         self.comment_queries.insert(key, (salt, entry));
     }
 
@@ -609,35 +878,55 @@ impl ObjectCache {
     pub fn clean_comment_cache(&mut self, ids: &[i64]) {
         for id in ids {
             self.comments.remove(id);
+            if let Some(shared) = self.active_shared() {
+                shared.remove_comment(*id);
+            }
         }
         self.set_last_changed(b"comment");
     }
 
     pub fn invalidate_all_comments(&mut self) {
         self.comments.clear();
+        if let Some(shared) = self.active_shared() {
+            shared.invalidate_group(SharedGroup::Comments);
+        }
         self.set_last_changed(b"comment");
     }
 
     pub fn get_post(&mut self, id: i64) -> Option<CachedRow> {
-        match self.posts.get(&id) {
-            Some(row) => {
-                self.hits += 1;
-                Some(row.clone())
-            }
-            None => {
-                self.misses += 1;
-                None
-            }
+        if let Some(row) = self.posts.get(&id) {
+            self.hits += 1;
+            return Some(row.clone());
         }
+        if let Some(shared) = self.active_shared().cloned() {
+            if let Some(row) = shared.get_post(id) {
+                self.posts.insert(id, row.clone());
+                self.hits += 1;
+                return Some(row);
+            }
+            self.refresh_shared_epoch(SharedGroup::Posts);
+        }
+        self.misses += 1;
+        None
     }
 
     pub fn has_post(&self, id: i64) -> bool {
         self.posts.contains_key(&id)
+            || self
+                .active_shared()
+                .is_some_and(|shared| shared.contains_post(id))
     }
 
     pub fn add_post(&mut self, id: i64, row: CachedRow) {
         if self.suspended_additions {
             return;
+        }
+        if let Some(shared) = self.active_shared() {
+            shared.put_post(
+                id,
+                row.clone(),
+                self.shared_epochs[SharedGroup::Posts.index()],
+            );
         }
         self.posts.entry(id).or_insert(row);
     }
@@ -651,16 +940,26 @@ impl ObjectCache {
         } else {
             vec![self.get_last_changed(b"posts")]
         };
-        match self.post_queries.get(key) {
-            Some((stored_salt, rows)) if *stored_salt == salt => {
+        if let Some((stored_salt, rows)) = self.post_queries.get(key)
+            && *stored_salt == salt
+        {
+            self.hits += 1;
+            return Some(rows.clone());
+        }
+        if let Some(shared) = self.active_shared().cloned() {
+            if let Some(rows) = shared.get_post_query(key, with_terms) {
+                self.post_queries
+                    .insert(key.to_owned(), (salt, rows.clone()));
                 self.hits += 1;
-                Some(rows.clone())
+                return Some(rows);
             }
-            _ => {
-                self.misses += 1;
-                None
+            self.refresh_shared_epoch(SharedGroup::Posts);
+            if with_terms {
+                self.refresh_shared_epoch(SharedGroup::Terms);
             }
         }
+        self.misses += 1;
+        None
     }
 
     pub fn set_post_query(&mut self, key: String, with_terms: bool, rows: Vec<CachedRow>) {
@@ -672,6 +971,15 @@ impl ObjectCache {
         } else {
             vec![self.get_last_changed(b"posts")]
         };
+        if let Some(shared) = self.active_shared() {
+            shared.put_post_query(
+                key.clone(),
+                with_terms,
+                rows.clone(),
+                self.shared_epochs[SharedGroup::Posts.index()],
+                with_terms.then_some(self.shared_epochs[SharedGroup::Terms.index()]),
+            );
+        }
         self.post_queries.insert(key, (salt, rows));
     }
 
@@ -680,103 +988,182 @@ impl ObjectCache {
         for id in ids {
             self.posts.remove(id);
             self.meta.remove(&(MetaGroup::Post, *id));
+            if let Some(shared) = self.active_shared() {
+                shared.remove_post(*id);
+            }
         }
         self.set_last_changed(b"posts");
     }
 
     pub fn invalidate_all_posts(&mut self) {
         self.posts.clear();
+        if let Some(shared) = self.active_shared() {
+            shared.invalidate_group(SharedGroup::Posts);
+        }
         self.set_last_changed(b"posts");
     }
 
     pub fn get_meta(&mut self, group: MetaGroup, object_id: i64) -> Option<&[MetaEntry]> {
         if self.meta.contains_key(&(group, object_id)) {
             self.hits += 1;
-            self.meta.get(&(group, object_id)).map(Vec::as_slice)
-        } else {
-            self.misses += 1;
-            None
+            return self.meta.get(&(group, object_id)).map(Vec::as_slice);
         }
+        if let Some(shared) = self.active_shared().cloned() {
+            if let Some(entries) = shared.get_meta(group, object_id) {
+                self.meta.insert((group, object_id), entries);
+                self.hits += 1;
+                return self.meta.get(&(group, object_id)).map(Vec::as_slice);
+            }
+            self.refresh_shared_epoch(SharedGroup::from_meta_group(group));
+        }
+        self.misses += 1;
+        None
     }
 
     pub fn has_meta(&self, group: MetaGroup, object_id: i64) -> bool {
         self.meta.contains_key(&(group, object_id))
+            || self
+                .active_shared()
+                .is_some_and(|shared| shared.contains_meta(group, object_id))
     }
 
     pub fn set_meta(&mut self, group: MetaGroup, object_id: i64, entries: MetaEntries) {
+        if let Some(shared) = self.active_shared() {
+            let sg = SharedGroup::from_meta_group(group);
+            shared.put_meta(
+                group,
+                object_id,
+                entries.clone(),
+                self.shared_epochs[sg.index()],
+            );
+        }
         self.meta.insert((group, object_id), entries);
     }
 
     pub fn clean_meta_cache(&mut self, group: MetaGroup, object_id: i64) {
         self.meta.remove(&(group, object_id));
+        if let Some(shared) = self.active_shared() {
+            shared.remove_meta(group, object_id);
+        }
     }
 
     pub fn invalidate_all_meta(&mut self, group: MetaGroup) {
         self.meta.retain(|(g, _), _| *g != group);
+        if let Some(shared) = self.active_shared() {
+            shared.invalidate_group(SharedGroup::from_meta_group(group));
+        }
     }
 
     pub fn get_term(&mut self, id: i64) -> Option<CachedRow> {
-        match self.terms.get(&id) {
-            Some(row) => {
-                self.hits += 1;
-                Some(row.clone())
-            }
-            None => {
-                self.misses += 1;
-                None
-            }
+        if let Some(row) = self.terms.get(&id) {
+            self.hits += 1;
+            return Some(row.clone());
         }
+        if let Some(shared) = self.active_shared().cloned() {
+            if let Some(row) = shared.get_term(id) {
+                self.terms.insert(id, row.clone());
+                self.hits += 1;
+                return Some(row);
+            }
+            self.refresh_shared_epoch(SharedGroup::Terms);
+        }
+        self.misses += 1;
+        None
     }
 
     pub fn has_term(&self, id: i64) -> bool {
         self.terms.contains_key(&id)
+            || self
+                .active_shared()
+                .is_some_and(|shared| shared.contains_term(id))
     }
 
     pub fn add_term(&mut self, id: i64, row: CachedRow) {
         if self.suspended_additions {
             return;
         }
+        if let Some(shared) = self.active_shared() {
+            shared.put_term(
+                id,
+                row.clone(),
+                self.shared_epochs[SharedGroup::Terms.index()],
+            );
+        }
         self.terms.entry(id).or_insert(row);
     }
 
     pub fn get_term_query(&mut self, key: &str) -> Option<Vec<CachedRow>> {
         let salt = self.get_last_changed(b"terms");
-        match self.term_queries.get(key) {
-            Some((stored_salt, rows)) if *stored_salt == salt => {
-                self.hits += 1;
-                Some(rows.clone())
-            }
-            _ => {
-                self.misses += 1;
-                None
-            }
+        if let Some((stored_salt, rows)) = self.term_queries.get(key)
+            && *stored_salt == salt
+        {
+            self.hits += 1;
+            return Some(rows.clone());
         }
+        if let Some(shared) = self.active_shared().cloned() {
+            if let Some(rows) = shared.get_term_query(key) {
+                self.term_queries
+                    .insert(key.to_owned(), (salt, rows.clone()));
+                self.hits += 1;
+                return Some(rows);
+            }
+            self.refresh_shared_epoch(SharedGroup::Terms);
+        }
+        self.misses += 1;
+        None
     }
 
     pub fn set_term_query(&mut self, key: String, rows: Vec<CachedRow>) {
         let salt = self.get_last_changed(b"terms");
+        if let Some(shared) = self.active_shared() {
+            shared.put_term_query(
+                key.clone(),
+                rows.clone(),
+                self.shared_epochs[SharedGroup::Terms.index()],
+            );
+        }
         self.term_queries.insert(key, (salt, rows));
     }
 
     pub fn get_object_terms(&mut self, taxonomy: &str, object_id: i64) -> Option<Vec<i64>> {
-        match self.object_terms.get(&(taxonomy.to_owned(), object_id)) {
-            Some(entry) => {
-                self.hits += 1;
-                Some(entry.term_ids.clone())
-            }
-            None => {
-                self.misses += 1;
-                None
-            }
+        if let Some(entry) = self.object_terms.get(&(taxonomy.to_owned(), object_id)) {
+            self.hits += 1;
+            return Some(entry.term_ids.clone());
         }
+        if let Some(shared) = self.active_shared().cloned() {
+            if let Some(term_ids) = shared.get_object_terms(taxonomy, object_id) {
+                self.object_terms.insert(
+                    (taxonomy.to_owned(), object_id),
+                    ObjectTermCacheEntry {
+                        term_ids: term_ids.clone(),
+                    },
+                );
+                self.hits += 1;
+                return Some(term_ids);
+            }
+            self.refresh_shared_epoch(SharedGroup::ObjectTerms);
+        }
+        self.misses += 1;
+        None
     }
 
     pub fn has_object_terms(&self, taxonomy: &str, object_id: i64) -> bool {
         self.object_terms
             .contains_key(&(taxonomy.to_owned(), object_id))
+            || self
+                .active_shared()
+                .is_some_and(|shared| shared.contains_object_terms(taxonomy, object_id))
     }
 
     pub fn set_object_terms(&mut self, taxonomy: &str, object_id: i64, term_ids: Vec<i64>) {
+        if let Some(shared) = self.active_shared() {
+            shared.put_object_terms(
+                taxonomy.to_owned(),
+                object_id,
+                term_ids.clone(),
+                self.shared_epochs[SharedGroup::ObjectTerms.index()],
+            );
+        }
         self.object_terms.insert(
             (taxonomy.to_owned(), object_id),
             ObjectTermCacheEntry { term_ids },
@@ -787,6 +1174,9 @@ impl ObjectCache {
         for id in ids {
             self.terms.remove(id);
             self.meta.remove(&(MetaGroup::Term, *id));
+            if let Some(shared) = self.active_shared() {
+                shared.remove_term(*id);
+            }
         }
         self.set_last_changed(b"terms");
     }
@@ -796,11 +1186,17 @@ impl ObjectCache {
             Some(tax) => {
                 for id in object_ids {
                     self.object_terms.remove(&(tax.to_owned(), *id));
+                    if let Some(shared) = self.active_shared() {
+                        shared.remove_object_terms(*id, Some(tax));
+                    }
                 }
             }
             None => {
                 for id in object_ids {
                     self.object_terms.retain(|(_, oid), _| oid != id);
+                    if let Some(shared) = self.active_shared() {
+                        shared.remove_object_terms(*id, None);
+                    }
                 }
             }
         }
@@ -810,29 +1206,48 @@ impl ObjectCache {
     pub fn invalidate_all_terms(&mut self) {
         self.terms.clear();
         self.object_terms.clear();
+        if let Some(shared) = self.active_shared() {
+            shared.invalidate_group(SharedGroup::Terms);
+            shared.invalidate_group(SharedGroup::ObjectTerms);
+        }
         self.set_last_changed(b"terms");
     }
 
     pub fn get_user(&mut self, id: i64) -> Option<CachedRow> {
-        match self.users.get(&id) {
-            Some(row) => {
-                self.hits += 1;
-                Some(row.clone())
-            }
-            None => {
-                self.misses += 1;
-                None
-            }
+        if let Some(row) = self.users.get(&id) {
+            self.hits += 1;
+            return Some(row.clone());
         }
+        if let Some(shared) = self.active_shared().cloned() {
+            if let Some(row) = shared.get_user(id) {
+                self.users.insert(id, row.clone());
+                self.hits += 1;
+                return Some(row);
+            }
+            self.refresh_shared_epoch(SharedGroup::Users);
+        }
+        self.misses += 1;
+        None
     }
 
     pub fn has_user(&self, id: i64) -> bool {
         self.users.contains_key(&id)
+            || self
+                .active_shared()
+                .is_some_and(|shared| shared.contains_user(id))
     }
 
     pub fn add_user(&mut self, id: i64, row: CachedRow, login: Option<Vec<u8>>) {
         if self.suspended_additions {
             return;
+        }
+        if let Some(shared) = self.active_shared() {
+            shared.put_user(
+                id,
+                row.clone(),
+                login.clone(),
+                self.shared_epochs[SharedGroup::Users.index()],
+            );
         }
         if let Some(login) = login {
             self.user_by_login.entry(login).or_insert(id);
@@ -841,22 +1256,29 @@ impl ObjectCache {
     }
 
     pub fn get_user_id_by_login(&mut self, login: &[u8]) -> Option<i64> {
-        match self.user_by_login.get(login) {
-            Some(&id) => {
-                self.hits += 1;
-                Some(id)
-            }
-            None => {
-                self.misses += 1;
-                None
-            }
+        if let Some(&id) = self.user_by_login.get(login) {
+            self.hits += 1;
+            return Some(id);
         }
+        if let Some(shared) = self.active_shared().cloned() {
+            if let Some(id) = shared.get_user_id_by_login(login) {
+                self.user_by_login.insert(login.to_vec(), id);
+                self.hits += 1;
+                return Some(id);
+            }
+            self.refresh_shared_epoch(SharedGroup::Users);
+        }
+        self.misses += 1;
+        None
     }
 
     pub fn clean_user_cache(&mut self, ids: &[i64]) {
         for id in ids {
             self.users.remove(id);
             self.meta.remove(&(MetaGroup::User, *id));
+            if let Some(shared) = self.active_shared() {
+                shared.remove_user(*id);
+            }
         }
         self.user_by_login.retain(|_, uid| !ids.contains(uid));
         self.set_last_changed(b"users");
@@ -865,6 +1287,9 @@ impl ObjectCache {
     pub fn invalidate_all_users(&mut self) {
         self.users.clear();
         self.user_by_login.clear();
+        if let Some(shared) = self.active_shared() {
+            shared.invalidate_group(SharedGroup::Users);
+        }
         self.set_last_changed(b"users");
     }
 }

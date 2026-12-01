@@ -21,10 +21,6 @@ fn plain(input: &[u8]) -> Result<&[u8], ThemeError> {
     Ok(input)
 }
 fn default_locale<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
-    let locale = wprs_options::get(ctx, "WPLANG", None)?;
-    if locale.to_bool() && locale != Value::String(b"en_US".to_vec()) {
-        return unsupported("localized navigation item labels");
-    }
     for hook in ["gettext", "gettext_with_context", "locale"] {
         if ctx.hooks().has(hook, None, None).to_bool() {
             return unsupported("translated navigation item callbacks");
@@ -119,9 +115,10 @@ pub fn home<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, Them
             && front != 0
             && front == queried)
         || (main.flags.is_home && posts != queried);
+    let home_default = wprs_feeds::i18n::translate(ctx, "Home")?.into_bytes();
     let label = string(block, "label")
         .filter(|s| !s.is_empty() && s != b"0")
-        .unwrap_or_else(|| b"Home".to_vec());
+        .unwrap_or(home_default);
     let description = string(block, "description").unwrap_or_default();
     let mut body = plain(&label)?.to_vec();
     if !description.is_empty() && description != b"0" {
@@ -289,7 +286,9 @@ pub fn submenu<C: ThemeContext>(
         classes.extend(b" current-menu-item");
     }
     let attrs = wrapper(ctx, block, &classes)?;
-    let aria = [label.as_slice(), b" submenu"].concat();
+    let submenu_tpl = wprs_feeds::i18n::translate(ctx, "%s submenu")?;
+    let label_str = String::from_utf8_lossy(&label);
+    let aria = wprs_feeds::i18n::sprintf_str(&submenu_tpl, &[&label_str]).into_bytes();
     let description = string(block, "description").filter(|s| !s.is_empty() && s != b"0");
     let mut html = [b"<li ".as_slice(), &attrs, b">"].concat();
     if open_on_click {
@@ -518,8 +517,17 @@ pub fn social<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, Th
     let data = services.get(service_name).unwrap_or(&services["share"]);
     let label = string(block, "label").unwrap_or_default();
     let label = wprs_php::functions::trim_default(&label);
+    let default_social_name;
     let label = if label.is_empty() || label == b"0" {
-        data["name"].as_str().unwrap().as_bytes()
+        let raw_name = data["name"].as_str().unwrap();
+        let ctx_tr =
+            wprs_feeds::i18n::translate_context(ctx, raw_name, "social link block variation name")?;
+        default_social_name = if ctx_tr != raw_name {
+            ctx_tr
+        } else {
+            wprs_feeds::i18n::translate(ctx, raw_name)?
+        };
+        default_social_name.as_bytes()
     } else {
         label
     };

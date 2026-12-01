@@ -9,25 +9,117 @@ pub mod session;
 
 use mysql::{OptsBuilder, Pool, PoolConstraints, PoolOpts, PooledConn, prelude::Queryable};
 use serde::{Deserialize, Serialize};
-use std::{error::Error, fmt, time::Duration};
+use std::{
+    collections::HashSet,
+    error::Error,
+    fmt,
+    sync::{Arc, OnceLock, RwLock},
+    time::Duration,
+};
 
 pub use date::WpDateTime;
 pub type OptionRows = Vec<(Vec<u8>, Vec<u8>)>;
 pub use session::{compatible_sql_modes, determine_charset};
 
+/// Callback invoked whenever a mutating SQL statement executes through
+/// [`Connection`], enabling process-wide caches to invalidate affected groups.
+pub type WriteObserver = Arc<dyn Fn(&str) + Send + Sync>;
+
+fn leading_sql_keyword(sql: &str) -> &str {
+    let mut rest = sql.trim_start();
+    while let Some(after) = rest.strip_prefix("/*") {
+        let Some(end) = after.find("*/") else {
+            break;
+        };
+        rest = after[end + 2..].trim_start();
+    }
+    rest.split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+        .next()
+        .unwrap_or("")
+}
+
+fn contains_ascii_icase(haystack: &str, needle: &str) -> bool {
+    let h = haystack.as_bytes();
+    let n = needle.as_bytes();
+    if n.is_empty() || h.len() < n.len() {
+        return false;
+    }
+    h.windows(n.len()).any(|w| w.eq_ignore_ascii_case(n))
+}
+
+fn sql_may_write(sql: &str) -> bool {
+    let kw = leading_sql_keyword(sql);
+    !(kw.eq_ignore_ascii_case("SELECT")
+        || kw.eq_ignore_ascii_case("SHOW")
+        || kw.eq_ignore_ascii_case("DESCRIBE")
+        || kw.eq_ignore_ascii_case("DESC")
+        || kw.eq_ignore_ascii_case("EXPLAIN")
+        || kw.eq_ignore_ascii_case("SET")
+        || kw.eq_ignore_ascii_case("USE"))
+}
+
+fn sql_may_dirty_session(sql: &str) -> bool {
+    let kw = leading_sql_keyword(sql);
+    if kw.eq_ignore_ascii_case("SET")
+        || kw.eq_ignore_ascii_case("USE")
+        || kw.eq_ignore_ascii_case("START")
+        || kw.eq_ignore_ascii_case("BEGIN")
+        || kw.eq_ignore_ascii_case("COMMIT")
+        || kw.eq_ignore_ascii_case("ROLLBACK")
+        || kw.eq_ignore_ascii_case("LOCK")
+        || kw.eq_ignore_ascii_case("UNLOCK")
+        || kw.eq_ignore_ascii_case("PREPARE")
+        || kw.eq_ignore_ascii_case("DEALLOCATE")
+        || kw.eq_ignore_ascii_case("SAVEPOINT")
+        || kw.eq_ignore_ascii_case("XA")
+        || kw.eq_ignore_ascii_case("FLUSH")
+        || kw.eq_ignore_ascii_case("RESET")
+    {
+        return true;
+    }
+    sql.contains(":=")
+        || contains_ascii_icase(sql, "temporary")
+        || contains_ascii_icase(sql, "get_lock")
+        || contains_ascii_icase(sql, "release_lock")
+}
+
 /// A checked-out pooled MySQL connection with optional per-request SQL
 /// counting and statement logging (zero-allocation when logging is off).
 pub struct Connection {
     inner: PooledConn,
+    conn_id: u32,
+    configured_connections: Arc<RwLock<HashSet<u32>>>,
+    write_observer: Option<WriteObserver>,
+    dirty_session: bool,
     query_count: usize,
     record_queries: bool,
     queries: Vec<String>,
 }
 
+impl Drop for Connection {
+    fn drop(&mut self) {
+        if self.dirty_session {
+            self.inner.reset_connection(true);
+            if let Ok(mut set) = self.configured_connections.write() {
+                set.remove(&self.conn_id);
+            }
+        }
+    }
+}
+
 impl Connection {
-    fn new(inner: PooledConn) -> Self {
+    fn new(
+        inner: PooledConn,
+        configured_connections: Arc<RwLock<HashSet<u32>>>,
+        write_observer: Option<WriteObserver>,
+    ) -> Self {
+        let conn_id = inner.as_ref().connection_id();
         Self {
             inner,
+            conn_id,
+            configured_connections,
+            write_observer,
+            dirty_session: false,
             query_count: 0,
             record_queries: false,
             queries: Vec::new(),
@@ -56,6 +148,21 @@ impl Connection {
         if self.record_queries {
             self.queries.push(sql.to_owned());
         }
+        if !self.dirty_session && sql_may_dirty_session(sql) {
+            self.dirty_session = true;
+        }
+    }
+
+    fn finish_sql<T>(&mut self, sql: &str, result: mysql::Result<T>) -> mysql::Result<T> {
+        if result.is_err() {
+            self.dirty_session = true;
+        }
+        if let Some(observer) = &self.write_observer
+            && sql_may_write(sql)
+        {
+            observer(sql);
+        }
+        result
     }
 
     fn query<T, Q>(&mut self, query: Q) -> mysql::Result<Vec<T>>
@@ -65,7 +172,8 @@ impl Connection {
     {
         let sql = query.as_ref();
         self.record(sql);
-        self.inner.query(sql)
+        let result = self.inner.query(sql);
+        self.finish_sql(sql, result)
     }
 
     fn query_first<T, Q>(&mut self, query: Q) -> mysql::Result<Option<T>>
@@ -75,7 +183,8 @@ impl Connection {
     {
         let sql = query.as_ref();
         self.record(sql);
-        self.inner.query_first(sql)
+        let result = self.inner.query_first(sql);
+        self.finish_sql(sql, result)
     }
 
     fn query_drop<Q>(&mut self, query: Q) -> mysql::Result<()>
@@ -84,7 +193,8 @@ impl Connection {
     {
         let sql = query.as_ref();
         self.record(sql);
-        self.inner.query_drop(sql)
+        let result = self.inner.query_drop(sql);
+        self.finish_sql(sql, result)
     }
 
     fn exec<T, Q, P>(&mut self, query: Q, params: P) -> mysql::Result<Vec<T>>
@@ -95,7 +205,8 @@ impl Connection {
     {
         let sql = query.as_ref();
         self.record(sql);
-        self.inner.exec(sql, params)
+        let result = self.inner.exec(sql, params);
+        self.finish_sql(sql, result)
     }
 
     fn exec_first<T, Q, P>(&mut self, query: Q, params: P) -> mysql::Result<Option<T>>
@@ -106,7 +217,8 @@ impl Connection {
     {
         let sql = query.as_ref();
         self.record(sql);
-        self.inner.exec_first(sql, params)
+        let result = self.inner.exec_first(sql, params);
+        self.finish_sql(sql, result)
     }
 
     fn exec_drop<Q, P>(&mut self, query: Q, params: P) -> mysql::Result<()>
@@ -116,7 +228,8 @@ impl Connection {
     {
         let sql = query.as_ref();
         self.record(sql);
-        self.inner.exec_drop(sql, params)
+        let result = self.inner.exec_drop(sql, params);
+        self.finish_sql(sql, result)
     }
 
     fn exec_batch<Q, P, I>(&mut self, query: Q, params: I) -> mysql::Result<()>
@@ -127,7 +240,8 @@ impl Connection {
     {
         let sql = query.as_ref();
         self.record(sql);
-        self.inner.exec_batch(sql, params)
+        let result = self.inner.exec_batch(sql, params);
+        self.finish_sql(sql, result)
     }
 
     fn last_insert_id(&self) -> u64 {
@@ -289,6 +403,9 @@ pub struct Database {
     charset: String,
     collate: String,
     timeout: Duration,
+    configured_connections: Arc<RwLock<HashSet<u32>>>,
+    cached_sql_mode: Arc<OnceLock<String>>,
+    write_observer: Option<WriteObserver>,
 }
 
 #[derive(Debug, Serialize)]
@@ -390,7 +507,11 @@ impl Database {
             .tcp_connect_timeout(Some(timeout))
             .read_timeout(Some(timeout))
             .write_timeout(Some(timeout))
-            .pool_opts(PoolOpts::default().with_constraints(constraints));
+            .pool_opts(
+                PoolOpts::default()
+                    .with_constraints(constraints)
+                    .with_reset_connection(false),
+            );
         let pool = Pool::new(options).map_err(|_| DbError::Connection)?;
         let (charset, collate) = determine_charset(&config.charset, &config.collate);
         let database = Self {
@@ -399,6 +520,9 @@ impl Database {
             charset,
             collate,
             timeout,
+            configured_connections: Arc::new(RwLock::new(HashSet::new())),
+            cached_sql_mode: Arc::new(OnceLock::new()),
+            write_observer: None,
         };
         let mut connection = database.connection()?;
         let version: String = connection
@@ -486,29 +610,75 @@ impl Database {
         result
     }
 
+    /// Attach a SQL write observer invoked after every non-read SQL statement
+    /// executed through connections checked out from this handle.
+    pub fn with_write_observer(&self, observer: WriteObserver) -> Self {
+        let mut cloned = self.clone();
+        cloned.write_observer = Some(observer);
+        cloned
+    }
+
+    /// Lightweight readiness check against the connection pool (`SELECT 1`).
+    pub fn ping(&self) -> Result<(), DbError> {
+        let mut conn = self.connection()?;
+        let _: Option<u8> = conn
+            .query_first("SELECT 1")
+            .map_err(|_| DbError::Connection)?;
+        Ok(())
+    }
+
     /// wp-includes/class-wpdb.php::set_charset and set_sql_mode default behavior.
-    /// Apply on EVERY checkout, including reused/reset connections. The hooks
-    /// subsystem will supply incompatible_sql_modes overrides when ported.
+    /// Already-configured clean pooled connections skip redundant `SET NAMES`
+    /// and `sql_mode` roundtrips; any connection whose session state is dirtied
+    /// (`SET`, `TEMPORARY`, transactions, locks, or errors) is reset on return
+    /// and re-configured on next checkout.
     pub fn connection(&self) -> Result<Connection, DbError> {
         let mut connection = Connection::new(
             self.pool
                 .try_get_conn(self.timeout)
                 .map_err(|_| DbError::Connection)?,
+            Arc::clone(&self.configured_connections),
+            self.write_observer.clone(),
         );
-        connection
-            .query_drop(format!(
-                "SET NAMES '{}' COLLATE '{}'",
-                self.charset, self.collate
-            ))
-            .map_err(|_| DbError::Query("Could not set database charset/collation"))?;
-        let modes: String = connection
-            .query_first("SELECT @@SESSION.sql_mode")
-            .map_err(|_| DbError::Query("Could not read database SQL modes"))?
-            .unwrap_or_default();
-        let modes = compatible_sql_modes(&modes).join(",");
-        connection
-            .exec_drop("SET SESSION sql_mode = ?", (modes,))
-            .map_err(|_| DbError::Query("Could not set compatible database SQL modes"))?;
+        let already_configured = self
+            .configured_connections
+            .read()
+            .is_ok_and(|set| set.contains(&connection.conn_id));
+        if !already_configured {
+            connection
+                .query_drop(format!(
+                    "SET NAMES '{}' COLLATE '{}'",
+                    self.charset, self.collate
+                ))
+                .map_err(|_| DbError::Query("Could not set database charset/collation"))?;
+            let modes = if let Some(cached) = self.cached_sql_mode.get() {
+                cached.clone()
+            } else {
+                let raw: String = connection
+                    .query_first("SELECT @@SESSION.sql_mode")
+                    .map_err(|_| DbError::Query("Could not read database SQL modes"))?
+                    .unwrap_or_default();
+                let computed = compatible_sql_modes(&raw).join(",");
+                let _ = self.cached_sql_mode.set(computed.clone());
+                computed
+            };
+            if modes
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b',')
+            {
+                connection
+                    .query_drop(format!("SET SESSION sql_mode = '{modes}'"))
+                    .map_err(|_| DbError::Query("Could not set compatible database SQL modes"))?;
+            } else {
+                connection
+                    .exec_drop("SET SESSION sql_mode = ?", (modes,))
+                    .map_err(|_| DbError::Query("Could not set compatible database SQL modes"))?;
+            }
+            connection.dirty_session = false;
+            if let Ok(mut set) = self.configured_connections.write() {
+                set.insert(connection.conn_id);
+            }
+        }
         // Reset stats after session initialization so Connection::query_count()
         // mirrors PHP's $wpdb->num_queries (queries executed after db_connect).
         connection.reset_query_stats();
@@ -1288,6 +1458,43 @@ mod tests {
             assert!(!supported_server(version));
         }
     }
+
+    #[test]
+    fn sql_write_and_dirty_session_classification() {
+        assert!(!sql_may_write("SELECT * FROM wp_posts WHERE ID = 1"));
+        assert!(!sql_may_write("  /* comment */ SELECT 1"));
+        assert!(!sql_may_write("SHOW FULL TABLES"));
+        assert!(!sql_may_write("SET NAMES 'utf8mb4'"));
+        assert!(sql_may_write(
+            "INSERT INTO wp_posts (post_title) VALUES ('hi')"
+        ));
+        assert!(sql_may_write("UPDATE wp_options SET option_value = 'x'"));
+        assert!(sql_may_write(
+            "DELETE FROM wp_comments WHERE comment_ID = 5"
+        ));
+        assert!(sql_may_write(
+            "REPLACE INTO wp_options VALUES (1, 'a', 'b', 'on')"
+        ));
+        assert!(sql_may_write("TRUNCATE TABLE wp_posts"));
+
+        assert!(!sql_may_dirty_session(
+            "SELECT * FROM wp_users WHERE user_email = 'alice@example.test'"
+        ));
+        assert!(!sql_may_dirty_session(
+            "UPDATE wp_posts SET post_title = 'ok' WHERE ID = 1"
+        ));
+        assert!(sql_may_dirty_session("SET @wprs_request_probe = 1"));
+        assert!(sql_may_dirty_session("SET NAMES latin1"));
+        assert!(sql_may_dirty_session(
+            "SET SESSION sql_mode = 'STRICT_ALL_TABLES'"
+        ));
+        assert!(sql_may_dirty_session(
+            "CREATE TEMPORARY TABLE `t` LIKE `wp_options`"
+        ));
+        assert!(sql_may_dirty_session("SELECT @x := 1"));
+        assert!(sql_may_dirty_session("SELECT GET_LOCK('a', 0)"));
+        assert!(sql_may_dirty_session("START TRANSACTION"));
+    }
 }
 
 /// A bound wpdb field value: `%s` bytes or `%d` integer.
@@ -1484,14 +1691,38 @@ impl Database {
         match std::str::from_utf8(sql) {
             Ok(text) => {
                 connection.record(text);
-                let result = connection.inner.query_iter(text).map_err(server)?;
-                collect_outcome(result).map_err(server)
+                let result = connection.inner.query_iter(text);
+                let outcome = match result {
+                    Ok(res) => collect_outcome(res).map_err(server),
+                    Err(e) => Err(server(e)),
+                };
+                if outcome.is_err() {
+                    connection.dirty_session = true;
+                }
+                if let Some(observer) = &connection.write_observer
+                    && sql_may_write(text)
+                {
+                    observer(text);
+                }
+                outcome
             }
             Err(_) => {
                 let (text, _) = split_invalid_literals(sql);
                 connection.record(&text);
-                let result = connection.inner.query_iter(text).map_err(server)?;
-                collect_outcome(result).map_err(server)
+                let result = connection.inner.query_iter(&text);
+                let outcome = match result {
+                    Ok(res) => collect_outcome(res).map_err(server),
+                    Err(e) => Err(server(e)),
+                };
+                if outcome.is_err() {
+                    connection.dirty_session = true;
+                }
+                if let Some(observer) = &connection.write_observer
+                    && sql_may_write(&text)
+                {
+                    observer(&text);
+                }
+                outcome
             }
         }
     }

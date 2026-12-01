@@ -56,11 +56,34 @@ pub fn parse_mysql_gmt(text: &[u8]) -> Option<i64> {
 }
 
 const DAYS: [&str; 7] = ["Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"];
+const DAYS_FULL: [&str; 7] = [
+    "Thursday",
+    "Friday",
+    "Saturday",
+    "Sunday",
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+];
 const MONTHS: [&str; 12] = [
     "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
 ];
+const MONTHS_FULL: [&str; 12] = [
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+];
 
-/// PHP gmdate() for the format characters D d j M n m Y y H G i s r and
+/// PHP gmdate() for the format characters D l d j F M n m Y y H G i s r and
 /// backslash escapes; other format characters return None.
 pub fn gmdate(format: &str, timestamp: i64) -> Option<String> {
     let mysql = gmdate_mysql(timestamp);
@@ -69,15 +92,18 @@ pub fn gmdate(format: &str, timestamp: i64) -> Option<String> {
     let (d, rest) = rest.split_once(' ')?;
     let mut parts = rest.split(':');
     let (h, i, s) = (parts.next()?, parts.next()?, parts.next()?);
-    let weekday = DAYS[timestamp.div_euclid(86_400).rem_euclid(7) as usize];
+    let wd_idx = timestamp.div_euclid(86_400).rem_euclid(7) as usize;
+    let weekday = DAYS[wd_idx];
     let month: usize = mo.parse().ok()?;
     let mut out = String::new();
     let mut chars = format.chars();
     while let Some(c) = chars.next() {
         match c {
             'D' => out.push_str(weekday),
+            'l' => out.push_str(DAYS_FULL[wd_idx]),
             'd' => out.push_str(d),
             'j' => out.push_str(d.trim_start_matches('0')),
+            'F' => out.push_str(MONTHS_FULL[month - 1]),
             'M' => out.push_str(MONTHS[month - 1]),
             'm' => out.push_str(mo),
             'n' => out.push_str(&month.to_string()),

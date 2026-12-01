@@ -7,7 +7,7 @@
 //! wp_hoist_late_printed_styles(), which moves the block styles printed at
 //! wp_footer into the HEAD through the template enhancement output buffer.
 use super::{echo, take_hook_error};
-use crate::styles::{Style, Styles, block_style, print_styles};
+use crate::styles::{Style, Styles, print_styles};
 use crate::{ThemeContext, ThemeError, page};
 use std::sync::Arc;
 use wprs_hooks::{Callback, apply_filters, do_action};
@@ -644,11 +644,7 @@ pub fn wp_style_add_rtl<C: ThemeContext>(ctx: &mut C, _handle: &str) -> Result<(
 }
 
 fn is_rtl<C: ThemeContext>(ctx: &mut C) -> Result<bool, ThemeError> {
-    let locale = page::option(ctx, "WPLANG")?;
-    if !locale.is_empty() && locale != b"en_US" {
-        return unsupported("localized theme assets");
-    }
-    Ok(false)
+    Ok(wprs_feeds::i18n::is_rtl(ctx)?)
 }
 
 /// wp_register_script( $handle, $src, $deps, $ver, $args ).
@@ -1528,7 +1524,8 @@ fn sync_block_styles<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
         if assets(ctx).styles.queue.contains(&handle) {
             continue;
         }
-        let Some(style) = block_style(&handle, &site) else {
+        let rtl = wprs_feeds::i18n::is_rtl(ctx)?;
+        let Some(style) = crate::styles::block_style_for(&handle, &site, rtl) else {
             return unsupported(format!("style handle {handle}"));
         };
         let styles = &mut assets(ctx).styles;

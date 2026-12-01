@@ -65,14 +65,17 @@ pub(crate) fn render<C: ThemeContext>(
         if ctx.hooks().has("wp_feed_options", None, None).to_bool() {
             return unsupported("wp_feed_options callbacks");
         }
-        return Ok(empty_feed_notice());
+        return empty_feed_notice(ctx);
     }
 
     let items = match fetch_feed_items(ctx, &raw_url)? {
         FetchOutcome::Error(msg) => {
             let escaped = escape_html(ctx, msg.as_bytes())?;
+            let rss_err = wprs_feeds::i18n::translate(ctx, "RSS Error:")?;
             return Ok([
-                b"<div class=\"components-placeholder\"><div class=\"notice notice-error\"><strong>RSS Error:</strong> ".as_slice(),
+                b"<div class=\"components-placeholder\"><div class=\"notice notice-error\"><strong>".as_slice(),
+                rss_err.as_bytes(),
+                b"</strong> ",
                 &escaped,
                 b"</div></div>",
             ]
@@ -82,7 +85,7 @@ pub(crate) fn render<C: ThemeContext>(
     };
 
     if items.is_empty() {
-        return Ok(empty_feed_notice());
+        return empty_feed_notice(ctx);
     }
 
     let items_to_show = match attribute(block, &["itemsToShow"]) {
@@ -260,8 +263,15 @@ fn value_to_bytes(v: &Value) -> Vec<u8> {
     }
 }
 
-fn empty_feed_notice() -> Vec<u8> {
-    b"<div class=\"components-placeholder\"><div class=\"notice notice-error\">An error has occurred, which probably means the feed is down. Try again later.</div></div>".to_vec()
+fn empty_feed_notice<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, ThemeError> {
+    let msg = wprs_feeds::i18n::translate(
+        ctx,
+        "An error has occurred, which probably means the feed is down. Try again later.",
+    )?;
+    Ok(format!(
+        "<div class=\"components-placeholder\"><div class=\"notice notice-error\">{msg}</div></div>"
+    )
+    .into_bytes())
 }
 
 enum FetchOutcome {
@@ -307,10 +317,12 @@ fn fetch_feed_items<C: ThemeContext>(ctx: &mut C, url: &[u8]) -> Result<FetchOut
         if !ctx.block_external_http() {
             return unsupported("RSS block feeds without WP_HTTP_BLOCK_EXTERNAL (outbound HTTP)");
         }
-        return Ok(FetchOutcome::Error(format!(
-            "WP HTTP Error: User has blocked requests through HTTP to the URL: {}.",
-            parsed.normalised
-        )));
+        let blocked_tpl = wprs_feeds::i18n::translate(
+            ctx,
+            "User has blocked requests through HTTP to the URL: %s.",
+        )?;
+        let blocked = wprs_feeds::i18n::sprintf_str(&blocked_tpl, &[&parsed.normalised]);
+        return Ok(FetchOutcome::Error(format!("WP HTTP Error: {blocked}")));
     }
 
     // Same-host loopback request: validate port like wp_http_validate_url().

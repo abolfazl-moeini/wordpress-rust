@@ -365,7 +365,7 @@ fn items<C: ThemeContext>(
         let post_link = content::esc_url(ctx, &link)?;
         let mut title = content::get_the_title(ctx, post)?;
         if title.is_empty() || title == b"0" {
-            title = b"(no title)".to_vec();
+            title = wprs_feeds::i18n::translate(ctx, "(no title)")?.into_bytes();
         }
         out.extend(b"<li>");
         if truthy(attrs, &["displayFeaturedImage"]) && has_post_thumbnail(ctx, post)? {
@@ -380,8 +380,11 @@ fn items<C: ThemeContext>(
         if truthy(attrs, &["displayAuthor"]) {
             let name = author_display_name(ctx, post)?;
             if !name.is_empty() && name != b"0" {
-                out.extend(b"<div class=\"wp-block-latest-posts__post-author\">by ");
-                out.extend(name);
+                let tpl = wprs_feeds::i18n::translate(ctx, "by %s")?;
+                let name_str = String::from_utf8_lossy(&name);
+                let byline = wprs_feeds::i18n::sprintf_str(&tpl, &[&name_str]);
+                out.extend(b"<div class=\"wp-block-latest-posts__post-author\">");
+                out.extend(byline.as_bytes());
                 out.extend(b"</div>");
             }
         }
@@ -402,19 +405,22 @@ fn items<C: ThemeContext>(
                 let filtered = apply_filters(ctx, "excerpt_length", Value::Int(length), &[]);
                 if filtered.to_int() <= length {
                     excerpt.truncate(excerpt.len() - 11);
+                    let esc_link =
+                        String::from_utf8_lossy(&content::esc_url(ctx, &post_link)?).into_owned();
+                    let esc_title =
+                        String::from_utf8_lossy(&escape_html(ctx, &title)?).into_owned();
+                    let tpl = wprs_feeds::i18n::translate(
+                        ctx,
+                        "… <a class=\"wp-block-latest-posts__read-more\" href=\"%1$s\" rel=\"noopener\">Read more<span class=\"screen-reader-text\">: %2$s</span></a>",
+                    )?;
                     excerpt.extend(
-                        b"\xe2\x80\xa6 <a class=\"wp-block-latest-posts__read-more\" href=\"",
+                        wprs_feeds::i18n::sprintf_str(&tpl, &[&esc_link, &esc_title]).as_bytes(),
                     );
-                    excerpt.extend(content::esc_url(ctx, &post_link)?);
-                    excerpt.extend(
-                        b"\" rel=\"noopener\">Read more<span class=\"screen-reader-text\">: ",
-                    );
-                    excerpt.extend(escape_html(ctx, &title)?);
-                    excerpt.extend(b"</span></a>");
                 }
             }
             if content::post_password_required(ctx, post) {
-                excerpt = b"This content is password protected.".to_vec();
+                excerpt = wprs_feeds::i18n::translate(ctx, "This content is password protected.")?
+                    .into_bytes();
             }
             out.extend(b"<div class=\"wp-block-latest-posts__post-excerpt\">");
             out.extend(excerpt);
@@ -439,7 +445,9 @@ struct Rendering(Vec<i64>);
 
 fn full_content<C: ThemeContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, ThemeError> {
     if content::post_password_required(ctx, post) {
-        return Ok(b"This content is password protected.".to_vec());
+        return Ok(
+            wprs_feeds::i18n::translate(ctx, "This content is password protected.")?.into_bytes(),
+        );
     }
     let id = post_id(post);
     if ctx

@@ -688,7 +688,9 @@ pub fn pagination<C: ThemeContext>(
     } else {
         b""
     };
-    let attributes = crate::blocks::wrapper_with_aria(ctx, block, class, Some(b"Pagination"))?;
+    let aria_label = wprs_feeds::i18n::translate(ctx, "Pagination")?;
+    let attributes =
+        crate::blocks::wrapper_with_aria(ctx, block, class, Some(aria_label.as_bytes()))?;
     Ok(wrap("nav", &attributes, inner))
 }
 
@@ -1222,8 +1224,8 @@ pub fn pagination_link<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Ve
     let show_label = context(ctx, "showLabel").is_none_or(|v| v.to_bool());
     let label_text = match attribute(block, &["label"]) {
         Some(Value::String(s)) if !s.is_empty() && s != b"0" => crate::blocks::escaped(ctx, s)?,
-        _ if next => b"Next Page".to_vec(),
-        _ => b"Previous Page".to_vec(),
+        _ if next => wprs_feeds::i18n::translate(ctx, "Next Page")?.into_bytes(),
+        _ => wprs_feeds::i18n::translate(ctx, "Previous Page")?.into_bytes(),
     };
     let mut label = if show_label {
         label_text.clone()
@@ -1375,13 +1377,18 @@ pub(crate) fn archive_title<C: ThemeContext>(
             _ => unsupported("non-string get_the_date result"),
         }
     };
-    let (title, prefix): (Vec<u8>, &[u8]) = if f.is_category {
+    let (title, prefix): (Vec<u8>, Vec<u8>) = if f.is_category {
         (
             single_term_title(ctx, main)?.unwrap_or_default(),
-            b"Category:",
+            wprs_feeds::i18n::translate_context(ctx, "Category:", "category archive title prefix")?
+                .into_bytes(),
         )
     } else if f.is_tag {
-        (single_term_title(ctx, main)?.unwrap_or_default(), b"Tag:")
+        (
+            single_term_title(ctx, main)?.unwrap_or_default(),
+            wprs_feeds::i18n::translate_context(ctx, "Tag:", "tag archive title prefix")?
+                .into_bytes(),
+        )
     } else if f.is_author {
         // get_the_author(): WP::register_globals set $authordata to the
         // queried author (get_userdata( get_queried_object_id() )).
@@ -1396,38 +1403,65 @@ pub(crate) fn archive_title<C: ThemeContext>(
             Value::String(s) => s,
             _ => return unsupported("non-string the_author result"),
         };
-        (name, b"Author:")
+        (
+            name,
+            wprs_feeds::i18n::translate_context(ctx, "Author:", "author archive title prefix")?
+                .into_bytes(),
+        )
     } else if f.is_year {
-        (post_date(ctx, "Y")?, b"Year:")
+        let fmt = wprs_feeds::i18n::translate_context(ctx, "Y", "yearly archives date format")?;
+        (
+            post_date(ctx, &fmt)?,
+            wprs_feeds::i18n::translate_context(ctx, "Year:", "date archive title prefix")?
+                .into_bytes(),
+        )
     } else if f.is_month {
-        (post_date(ctx, "F Y")?, b"Month:")
+        let fmt = wprs_feeds::i18n::translate_context(ctx, "F Y", "monthly archives date format")?;
+        (
+            post_date(ctx, &fmt)?,
+            wprs_feeds::i18n::translate_context(ctx, "Month:", "date archive title prefix")?
+                .into_bytes(),
+        )
     } else if f.is_day {
-        (post_date(ctx, "F j, Y")?, b"Day:")
+        let fmt = wprs_feeds::i18n::translate_context(ctx, "F j, Y", "daily archives date format")?;
+        (
+            post_date(ctx, &fmt)?,
+            wprs_feeds::i18n::translate_context(ctx, "Day:", "date archive title prefix")?
+                .into_bytes(),
+        )
     } else if f.is_tax
         && let (Some(wprs_query::wp_query::QueriedObject::Term(term)), _) =
             wprs_query::wp_query::get_queried_object(ctx, main)?
         && field(&term, "taxonomy") == b"post_format"
     {
         // is_tax( 'post_format', 'post-format-*' ) compares the term's slug.
-        let title: &[u8] = match field(&term, "slug").as_slice() {
-            b"post-format-aside" => b"Asides",
-            b"post-format-gallery" => b"Galleries",
-            b"post-format-image" => b"Images",
-            b"post-format-video" => b"Videos",
-            b"post-format-quote" => b"Quotes",
-            b"post-format-link" => b"Links",
-            b"post-format-status" => b"Statuses",
-            b"post-format-audio" => b"Audio",
-            b"post-format-chat" => b"Chats",
-            _ => b"Archives",
+        let (msgid, ctx_str) = match field(&term, "slug").as_slice() {
+            b"post-format-aside" => ("Asides", Some("post format archive title")),
+            b"post-format-gallery" => ("Galleries", Some("post format archive title")),
+            b"post-format-image" => ("Images", Some("post format archive title")),
+            b"post-format-video" => ("Videos", Some("post format archive title")),
+            b"post-format-quote" => ("Quotes", Some("post format archive title")),
+            b"post-format-link" => ("Links", Some("post format archive title")),
+            b"post-format-status" => ("Statuses", Some("post format archive title")),
+            b"post-format-audio" => ("Audio", Some("post format archive title")),
+            b"post-format-chat" => ("Chats", Some("post format archive title")),
+            _ => ("Archives", None),
         };
-        (title.to_vec(), b"")
+        let translated = match ctx_str {
+            Some(c) => wprs_feeds::i18n::translate_context(ctx, msgid, c)?,
+            None => wprs_feeds::i18n::translate(ctx, msgid)?,
+        };
+        (translated.into_bytes(), Vec::new())
     } else if f.is_tax || f.is_post_type_archive {
         return unsupported("archive titles for taxonomies and post type archives");
     } else {
-        (b"Archives".to_vec(), b"")
+        (
+            wprs_feeds::i18n::translate(ctx, "Archives")?.into_bytes(),
+            Vec::new(),
+        )
     };
     let original = title.clone();
+    let prefix = prefix.as_slice();
     let prefix = if show_prefix {
         apply_filters(
             ctx,
@@ -1493,7 +1527,7 @@ pub fn query_title<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8
         title = archive_title(ctx, &main, show_prefix)?;
     }
     if is_search {
-        title = b"Search results".to_vec();
+        title = wprs_feeds::i18n::translate(ctx, "Search results")?.into_bytes();
         if attribute(block, &["showSearchTerm"]).is_none_or(Value::to_bool) {
             // get_search_query(): esc_attr of the filtered `s` query var.
             let search = match main.vars.get(&key("s")) {
@@ -1506,12 +1540,9 @@ pub fn query_title<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8
                 _ => return unsupported("non-string get_search_query result"),
             };
             let search = content::esc_attr(ctx, &search)?;
-            title = [
-                b"Search results for: &#8220;".as_slice(),
-                &search,
-                b"&#8221;",
-            ]
-            .concat();
+            let tpl = wprs_feeds::i18n::translate(ctx, "Search results for: &#8220;%s&#8221;")?;
+            title = wprs_feeds::i18n::sprintf_str(&tpl, &[&String::from_utf8_lossy(&search)])
+                .into_bytes();
         }
     }
     let level = attribute(block, &["level"]).map_or(1, Value::to_int);
@@ -1606,7 +1637,6 @@ fn term_description_display<C: ThemeContext>(
 
 /// render_block_core_query_total.
 pub fn query_total<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, ThemeError> {
-    crate::widgets::default_locale(ctx)?;
     let attributes = wrapper(ctx, block, b"")?;
     let (query, current_page) = if inherits(ctx) {
         let main = main_query(ctx)?;
@@ -1640,14 +1670,23 @@ pub fn query_total<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8
     };
     let output = if display == b"range-display" {
         if start == end {
-            format!("Displaying {start} of {max_rows}")
+            let tpl = wprs_feeds::i18n::translate(ctx, "Displaying %1$s of %2$s")?;
+            wprs_feeds::i18n::sprintf_str(&tpl, &[&start.to_string(), &max_rows.to_string()])
         } else {
-            format!("Displaying {start} \u{2013} {end} of {max_rows}")
+            let tpl = wprs_feeds::i18n::translate(ctx, "Displaying %1$s – %2$s of %3$s")?;
+            wprs_feeds::i18n::sprintf_str(
+                &tpl,
+                &[&start.to_string(), &end.to_string(), &max_rows.to_string()],
+            )
         }
-    } else if max_rows == 1 {
-        format!("{max_rows} result found")
     } else {
-        format!("{max_rows} results found")
+        let tpl = wprs_feeds::i18n::translate_plural(
+            ctx,
+            "%d result found",
+            "%d results found",
+            max_rows,
+        )?;
+        wprs_feeds::i18n::sprintf_str(&tpl, &[&max_rows.to_string()])
     };
     Ok(wrap("div", &attributes, output.as_bytes()))
 }

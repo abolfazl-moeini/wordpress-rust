@@ -130,15 +130,18 @@ fn item<C: ThemeContext>(
         None => return unsupported("latest comment without a post"),
     };
     if title.is_empty() || title == b"0" {
-        title = b"(no title)".to_vec();
+        title = wprs_feeds::i18n::translate(ctx, "(no title)")?.into_bytes();
     }
-    out.extend(author_markup);
-    out.extend(b" on ");
-    out.extend(b"<a class=\"wp-block-latest-comments__comment-link\" href=\"");
-    out.extend(content::esc_url(ctx, &link)?);
-    out.extend(b"\">");
-    out.extend(title);
-    out.extend(b"</a>");
+    let mut post_link = Vec::new();
+    post_link.extend(b"<a class=\"wp-block-latest-comments__comment-link\" href=\"");
+    post_link.extend(content::esc_url(ctx, &link)?);
+    post_link.extend(b"\">");
+    post_link.extend(title);
+    post_link.extend(b"</a>");
+    let on_tpl = wprs_feeds::i18n::translate(ctx, "%1$s on %2$s")?;
+    let author_str = String::from_utf8_lossy(&author_markup);
+    let post_link_str = String::from_utf8_lossy(&post_link);
+    out.extend(wprs_feeds::i18n::sprintf_str(&on_tpl, &[&author_str, &post_link_str]).as_bytes());
     if display_date {
         let date = crate::date::post_datetime(ctx, &field(comment, "comment_date"))?;
         let iso = crate::date::format(ctx, &date, "c")?;
@@ -250,7 +253,7 @@ pub fn render<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, Th
         return Ok(crate::blocks::wrap(
             "div",
             &wrapper_attributes,
-            b"No comments to show.",
+            wprs_feeds::i18n::translate(ctx, "No comments to show.")?.as_bytes(),
         ));
     }
     Ok(crate::blocks::wrap("ol", &wrapper_attributes, &items))

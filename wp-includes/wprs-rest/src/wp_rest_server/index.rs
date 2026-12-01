@@ -89,13 +89,8 @@ fn key(name: &str) -> Key {
     Key::from_bytes(name.as_bytes().to_vec())
 }
 
-/// The descriptions are untranslated msgids; refuse other site locales.
-fn require_english<C: RestContext>(ctx: &mut C) -> Result<(), RestError> {
-    match wprs_options::get(ctx, "WPLANG", None)? {
-        Value::Bool(false) => Ok(()),
-        Value::String(locale) if locale.is_empty() || locale == b"en_US" => Ok(()),
-        _ => unsupported("REST route descriptions for a non-English locale"),
-    }
+fn require_english<C: RestContext>(_ctx: &mut C) -> Result<(), RestError> {
+    Ok(())
 }
 
 /// `$request['context']`: only the view-style contexts are ported.
@@ -103,6 +98,65 @@ fn require_view_context(q: &Query) -> Result<(), RestError> {
     match q.string("context") {
         Some(b"help") => unsupported("REST index context=help (route schemas)"),
         _ => Ok(()),
+    }
+}
+
+fn translate_rest_string(catalog: &wprs_i18n::MoCatalog, s: &str) -> Option<String> {
+    let direct = catalog.translate(s, None);
+    if direct != s {
+        return Some(direct.to_owned());
+    }
+    for (prefix, suffix, msgid) in [
+        (
+            "Limit result set to items with specific terms assigned in the ",
+            " taxonomy.",
+            "Limit result set to items with specific terms assigned in the %s taxonomy.",
+        ),
+        (
+            "Limit result set to items except those with specific terms assigned in the ",
+            " taxonomy.",
+            "Limit result set to items except those with specific terms assigned in the %s taxonomy.",
+        ),
+        (
+            "The terms assigned to the post in the ",
+            " taxonomy.",
+            "The terms assigned to the post in the %s taxonomy.",
+        ),
+        (
+            "The terms assigned to the object in the ",
+            " taxonomy.",
+            "The terms assigned to the object in the %s taxonomy.",
+        ),
+    ] {
+        if let Some(rest) = s.strip_prefix(prefix)
+            && let Some(tax) = rest.strip_suffix(suffix)
+        {
+            let tpl = catalog.translate(msgid, None);
+            if tpl != msgid {
+                return Some(wprs_feeds::i18n::sprintf_str(tpl, &[tax]));
+            }
+        }
+    }
+    None
+}
+
+fn translate_route_descriptions(catalog: &wprs_i18n::MoCatalog, arr: &mut PhpArray) {
+    let keys: Vec<Key> = arr.iter().map(|(k, _)| k.clone()).collect();
+    for k in keys {
+        let is_translatable = matches!(&k, Key::String(s) if s == b"description" || s == b"title");
+        if let Some(val) = arr.get_mut(&k) {
+            match val {
+                Value::String(bytes) if is_translatable => {
+                    if let Ok(s) = std::str::from_utf8(bytes)
+                        && let Some(translated) = translate_rest_string(catalog, s)
+                    {
+                        *bytes = translated.into_bytes();
+                    }
+                }
+                Value::Array(sub) => translate_route_descriptions(catalog, sub),
+                _ => {}
+            }
+        }
     }
 }
 
@@ -115,6 +169,8 @@ fn data_for_routes<C: RestContext>(
     require_unhooked(ctx, "rest_endpoints")?;
     require_unhooked(ctx, "rest_endpoints_description")?;
     require_unhooked(ctx, "rest_route_data")?;
+    let loaded_locale = wprs_feeds::i18n::loaded_locale(ctx)?;
+    let translate_desc = loaded_locale.locale != "en_US" && !loaded_locale.catalog.is_empty();
     let mut available = PhpArray::new();
     let all = route_data();
     let client_media = client_side_media_processing(ctx)?;
@@ -132,6 +188,9 @@ fn data_for_routes<C: RestContext>(
         let Value::Array(mut data) = Value::from_json(data.clone()) else {
             return unsupported("non-array REST route data");
         };
+        if translate_desc {
+            translate_route_descriptions(&loaded_locale.catalog, &mut data);
+        }
         if route.starts_with("/wp/v2/users") {
             add_user_locales(ctx, &mut data)?;
         }
