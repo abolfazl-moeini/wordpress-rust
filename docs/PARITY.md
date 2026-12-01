@@ -12,7 +12,7 @@ This inventory records source symbols and runtime registrations. Verified entrie
 | block | 115 | 115 |
 | class | 824 | 249 |
 | cli-command | 415 | 321 |
-| function | 4383 | 2293 |
+| function | 4383 | 2295 |
 | hook | 3075 | 1234 |
 | method | 7528 | 2093 |
 | rest-route | 257 | 257 |
@@ -24,7 +24,7 @@ This inventory records source symbols and runtime registrations. Verified entrie
 | admin-ajax | GET autocomplete-user | wp-admin/admin-ajax.php | verified | src/admin/utility_ajax.rs::autocomplete_user; admin:core-writes |
 | admin-ajax | GET dashboard-widgets | wp-admin/admin-ajax.php | verified | src/admin/screen_ajax.rs::dashboard_widgets; admin:core-writes |
 | admin-ajax | GET fetch-list | wp-admin/admin-ajax.php | verified | src/admin/widgets_menus_ajax.rs::fetch_list; admin:core-writes |
-| admin-ajax | GET imgedit-preview | wp-admin/admin-ajax.php | verified | src/admin/image_edit.rs::serve (ajax_imgedit_preview); admin:core-writes, media:image-edit |
+| admin-ajax | GET imgedit-preview | wp-admin/admin-ajax.php | verified | wp-admin/wprs-admin/src/screens/includes/image_edit.rs::serve (ajax_imgedit_preview); admin:core-writes, media:image-edit |
 | admin-ajax | GET logged-in | wp-admin/admin-ajax.php | verified | src/admin/utility_ajax.rs::serve; admin:core-writes, media:upload |
 | admin-ajax | GET oembed-cache | wp-admin/admin-ajax.php | verified | src/admin/post_ajax.rs::oembed_cache_ajax; admin:core-writes |
 | admin-ajax | GET rest-nonce | wp-admin/admin-ajax.php | verified | src/admin/terms.rs::ajax (wp_ajax_rest_nonce); http:ajax-rest-nonce |
@@ -138,7 +138,7 @@ This inventory records source symbols and runtime registrations. Verified entrie
 | admin-entry | wp-admin/edit-link-form.php | wp-admin/edit-link-form.php | verified | admin::links::form::screen (shared Add/Edit Link form and meta boxes); admin:core-writes |
 | admin-entry | wp-admin/edit-tag-form.php | wp-admin/edit-tag-form.php | verified | src/admin/pre_admin.rs (guarded direct-access check); the form is rendered by src/admin/terms.rs::edit_form; admin:core, admin:edit-tags, admin:term-writes |
 | admin-entry | wp-admin/edit-tags.php | wp-admin/edit-tags.php | verified | src/admin/terms.rs::serve; admin:edit-tags, admin:term-writes |
-| admin-entry | wp-admin/edit.php | wp-admin/edit.php | verified | src/admin/edit.rs; admin:anonymous-entry, admin:screen:administrator:/wp-admin/edit.php, admin:screen:administrator:/wp-admin/edit.php?all_posts=1, admin:screen:administrator:/wp-admin/edit.php?author=4, admin:screen:administrator:/wp-admin/edit.php?cat=2 |
+| admin-entry | wp-admin/edit.php | wp-admin/edit.php | verified | wp-admin/wprs-admin/src/screens/edit.rs; admin:anonymous-entry, admin:screen:administrator:/wp-admin/edit.php, admin:screen:administrator:/wp-admin/edit.php?all_posts=1, admin:screen:administrator:/wp-admin/edit.php?author=4, admin:screen:administrator:/wp-admin/edit.php?cat=2, editor:administrator:flow-aside-post-list |
 | admin-entry | wp-admin/erase-personal-data.php | wp-admin/erase-personal-data.php | verified | src/admin/privacy_requests.rs (erase_screen); admin:privacy-requests |
 | admin-entry | wp-admin/export-personal-data.php | wp-admin/export-personal-data.php | verified | src/admin/privacy_requests.rs (export_screen); admin:privacy-requests |
 | admin-entry | wp-admin/export.php | wp-admin/export.php | verified | src/admin/export.rs::serve; admin:core, admin:core-writes |
@@ -215,7 +215,7 @@ This inventory records source symbols and runtime registrations. Verified entrie
 | admin-entry | wp-admin/plugin-install.php | wp-admin/plugin-install.php | verified | src/admin/plugin_install.rs::serve; admin:core, admin:core-writes |
 | admin-entry | wp-admin/plugins.php | wp-admin/plugins.php | verified | src/admin/plugins.rs::serve; admin:core, admin:core-writes |
 | admin-entry | wp-admin/post-new.php | wp-admin/post-new.php | verified | src/admin/editor.rs / src/admin/screens.rs::editor_screen; editor:administrator:screen-post-new |
-| admin-entry | wp-admin/post.php | wp-admin/post.php | verified | src/admin/editor.rs / src/admin/screens.rs::post_php_post; admin:anonymous-entry, admin:core-writes |
+| admin-entry | wp-admin/post.php | wp-admin/post.php | verified | wp-admin/wprs-admin/src/screens/screens.rs::editor_screen; wp-admin/wprs-admin/src/screens/editor.rs::post_action; admin:anonymous-entry, admin:core-writes |
 | admin-entry | wp-admin/press-this.php | wp-admin/press-this.php | verified | src/admin/misc.rs::press_this; admin:core |
 | admin-entry | wp-admin/privacy-policy-guide.php | wp-admin/privacy-policy-guide.php | verified | src/admin/privacy.rs (render_guide); admin:settings |
 | admin-entry | wp-admin/privacy.php | wp-admin/privacy.php | verified | src/admin/about.rs (serve); admin:core |
@@ -236,7 +236,7 @@ This inventory records source symbols and runtime registrations. Verified entrie
 | admin-entry | wp-admin/upgrade.php | wp-admin/upgrade.php | verified | src/admin/pre_admin.rs / src/admin/misc.rs::upgrade; admin:core |
 | admin-entry | wp-admin/upload.php | wp-admin/upload.php | verified | src/admin/upload.rs / src/admin/media_list.rs; admin:screen:administrator:/wp-admin/upload.php, admin:screen:administrator:/wp-admin/upload.php?attachment-filter=mine, admin:screen:administrator:/wp-admin/upload.php?attachment-filter=post_mime_type:image, admin:screen:administrator:/wp-admin/upload.php?attachment-filter=trash |
 | admin-entry | wp-admin/user-edit.php | wp-admin/user-edit.php | verified | src/admin/user_edit.rs::serve; admin:users, admin:user-writes |
-| admin-entry | wp-admin/user-new.php | wp-admin/user-new.php | verified | src/admin/user_edit.rs::user_new; admin:users, admin:user-writes |
+| admin-entry | wp-admin/user-new.php | wp-admin/user-new.php | verified | wp-admin/wprs-admin/src/screens/user_edit.rs::user_new; admin:users, admin:user-writes |
 | admin-entry | wp-admin/user/about.php | wp-admin/user/about.php | verified | wp-admin/wprs-admin/src/screens/multisite_entries.rs (wp-admin/user/about.php single-site handler); admin:core |
 | admin-entry | wp-admin/user/admin.php | wp-admin/user/admin.php | verified | wp-admin/wprs-admin/src/screens/multisite_entries.rs (wp-admin/user/admin.php single-site handler); admin:core |
 | admin-entry | wp-admin/user/contribute.php | wp-admin/user/contribute.php | verified | wp-admin/wprs-admin/src/screens/multisite_entries.rs (wp-admin/user/contribute.php single-site handler); admin:core |
@@ -295,7 +295,7 @@ This inventory records source symbols and runtime registrations. Verified entrie
 | ajax-callback | wp_ajax_heartbeat | runtime | verified | wp-admin/wprs-admin/src/screens/admin_ajax.rs::serve; site-editor:administrator:heartbeat-post-lock, site-editor:administrator:heartbeat-site-editor |
 | ajax-callback | wp_ajax_hidden_columns | runtime | verified | src/admin/screen_ajax.rs::hidden_columns; admin:core-writes, admin:edit-tags |
 | ajax-callback | wp_ajax_image_editor | runtime | verified | src/admin/image_edit.rs::ajax_image_editor; media:image-edit |
-| ajax-callback | wp_ajax_imgedit_preview | runtime | verified | src/admin/image_edit.rs::ajax_imgedit_preview; admin:core-writes, media:image-edit |
+| ajax-callback | wp_ajax_imgedit_preview | runtime | verified | wp-admin/wprs-admin/src/screens/includes/image_edit.rs::ajax_imgedit_preview; admin:core-writes, media:image-edit |
 | ajax-callback | wp_ajax_inline_save | runtime | verified | src/admin/post_ajax.rs::inline_save; admin:core-writes, admin:edit-tags |
 | ajax-callback | wp_ajax_inline_save_tax | runtime | verified | src/admin/terms.rs::ajax; admin:term-writes, admin:edit-tags |
 | ajax-callback | wp_ajax_install_plugin | runtime | verified | wp-admin/wprs-admin/src/screens/includes/ajax_actions/updates.rs::wp_ajax_install_plugin; admin:core-writes |
@@ -1751,7 +1751,7 @@ This inventory records source symbols and runtime registrations. Verified entrie
 | function | wp_ajax_heartbeat | wp-admin/includes/ajax-actions.php | verified | wp-admin/wprs-admin/src/screens/admin_ajax.rs::serve; site-editor:administrator:heartbeat-post-lock, site-editor:administrator:heartbeat-site-editor |
 | function | wp_ajax_hidden_columns | wp-admin/includes/ajax-actions.php | verified | src/admin/screen_ajax.rs::hidden_columns; admin:core-writes, admin:edit-tags |
 | function | wp_ajax_image_editor | wp-admin/includes/ajax-actions.php | verified | src/admin/image_edit.rs::ajax_image_editor; media:image-edit |
-| function | wp_ajax_imgedit_preview | wp-admin/includes/ajax-actions.php | verified | src/admin/image_edit.rs::ajax_imgedit_preview; admin:core-writes, media:image-edit |
+| function | wp_ajax_imgedit_preview | wp-admin/includes/ajax-actions.php | verified | wp-admin/wprs-admin/src/screens/includes/image_edit.rs::ajax_imgedit_preview; admin:core-writes, media:image-edit |
 | function | wp_ajax_inline_save | wp-admin/includes/ajax-actions.php | verified | src/admin/post_ajax.rs::inline_save; admin:core-writes, admin:edit-tags |
 | function | wp_ajax_inline_save_tax | wp-admin/includes/ajax-actions.php | verified | src/admin/terms.rs::ajax; admin:term-writes, admin:edit-tags |
 | function | wp_ajax_install_plugin | wp-admin/includes/ajax-actions.php | implemented | wp-admin/wprs-admin/src/screens/signup_ajax_rss_install_api.rs::wp_ajax_install_plugin; taxonomy-api:signup-ajax-rss-install, upgrade-api:ajax-and-misc (unverified: The cited Rust module is only reached through development checks or vector replay.) |
@@ -1976,15 +1976,15 @@ This inventory records source symbols and runtime registrations. Verified entrie
 | function | wp_zip_file_is_valid | wp-admin/includes/file.php | implemented | src/admin/filesystem_direct.rs::wp_zip_file_is_valid; taxonomy-api:fs-direct (unverified: The cited Rust module is only reached through development checks or vector replay.) |
 | function | _crop_image_resource | wp-admin/includes/image-edit.php | implemented | src/admin/media_ops.rs::image_resource_op; taxonomy-api:image-walker-split (unverified: The cited Rust module is only reached through development checks or vector replay.) |
 | function | _flip_image_resource | wp-admin/includes/image-edit.php | implemented | src/admin/media_ops.rs::image_resource_op; taxonomy-api:image-walker-split (unverified: The cited Rust module is only reached through development checks or vector replay.) |
-| function | _image_get_preview_ratio | wp-admin/includes/image-edit.php | verified | src/admin/image_edit.rs::preview_ratio; admin:core-writes, media:image-edit |
+| function | _image_get_preview_ratio | wp-admin/includes/image-edit.php | verified | wp-admin/wprs-admin/src/screens/includes/image_edit.rs::preview_ratio; admin:core-writes, media:image-edit |
 | function | _rotate_image_resource | wp-admin/includes/image-edit.php | implemented | src/admin/media_ops.rs::image_resource_op; taxonomy-api:image-walker-split (unverified: The cited Rust module is only reached through development checks or vector replay.) |
-| function | image_edit_apply_changes | wp-admin/includes/image-edit.php | verified | src/admin/image_edit.rs::image_edit_apply_changes; admin:core-writes, media:image-edit |
-| function | stream_preview_image | wp-admin/includes/image-edit.php | verified | src/admin/image_edit.rs::stream_preview_image; admin:core-writes, media:image-edit |
+| function | image_edit_apply_changes | wp-admin/includes/image-edit.php | verified | wp-admin/wprs-admin/src/screens/includes/image_edit.rs::image_edit_apply_changes; admin:core-writes, media:image-edit |
+| function | stream_preview_image | wp-admin/includes/image-edit.php | verified | wp-admin/wprs-admin/src/screens/includes/image_edit.rs::stream_preview_image; admin:core-writes, media:image-edit |
 | function | wp_image_editor | wp-admin/includes/image-edit.php | verified | src/admin/image_edit.rs::wp_image_editor_html; media:image-edit |
 | function | wp_restore_image | wp-admin/includes/image-edit.php | verified | src/admin/image_edit.rs::wp_restore_image; media:image-edit |
 | function | wp_save_image | wp-admin/includes/image-edit.php | verified | src/admin/image_edit.rs::wp_save_image; media:image-edit |
 | function | wp_save_image_file | wp-admin/includes/image-edit.php | verified | src/admin/image_edit.rs::wp_save_image (Editor::save_in_place); media:image-edit |
-| function | wp_stream_image | wp-admin/includes/image-edit.php | verified | src/admin/image_edit.rs::stream_preview_image (Editor::stream); media:image-edit |
+| function | wp_stream_image | wp-admin/includes/image-edit.php | verified | wp-admin/wprs-admin/src/screens/includes/image_edit.rs::stream_preview_image (Editor::stream); media:image-edit |
 | function | _copy_image_file | wp-admin/includes/image.php | implemented | wprs::admin::image_edit::_copy_image_file; media:content-tags (unverified: wprs::admin::image_edit::_copy_image_file is linked with the harness commands and absent from the app-only build.) |
 | function | _load_image_to_edit_path | wp-admin/includes/image.php | verified | wprs::admin::image_edit::_load_image_to_edit_path; media:content-tags, media:image-edit |
 | function | _wp_image_meta_replace_original | wp-admin/includes/image.php | verified | wprs-rest::media_writes::create_image_subsizes (-scaled/-rotated original_image replacement and orientation reset); media:upload |
@@ -3353,12 +3353,12 @@ This inventory records source symbols and runtime registrations. Verified entrie
 | function | clean_comment_cache | wp-includes/comment.php | verified | wprs_query::cache::clean_comment_cache; http:rest-comment-update-spam, cli:comment:status |
 | function | delete_comment_meta | wp-includes/comment.php | verified | wprs_rest::comment_deletes::delete_comment_meta; src/cli/comment_meta.rs (Comment_Meta_Command); cli:comment:meta, http:rest-comment-note-clear-unset-meta |
 | function | discover_pingback_server_uri | wp-includes/comment.php | implemented | src/comment_pings.rs::discover_pingback_server_uri; theme:tags-pings (unverified: wprs::comment_pings::discover_pingback_server_uri is linked with the harness commands and absent from the app-only build.) |
-| function | do_all_enclosures | wp-includes/comment.php | verified | wp-includes/wprs-rest/src/cron.rs::do_all_pingbacks_and_enclosures (pending _pingme/_encloseme flags of published posts without links; links, trackbacks and ping_sites stay Unsupported); cron:wp-cron |
-| function | do_all_pingbacks | wp-includes/comment.php | verified | wp-includes/wprs-rest/src/cron.rs::do_all_pingbacks_and_enclosures (pending _pingme/_encloseme flags of published posts without links; links, trackbacks and ping_sites stay Unsupported); cron:wp-cron |
-| function | do_all_pings | wp-includes/comment.php | verified | wp-includes/wprs-rest/src/cron.rs::do_all_pingbacks_and_enclosures (pending _pingme/_encloseme flags of published posts without links; links, trackbacks and ping_sites stay Unsupported); cron:wp-cron |
+| function | do_all_enclosures | wp-includes/comment.php | verified | wp-includes/wprs-rest/src/cron.rs::do_all_pingbacks_and_enclosures (pending _pingme/_encloseme flags of published posts without links; pending linked posts and trackbacks stay queued); cron:wp-cron |
+| function | do_all_pingbacks | wp-includes/comment.php | verified | wp-includes/wprs-rest/src/cron.rs::do_all_pingbacks_and_enclosures (pending _pingme/_encloseme flags of published posts without links; pending linked posts and trackbacks stay queued); cron:wp-cron |
+| function | do_all_pings | wp-includes/comment.php | verified | wp-includes/wprs-rest/src/cron.rs::run_event (do_pings dispatch for link-free posts and update-service pings); cron:wp-cron |
 | function | do_all_trackbacks | wp-includes/comment.php | implemented | src/comment_pings.rs::do_all_trackbacks; theme:tags-pings (unverified: wprs::comment_pings::do_all_trackbacks is linked with the harness commands and absent from the app-only build.) |
 | function | do_trackbacks | wp-includes/comment.php | implemented | src/comment_pings.rs::do_trackbacks; theme:tags-pings (unverified: wprs::comment_pings::do_trackbacks is linked with the harness commands and absent from the app-only build.) |
-| function | generic_ping | wp-includes/comment.php | implemented | src/comment_pings.rs::generic_ping; theme:tags-pings (unverified: wprs::comment_pings::generic_ping is linked with the harness commands and absent from the app-only build.) |
+| function | generic_ping | wp-includes/comment.php | verified | wp-includes/wprs-model/src/server/comment/pings.rs::generic_ping; theme:tags-pings, cron:wp-cron |
 | function | get_approved_comments | wp-includes/comment.php | verified | wprs-theme::comment_tags::get_approved_comments (order, number, offset arguments); theme:tags-comment-db |
 | function | get_comment | wp-includes/comment.php | verified | wprs_query::cache::get_comment; wprs-theme::comments::get_comment; theme:comment-blocks, http:rest-comment, http:rest-comment-reply |
 | function | get_comment_count | wp-includes/comment.php | verified | wprs-theme::comment_tags::get_comment_count; theme:tags-comment-db |
@@ -3377,7 +3377,7 @@ This inventory records source symbols and runtime registrations. Verified entrie
 | function | trackback | wp-includes/comment.php | implemented | src/comment_pings.rs::trackback; theme:tags-pings (unverified: wprs::comment_pings::trackback is linked with the harness commands and absent from the app-only build.) |
 | function | update_comment_cache | wp-includes/comment.php | verified | wprs_query::cache::update_comment_cache (no eager meta priming, as lazy-loaded since 6.3); http:rest-comments, cli:comment:list |
 | function | update_comment_meta | wp-includes/comment.php | verified | src/cli/comment_meta.rs (Comment_Meta_Command::update); wprs_rest::post_save::update_metadata (comment notes); cli:comment:meta, http:rest-comment-note-update-meta |
-| function | weblog_ping | wp-includes/comment.php | implemented | src/comment_pings.rs::weblog_ping; theme:tags-pings (unverified: wprs::comment_pings::weblog_ping is linked with the harness commands and absent from the app-only build.) |
+| function | weblog_ping | wp-includes/comment.php | verified | wp-includes/wprs-model/src/server/comment/pings.rs::weblog_ping; theme:tags-pings, cron:wp-cron |
 | function | wp_allow_comment | wp-includes/comment.php | verified | src/comment_post.rs::allow_comment; comment:submission |
 | function | wp_cache_set_comments_last_changed | wp-includes/comment.php | verified | wprs_model::comment_api::wp_cache_set_comments_last_changed; suite:wp_cache_set_comments_last_changed |
 | function | wp_check_comment_data | wp-includes/comment.php | verified | src/comment_post.rs::check_comment_data; comment:submission |
@@ -4500,7 +4500,7 @@ This inventory records source symbols and runtime registrations. Verified entrie
 | function | get_previous_post_link | wp-includes/link-template.php | verified | wprs-theme::post_navigation::adjacent_post_link; theme:dynamic-blocks |
 | function | get_previous_posts_link | wp-includes/link-template.php | verified | wprs-theme::query_loop::pagination_link; theme:dynamic-blocks |
 | function | get_previous_posts_page_link | wp-includes/link-template.php | verified | wprs-theme::posts_links::get_previous_posts_page_link; link-template:posts-nav |
-| function | get_privacy_policy_url | wp-includes/link-template.php | verified | wprs-theme::classic::general::privacy_policy_url; link-template:misc |
+| function | get_privacy_policy_url | wp-includes/link-template.php | verified | wprs-theme::classic::general::privacy_policy_url; link-template:misc, login:password-sign-on |
 | function | get_search_comments_feed_link | wp-includes/link-template.php | verified | wprs-feeds::permalinks::get_search_comments_feed_link; link-template:urls |
 | function | get_search_feed_link | wp-includes/link-template.php | verified | wprs-feeds::permalinks::get_search_feed_link; http:search, http:search-private, link-template:urls |
 | function | get_search_link | wp-includes/link-template.php | verified | wprs-feeds::permalinks::get_search_link; link-template:urls |
@@ -4513,7 +4513,7 @@ This inventory records source symbols and runtime registrations. Verified entrie
 | function | get_the_post_navigation | wp-includes/link-template.php | verified | wprs-theme::adjacent_posts::get_the_post_navigation; link-template:adjacent |
 | function | get_the_posts_navigation | wp-includes/link-template.php | verified | wprs-theme::posts_links::get_the_posts_navigation; link-template:posts-nav |
 | function | get_the_posts_pagination | wp-includes/link-template.php | verified | wprs-theme::posts_links::get_the_posts_pagination; link-template:posts-nav |
-| function | get_the_privacy_policy_link | wp-includes/link-template.php | verified | wprs-theme::classic::general::get_the_privacy_policy_link; link-template:misc |
+| function | get_the_privacy_policy_link | wp-includes/link-template.php | verified | wprs-theme::classic::general::get_the_privacy_policy_link; link-template:misc, login:password-sign-on |
 | function | get_theme_file_path | wp-includes/link-template.php | verified | src/page_walkers.rs::get_theme_file_path; suite:get_theme_file_path |
 | function | get_theme_file_uri | wp-includes/link-template.php | verified | src/login.rs::get_theme_file_uri; link-template:site-urls |
 | function | get_year_link | wp-includes/link-template.php | verified | wprs-feeds::permalinks::get_year_link; link-template:urls |
@@ -4549,7 +4549,7 @@ This inventory records source symbols and runtime registrations. Verified entrie
 | function | the_post_navigation | wp-includes/link-template.php | verified | wprs-theme::adjacent_posts::get_the_post_navigation; link-template:adjacent |
 | function | the_posts_navigation | wp-includes/link-template.php | verified | wprs-theme::posts_links::the_posts_navigation; link-template:posts-nav |
 | function | the_posts_pagination | wp-includes/link-template.php | verified | wprs-theme::posts_links::the_posts_pagination; link-template:posts-nav |
-| function | the_privacy_policy_link | wp-includes/link-template.php | verified | wprs-theme::classic::general::the_privacy_policy_link; link-template:misc |
+| function | the_privacy_policy_link | wp-includes/link-template.php | verified | wprs-theme::classic::general::the_privacy_policy_link; link-template:misc, login:password-sign-on |
 | function | the_shortlink | wp-includes/link-template.php | verified | wprs-theme::link_echo::the_shortlink; link-template:echo |
 | function | user_admin_url | wp-includes/link-template.php | verified | src/login.rs::user_admin_url; link-template:site-urls |
 | function | user_trailingslashit | wp-includes/link-template.php | verified | wprs-feeds::permalinks::user_trailingslashit; link-template:urls |
@@ -5061,7 +5061,7 @@ This inventory records source symbols and runtime registrations. Verified entrie
 | function | _post_format_link | wp-includes/post-formats.php | verified | wp-includes/wprs-rest/src/post_formats.rs::_post_format_link; post-api:writes |
 | function | _post_format_request | wp-includes/post-formats.php | verified | wprs-query::wp::Wp::parse_request; query:main |
 | function | _post_format_wp_get_object_terms | wp-includes/post-formats.php | implemented | wp-includes/wprs-rest/src/post_formats.rs::_post_format_wp_get_object_terms; post-api:writes (unverified: wprs_rest::post_formats::_post_format_wp_get_object_terms is linked with the harness commands and absent from the app-only build.) |
-| function | get_post_format | wp-includes/post-formats.php | verified | wprs-rest::posts::post_format; http:rest-post, http:rest-posts |
+| function | get_post_format | wp-includes/post-formats.php | verified | wprs-theme::classic::post::get_post_format_for; editor:administrator:flow-aside-post-list |
 | function | get_post_format_link | wp-includes/post-formats.php | verified | wp-includes/wprs-rest/src/post_formats.rs::get_post_format_link; post-api:writes |
 | function | get_post_format_slugs | wp-includes/post-formats.php | implemented | wp-includes/wprs-rest/src/post_formats.rs::get_post_format_slugs; post-api:writes (unverified: wprs_rest::post_formats::get_post_format_slugs is linked with the harness commands and absent from the app-only build.) |
 | function | get_post_format_string | wp-includes/post-formats.php | implemented | wp-includes/wprs-rest/src/post_formats.rs::get_post_format_string; post-api:writes (unverified: wprs_rest::post_formats::get_post_format_string is linked with the harness commands and absent from the app-only build.) |
@@ -6062,7 +6062,7 @@ This inventory records source symbols and runtime registrations. Verified entrie
 | function | wp_widget_rss_output | wp-includes/widgets.php | implemented | wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::wp_widget_rss_output; taxonomy-api:final-small-files-functions (unverified: The cited Rust module is only reached through development checks or vector replay.) |
 | function | wp_widget_rss_process | wp-includes/widgets.php | verified | wprs_model::widgets_api::wp_widget_rss_process (feed not fetched); suite:wp_widget_rss_process |
 | function | wp_widgets_init | wp-includes/widgets.php | implemented | wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::wp_widgets_init; taxonomy-api:final-small-files-functions (unverified: The cited Rust module is only reached through development checks or vector replay.) |
-| function | login_footer | wp-login.php | verified | src/login.rs Login::footer (no language packs); http:login, http:login-lostpassword, http:login-lostpassword-invalidkey, http:login-registration-disabled, http:login-loggedout, http:login-interim, http:login-checkemail-confirm, http:login-checkemail-registered, http:login-redirect-to, http:login-unknown-action |
+| function | login_footer | wp-login.php | verified | src/entry_points/wp_login/mod.rs::Login::footer; http:login, http:login-lostpassword, http:login-lostpassword-invalidkey, http:login-registration-disabled, http:login-loggedout, http:login-interim, http:login-checkemail-confirm, http:login-checkemail-registered, http:login-redirect-to, http:login-unknown-action, login:password-sign-on |
 | function | login_header | wp-login.php | verified | src/login.rs Login::header (default locale, no plugin login_head output); http:login, http:login-lostpassword, http:login-lostpassword-invalidkey, http:login-registration-disabled, http:login-loggedout, http:login-interim, http:login-checkemail-confirm, http:login-checkemail-registered, http:login-redirect-to, http:login-unknown-action |
 | function | wp_login_viewport_meta | wp-login.php | verified | src/login.rs Login::header; http:login, http:login-lostpassword, http:login-lostpassword-invalidkey, http:login-registration-disabled, http:login-loggedout, http:login-interim, http:login-checkemail-confirm, http:login-checkemail-registered, http:login-redirect-to, http:login-unknown-action |
 | function | wp_shake_js | wp-login.php | implemented | wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::wp_shake_js; taxonomy-api:final-small-files-functions (unverified: The cited Rust module is only reached through development checks or vector replay.) |
