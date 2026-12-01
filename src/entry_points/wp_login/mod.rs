@@ -2492,13 +2492,41 @@ fn clear_auth_cookies(ctx: &mut Ctx, headers: &mut Vec<(String, String)>) -> Res
             .iter()
             .position(|b| *b == b'/')
             .map_or(url.len(), |i| i + 7);
-        [url[end..].to_vec(), b"/".to_vec()].concat()
+        let tail = &url[end..];
+        if tail.ends_with(b"/") {
+            tail.to_vec()
+        } else {
+            [tail, b"/"].concat()
+        }
     };
-    let home_path = path(&home);
-    let site_path = path(&site);
-    let admin_path = [site_path.as_slice(), b"wp-admin"].concat();
-    let plugins_path = [site_path.as_slice(), b"wp-content/plugins"].concat();
-    let names = wprs_auth::cookie::CookieNames::new(&site);
+    let (names, home_path, site_path, admin_path, plugins_path) = if ctx.is_multisite {
+        let net_url = crate::admin::multisite_ops::network_site_url(ctx, "");
+        let names = wprs_auth::cookie::CookieNames::new(net_url.trim_end_matches('/').as_bytes());
+        let mut net_path = if ctx.network_path.starts_with('/') {
+            ctx.network_path.clone()
+        } else {
+            format!("/{}", ctx.network_path)
+        };
+        if !net_path.ends_with('/') {
+            net_path.push('/');
+        }
+        let sp = net_path.into_bytes();
+        let site_url_path = path(&site);
+        let admin_path = if !ctx.subdomain_install || site_url_path.as_slice() != b"/" {
+            sp.clone()
+        } else {
+            [sp.as_slice(), b"wp-admin"].concat()
+        };
+        let plugins_path = [sp.as_slice(), b"wp-content/plugins"].concat();
+        (names, sp.clone(), sp, admin_path, plugins_path)
+    } else {
+        let home_path = path(&home);
+        let site_path = path(&site);
+        let admin_path = [site_path.as_slice(), b"wp-admin"].concat();
+        let plugins_path = [site_path.as_slice(), b"wp-content/plugins"].concat();
+        let names = wprs_auth::cookie::CookieNames::new(&site);
+        (names, home_path, site_path, admin_path, plugins_path)
+    };
     let settings = format!("wp-settings-{}", ctx.current_user);
     let settings_time = format!("wp-settings-time-{}", ctx.current_user);
     let user = format!("wordpressuser_{}", names.hash);

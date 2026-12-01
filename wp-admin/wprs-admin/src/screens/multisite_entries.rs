@@ -41,45 +41,35 @@ pub(crate) const SCREENS: &[Screen] = &[
         user_admin_redirect(ctx, p)
     }),
     // wp-admin/network/*.php (network/menu.php is in pre_admin::ENTRIES)
-    Screen::get("network/about.php", |ctx, p, _| network_admin(ctx, p)),
-    Screen::get("network/admin.php", |ctx, p, _| network_admin(ctx, p)),
-    Screen::get("network/contribute.php", |ctx, p, _| network_admin(ctx, p)),
-    Screen::get("network/credits.php", |ctx, p, _| network_admin(ctx, p)),
-    Screen::get("network/edit.php", |ctx, p, _| network_admin(ctx, p)),
-    Screen::get("network/freedoms.php", |ctx, p, _| network_admin(ctx, p)),
-    Screen::get("network/index.php", |ctx, p, _| network_admin(ctx, p)),
-    Screen::get("network/plugin-editor.php", |ctx, p, _| {
-        network_admin(ctx, p)
-    }),
-    Screen::get("network/plugin-install.php", |ctx, p, _| {
-        network_admin(ctx, p)
-    }),
-    Screen::get("network/plugins.php", |ctx, p, _| network_admin(ctx, p)),
-    Screen::get("network/privacy.php", |ctx, p, _| network_admin(ctx, p)),
-    Screen::get("network/profile.php", |ctx, p, _| network_admin(ctx, p)),
-    Screen::get("network/settings.php", |ctx, p, _| network_admin(ctx, p)),
-    Screen::get("network/setup.php", |ctx, p, _| network_admin(ctx, p)),
-    Screen::get("network/site-info.php", |ctx, p, _| network_admin(ctx, p)),
-    Screen::get("network/site-new.php", |ctx, p, _| network_admin(ctx, p)),
-    Screen::get("network/site-settings.php", |ctx, p, _| {
-        network_admin(ctx, p)
-    }),
-    Screen::get("network/site-themes.php", |ctx, p, _| network_admin(ctx, p)),
-    Screen::get("network/site-users.php", |ctx, p, _| network_admin(ctx, p)),
-    Screen::get("network/sites.php", |ctx, p, _| network_admin(ctx, p)),
-    Screen::get("network/theme-editor.php", |ctx, p, _| {
-        network_admin(ctx, p)
-    }),
-    Screen::get("network/theme-install.php", |ctx, p, _| {
-        network_admin(ctx, p)
-    }),
-    Screen::get("network/themes.php", |ctx, p, _| network_admin(ctx, p)),
-    Screen::get("network/update-core.php", |ctx, p, _| network_admin(ctx, p)),
-    Screen::get("network/update.php", |ctx, p, _| network_admin(ctx, p)),
-    Screen::get("network/upgrade.php", |ctx, p, _| network_admin(ctx, p)),
-    Screen::get("network/user-edit.php", |ctx, p, _| network_admin(ctx, p)),
-    Screen::get("network/user-new.php", |ctx, p, _| network_admin(ctx, p)),
-    Screen::get("network/users.php", |ctx, p, _| network_admin(ctx, p)),
+    Screen::get("network/about.php", network_admin),
+    Screen::get("network/admin.php", network_admin),
+    Screen::get("network/contribute.php", network_admin),
+    Screen::get("network/credits.php", network_admin),
+    Screen::get_post("network/edit.php", network_admin),
+    Screen::get("network/freedoms.php", network_admin),
+    Screen::get("network/index.php", network_admin),
+    Screen::get("network/plugin-editor.php", network_admin),
+    Screen::get("network/plugin-install.php", network_admin),
+    Screen::get_post("network/plugins.php", network_admin),
+    Screen::get("network/privacy.php", network_admin),
+    Screen::get_post("network/profile.php", network_admin),
+    Screen::get_post("network/settings.php", network_admin),
+    Screen::get_post("network/setup.php", network_admin),
+    Screen::get_post("network/site-info.php", network_admin),
+    Screen::get_post("network/site-new.php", network_admin),
+    Screen::get_post("network/site-settings.php", network_admin),
+    Screen::get_post("network/site-themes.php", network_admin),
+    Screen::get_post("network/site-users.php", network_admin),
+    Screen::get_post("network/sites.php", network_admin),
+    Screen::get("network/theme-editor.php", network_admin),
+    Screen::get("network/theme-install.php", network_admin),
+    Screen::get_post("network/themes.php", network_admin),
+    Screen::get("network/update-core.php", network_admin),
+    Screen::get("network/update.php", network_admin),
+    Screen::get_post("network/upgrade.php", network_admin),
+    Screen::get_post("network/user-edit.php", network_admin),
+    Screen::get_post("network/user-new.php", network_admin),
+    Screen::get_post("network/users.php", network_admin),
 ];
 
 fn ms_redirect(ctx: &mut Ctx, pagenow: &'static str, target: &str) -> Result<Response> {
@@ -88,7 +78,11 @@ fn ms_redirect(ctx: &mut Ctx, pagenow: &'static str, target: &str) -> Result<Res
         Err(denied) => return Ok(denied),
     };
     let headers = page::response_headers(ctx, &admin)?;
-    let location = crate::login::admin_url(ctx, target, "admin")?;
+    let location = if ctx.is_multisite {
+        super::multisite_ops::network_admin_url(ctx, target).into_bytes()
+    } else {
+        crate::login::admin_url(ctx, target, "admin")?
+    };
     crate::login::redirect(ctx, headers, location, 302)
 }
 
@@ -172,9 +166,12 @@ fn network_menu_can_access(ctx: &mut Ctx, file: &str) -> Result<bool> {
     }
 }
 
-fn network_admin(ctx: &mut Ctx, pagenow: &'static str) -> Result<Response> {
+fn network_admin(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Response> {
     if !network_menu_can_access(ctx, pagenow)? {
         return super::screens::access_denied(ctx);
+    }
+    if ctx.is_multisite {
+        return super::network_admin::serve_network_screen(ctx, pagenow, query);
     }
     ms_disabled_die(ctx, pagenow)
 }

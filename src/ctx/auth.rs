@@ -101,6 +101,21 @@ impl wprs_auth::capabilities::CapabilityContext for Ctx {
             .map_err(|_| wprs_auth::capabilities::CapError::Database)?;
         Ok(stored.map(|bytes| wprs_php::decode_stored(&bytes)))
     }
+    fn is_multisite(&self) -> bool {
+        self.is_multisite
+    }
+    fn cap_user_login(
+        &mut self,
+        id: u64,
+    ) -> Result<Option<Vec<u8>>, wprs_auth::capabilities::CapError> {
+        let row = wprs_query::cache::get_user(self, id as i64)
+            .map_err(|_| wprs_auth::capabilities::CapError::Database)?;
+        Ok(
+            row.and_then(|r| {
+                wprs_query::wp_query::post_field(&r, "user_login").map(|b| b.to_vec())
+            }),
+        )
+    }
 }
 
 impl wprs_auth::cookie::SessionStore for Ctx {
@@ -137,7 +152,7 @@ impl wprs_auth::cookie::SessionStore for Ctx {
         };
         let escaped = String::from_utf8(wprs_db::esc_sql(&filtered))
             .map_err(|_| AuthError::Unsupported("non-UTF-8 cookie logins"))?;
-        let prefix = self.table_prefix();
+        let prefix = self.base_prefix();
         let rows = self
             .query_rows(&format!(
                 "SELECT ID, user_login, user_pass FROM {prefix}users WHERE user_login = '{escaped}' LIMIT 1"
@@ -161,7 +176,7 @@ impl wprs_auth::cookie::SessionStore for Ctx {
         user_id: u64,
     ) -> Result<wprs_php::Value, wprs_auth::cookie::AuthError> {
         use wprs_query::QueryContext;
-        let prefix = self.table_prefix();
+        let prefix = self.base_prefix();
         let rows = self
             .query_column(&format!(
                 "SELECT meta_value FROM {prefix}usermeta WHERE user_id = {user_id} AND meta_key = 'session_tokens' ORDER BY umeta_id ASC LIMIT 1"

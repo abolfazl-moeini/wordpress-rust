@@ -71,7 +71,7 @@ impl WpNetwork {
                 _ => Ok(None),
             };
         }
-        let site_table = format!("{}site", ctx.table_prefix());
+        let site_table = format!("{}site", ctx.base_prefix());
         let rows = ctx.query_rows(&format!(
             "SELECT * FROM {site_table} WHERE id = {network_id} LIMIT 1"
         ))?;

@@ -52,35 +52,35 @@ pub(super) static COMMANDS: &[Command] = &[
         alias: None,
         synopsis: "[<id>...] [--slug=<slug>]",
         params: &[],
-        run: Some(update_site_status),
+        run: Some(site_activate),
     },
     Command {
         path: "site archive",
         alias: None,
         synopsis: "[<id>...] [--slug=<slug>]",
         params: &[],
-        run: Some(update_site_status),
+        run: Some(site_archive),
     },
     Command {
         path: "site create",
         alias: None,
         synopsis: "--slug=<slug> [--title=<title>] [--email=<email>] [--network_id=<network-id>] [--private] [--porcelain]",
         params: &[],
-        run: Some(not_multisite),
+        run: Some(site_create),
     },
     Command {
         path: "site deactivate",
         alias: None,
         synopsis: "[<id>...] [--slug=<slug>]",
         params: &[],
-        run: Some(update_site_status),
+        run: Some(site_deactivate),
     },
     Command {
         path: "site delete",
         alias: None,
         synopsis: "[<site-id>] [--slug=<slug>] [--yes] [--keep-tables]",
         params: &[],
-        run: Some(not_multisite),
+        run: Some(site_delete),
     },
     Command {
         path: "site empty",
@@ -101,14 +101,14 @@ pub(super) static COMMANDS: &[Command] = &[
         alias: None,
         synopsis: "[--network=<id>] [--<field>=<value>] [--site__in=<value>] [--site_user=<value>] [--field=<field>] [--fields=<fields>] [--format=<format>]",
         params: &[SITE_LIST_FORMAT],
-        run: Some(not_multisite),
+        run: Some(site_list),
     },
     Command {
         path: "site mature",
         alias: None,
         synopsis: "[<id>...] [--slug=<slug>]",
         params: &[],
-        run: Some(update_site_status),
+        run: Some(site_mature),
     },
     later("site meta", "<command>"),
     Command {
@@ -215,21 +215,21 @@ pub(super) static COMMANDS: &[Command] = &[
         alias: None,
         synopsis: "[<id>...] [--slug=<slug>]",
         params: &[],
-        run: Some(update_site_status),
+        run: Some(site_private),
     },
     Command {
         path: "site public",
         alias: None,
         synopsis: "[<id>...] [--slug=<slug>]",
         params: &[],
-        run: Some(update_site_status),
+        run: Some(site_public),
     },
     Command {
         path: "site spam",
         alias: None,
         synopsis: "[<id>...] [--slug=<slug>]",
         params: &[],
-        run: Some(update_site_status),
+        run: Some(site_spam),
     },
     Command {
         path: "site switch-language",
@@ -243,37 +243,326 @@ pub(super) static COMMANDS: &[Command] = &[
         alias: None,
         synopsis: "[<id>...] [--slug=<slug>]",
         params: &[],
-        run: Some(update_site_status),
+        run: Some(site_unarchive),
     },
     Command {
         path: "site unmature",
         alias: None,
         synopsis: "[<id>...] [--slug=<slug>]",
         params: &[],
-        run: Some(update_site_status),
+        run: Some(site_unmature),
     },
     Command {
         path: "site unspam",
         alias: None,
         synopsis: "[<id>...] [--slug=<slug>]",
         params: &[],
-        run: Some(update_site_status),
+        run: Some(site_unspam),
     },
 ];
 
-/// `Site_Command::get_sites_ids` + `update_site_status` on single-site installs.
-fn update_site_status(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), Halt> {
-    if assoc.get("slug").is_some() {
-        return Err(unsupported("`wp site <status> --slug` on single-site"));
+fn site_activate(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), Halt> {
+    update_site_status_field(cli, args, assoc, "deleted", 0, "activated")
+}
+fn site_deactivate(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), Halt> {
+    update_site_status_field(cli, args, assoc, "deleted", 1, "deactivated")
+}
+fn site_archive(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), Halt> {
+    update_site_status_field(cli, args, assoc, "archived", 1, "archived")
+}
+fn site_unarchive(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), Halt> {
+    update_site_status_field(cli, args, assoc, "archived", 0, "unarchived")
+}
+fn site_spam(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), Halt> {
+    update_site_status_field(cli, args, assoc, "spam", 1, "marked as spam")
+}
+fn site_unspam(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), Halt> {
+    update_site_status_field(cli, args, assoc, "spam", 0, "removed from spam")
+}
+fn site_public(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), Halt> {
+    update_site_status_field(cli, args, assoc, "public", 1, "marked as public")
+}
+fn site_private(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), Halt> {
+    update_site_status_field(cli, args, assoc, "public", 0, "marked as private")
+}
+fn site_mature(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), Halt> {
+    update_site_status_field(cli, args, assoc, "mature", 1, "marked as mature")
+}
+fn site_unmature(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), Halt> {
+    update_site_status_field(cli, args, assoc, "mature", 0, "marked as unmature")
+}
+
+/// `Site_Command::get_sites_ids` + `update_site_status`.
+fn update_site_status_field(
+    cli: &mut Cli,
+    args: &[String],
+    assoc: &Assoc,
+    field: &str,
+    value: i64,
+    verb: &str,
+) -> Result<(), Halt> {
+    if !cli.ctx.is_multisite {
+        if assoc.get("slug").is_some() {
+            return Err(unsupported("`wp site <status> --slug` on single-site"));
+        }
+        if args.is_empty() {
+            return Err(cli.error(
+                "Please specify one or more IDs of sites, or pass the slug for a single site using --slug.",
+            ));
+        }
+        let id = Value::String(args[0].as_bytes().to_vec()).to_int();
+        return Err(cli.error(&format!("Could not find the site with ID {id}.")));
     }
-    if args.is_empty() {
+    let mut ids: Vec<i64> = Vec::new();
+    if let Some(slug_val) = assoc.get("slug") {
+        let slug = arg_string(slug_val);
+        let site = crate::admin::multisite_ops::get_site_by_slug(&mut cli.ctx, &slug)
+            .map_err(|e| cli.error(&e))?
+            .ok_or_else(|| cli.error(&format!("Could not find site with slug '{slug}'.")))?;
+        ids.push(site.blog_id);
+    } else if args.is_empty() {
         return Err(cli.error(
             "Please specify one or more IDs of sites, or pass the slug for a single site using --slug.",
         ));
+    } else {
+        for raw in args {
+            let id = Value::String(raw.as_bytes().to_vec()).to_int();
+            if crate::admin::multisite_ops::get_site_record(&mut cli.ctx, id)
+                .map_err(|e| cli.error(&e))?
+                .is_none()
+            {
+                return Err(cli.error(&format!("Could not find the site with ID {id}.")));
+            }
+            ids.push(id);
+        }
     }
-    // Single-site: get_site( (int) $id ) always returns null because wp_blogs does not exist.
-    let id = Value::String(args[0].as_bytes().to_vec()).to_int();
-    Err(cli.error(&format!("Could not find the site with ID {id}.")))
+    for id in ids {
+        crate::admin::multisite_ops::update_site_status(&mut cli.ctx, id, field, value)
+            .map_err(|e| cli.error(&e))?;
+        cli.success(&format!("Site {id} {verb}."));
+    }
+    Ok(())
+}
+
+/// `Site_Command::create` (`wp site create`).
+fn site_create(cli: &mut Cli, _args: &[String], assoc: &Assoc) -> Result<(), Halt> {
+    if !cli.ctx.is_multisite {
+        return not_multisite(cli, _args, assoc);
+    }
+    let raw_slug = assoc.get("slug").map(arg_string).unwrap_or_default();
+    let slug = crate::admin::multisite_ops::sanitize_site_slug(&raw_slug);
+    if slug.is_empty() {
+        return Err(cli.error("Missing or invalid --slug parameter."));
+    }
+    let title = assoc
+        .get("title")
+        .map(arg_string)
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| slug.clone());
+    let network_id = assoc
+        .get("network_id")
+        .map(arg_string)
+        .and_then(|s| s.parse::<i64>().ok())
+        .unwrap_or(cli.ctx.network_id.max(1));
+    let public = !flag_set(assoc, "private");
+    let porcelain = flag_set(assoc, "porcelain");
+
+    let base_domain = crate::admin::multisite_ops::current_network_domain(&mut cli.ctx);
+    let base_path = crate::admin::multisite_ops::current_network_path(&mut cli.ctx);
+    let scheme = crate::admin::multisite_ops::network_scheme(&mut cli.ctx);
+    let (domain, path) = if cli.ctx.subdomain_install {
+        (format!("{slug}.{base_domain}"), "/".to_string())
+    } else {
+        (
+            base_domain,
+            format!("{}{slug}/", base_path.trim_end_matches('/')),
+        )
+    };
+
+    let email = assoc
+        .get("email")
+        .map(arg_string)
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| {
+            wprs_options::site::get(&mut cli.ctx, "admin_email", Value::Bool(false))
+                .ok()
+                .and_then(|v| match v {
+                    Value::String(b) => Some(String::from_utf8_lossy(&b).into_owned()),
+                    _ => None,
+                })
+                .unwrap_or_else(|| "admin@example.com".to_string())
+        });
+
+    // Resolve user by email (or fall back to admin user 1).
+    let base = cli.ctx.base_prefix();
+    let escaped_email = String::from_utf8_lossy(&wprs_db::esc_sql(email.as_bytes())).into_owned();
+    let user_id = cli
+        .ctx
+        .query_rows(&format!(
+            "SELECT ID FROM `{base}users` WHERE user_email = '{escaped_email}' LIMIT 1"
+        ))
+        .ok()
+        .and_then(|rows| {
+            rows.first()
+                .and_then(|r| r.iter().find(|(k, _)| k.eq_ignore_ascii_case("ID")))
+                .and_then(|(_, v)| v.as_deref())
+                .and_then(|b| std::str::from_utf8(b).ok())
+                .and_then(|s| s.parse::<u64>().ok())
+        })
+        .unwrap_or(1);
+
+    let blog_id = crate::admin::multisite_ops::create_site(
+        &mut cli.ctx,
+        &crate::admin::multisite_ops::CreateSiteArgs {
+            domain: domain.clone(),
+            path: path.clone(),
+            title,
+            user_id,
+            network_id,
+            public,
+            scheme: scheme.clone(),
+            default_theme: "twentytwentyfive".to_string(),
+            admin_email: email,
+        },
+    )
+    .map_err(|e| cli.error(&e))?;
+
+    if porcelain {
+        cli.line(blog_id.to_string().as_bytes());
+    } else {
+        let url = format!("{scheme}://{domain}{path}");
+        cli.success(&format!("Site {blog_id} created: {url}"));
+    }
+    Ok(())
+}
+
+/// `Site_Command::delete` (`wp site delete`).
+fn site_delete(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), Halt> {
+    if !cli.ctx.is_multisite {
+        return not_multisite(cli, args, assoc);
+    }
+    let site = if let Some(slug_val) = assoc.get("slug") {
+        let slug = arg_string(slug_val);
+        crate::admin::multisite_ops::get_site_by_slug(&mut cli.ctx, &slug)
+            .map_err(|e| cli.error(&e))?
+            .ok_or_else(|| cli.error(&format!("Could not find site with slug '{slug}'.")))?
+    } else if let Some(raw_id) = args.first() {
+        let id = Value::String(raw_id.as_bytes().to_vec()).to_int();
+        crate::admin::multisite_ops::get_site_record(&mut cli.ctx, id)
+            .map_err(|e| cli.error(&e))?
+            .ok_or_else(|| cli.error(&format!("Could not find the site with ID {id}.")))?
+    } else {
+        return Err(cli.error("Please specify a site ID or --slug=<slug>."));
+    };
+    let scheme = crate::admin::multisite_ops::network_scheme(&mut cli.ctx);
+    let url = site.url(&scheme);
+    if !flag_set(assoc, "yes") {
+        super::confirm(&format!(
+            "Are you sure you want to delete the '{url}' site?"
+        ))?;
+    }
+    let drop_tables = !flag_set(assoc, "keep-tables");
+    crate::admin::multisite_ops::delete_site(&mut cli.ctx, site.blog_id, drop_tables)
+        .map_err(|e| cli.error(&e))?;
+    cli.success(&format!("The site at '{url}' was deleted."));
+    Ok(())
+}
+
+/// `Site_Command::list_` (`wp site list`).
+fn site_list(cli: &mut Cli, _args: &[String], assoc: &Assoc) -> Result<(), Halt> {
+    if !cli.ctx.is_multisite {
+        return not_multisite(cli, _args, assoc);
+    }
+    let network_id = assoc
+        .get("network")
+        .map(arg_string)
+        .and_then(|s| s.parse::<i64>().ok());
+    let sites = crate::admin::multisite_ops::list_sites(&mut cli.ctx, network_id)
+        .map_err(|e| cli.error(&e))?;
+    let scheme = crate::admin::multisite_ops::network_scheme(&mut cli.ctx);
+    let format = assoc
+        .get("format")
+        .map(arg_string)
+        .unwrap_or_else(|| "table".to_string());
+    if format == "count" {
+        cli.line(sites.len().to_string().as_bytes());
+        return Ok(());
+    }
+    if format == "ids" {
+        let line = sites
+            .iter()
+            .map(|s| s.blog_id.to_string())
+            .collect::<Vec<_>>()
+            .join(" ");
+        cli.line(line.as_bytes());
+        return Ok(());
+    }
+    let fields: Vec<String> = if let Some(f) = assoc.get("field").map(arg_string) {
+        vec![f]
+    } else if let Some(fs) = assoc.get("fields").map(arg_string) {
+        fs.split(',').map(|s| s.trim().to_string()).collect()
+    } else {
+        vec![
+            "blog_id".into(),
+            "url".into(),
+            "last_updated".into(),
+            "registered".into(),
+        ]
+    };
+    let mut items: Vec<PhpArray> = Vec::with_capacity(sites.len());
+    for s in &sites {
+        let mut arr = PhpArray::new();
+        let ins = |a: &mut PhpArray, k: &str, v: String| {
+            a.insert(
+                wprs_php::Key::from_bytes(k.as_bytes().to_vec()),
+                Value::String(v.into_bytes()),
+            );
+        };
+        ins(&mut arr, "blog_id", s.blog_id.to_string());
+        ins(&mut arr, "site_id", s.site_id.to_string());
+        ins(&mut arr, "domain", s.domain.clone());
+        ins(&mut arr, "path", s.path.clone());
+        ins(&mut arr, "url", s.url(&scheme));
+        ins(&mut arr, "registered", s.registered.clone());
+        ins(&mut arr, "last_updated", s.last_updated.clone());
+        ins(&mut arr, "public", s.public.to_string());
+        ins(&mut arr, "archived", s.archived.to_string());
+        ins(&mut arr, "mature", s.mature.to_string());
+        ins(&mut arr, "spam", s.spam.to_string());
+        ins(&mut arr, "deleted", s.deleted.to_string());
+        ins(&mut arr, "lang_id", s.lang_id.to_string());
+        items.push(arr);
+    }
+    if format == "json" {
+        let json_items: Vec<serde_json::Value> = items
+            .iter()
+            .map(|item| {
+                let mut map = serde_json::Map::new();
+                for f in &fields {
+                    let v = item
+                        .get(&wprs_php::Key::from_bytes(f.as_bytes().to_vec()))
+                        .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                        .unwrap_or_default();
+                    map.insert(f.clone(), serde_json::Value::String(v));
+                }
+                serde_json::Value::Object(map)
+            })
+            .collect();
+        let text = serde_json::to_string(&json_items).unwrap_or_else(|_| "[]".to_string());
+        cli.line(text.as_bytes());
+        return Ok(());
+    }
+    if assoc.get("field").is_some() {
+        for item in &items {
+            let v = item
+                .get(&wprs_php::Key::from_bytes(fields[0].as_bytes().to_vec()))
+                .map(|v| v.to_string_bytes())
+                .unwrap_or_default();
+            cli.line(&v);
+        }
+        return Ok(());
+    }
+    super::format::show_table(cli, &items, &fields)
 }
 
 fn flag_set(assoc: &Assoc, key: &str) -> bool {

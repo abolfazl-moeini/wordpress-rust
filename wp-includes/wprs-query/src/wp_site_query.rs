@@ -206,7 +206,7 @@ impl SiteQuery {
 
         // Reparse query vars.
         let mut mq = MetaQuery::parse_query_vars(&self.query_vars)?;
-        let blogs_table = format!("{}blogs", ctx.table_prefix());
+        let blogs_table = format!("{}blogs", ctx.base_prefix());
         if !mq.queries.is_empty() {
             let clauses = mq.get_sql(ctx, "blog", &blogs_table, "blog_id")?;
             self.meta_query_clauses = Some(clauses);
@@ -278,7 +278,7 @@ impl SiteQuery {
         &mut self,
         ctx: &mut C,
     ) -> Result<SiteIdsResult, QueryError> {
-        let blogs_table = format!("{}blogs", ctx.table_prefix());
+        let blogs_table = format!("{}blogs", ctx.base_prefix());
         let order = Self::parse_order(get(&self.query_vars, "order"));
         let orderby_val = get(&self.query_vars, "orderby").cloned();
         let orderby = match &orderby_val {

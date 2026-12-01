@@ -12,6 +12,7 @@ pub mod date_query;
 pub mod loop_state;
 #[path = "wp_meta_query.rs"]
 pub mod meta_query;
+pub mod ms_load;
 #[path = "post.rs"]
 pub mod post_functions;
 pub mod post_template;
@@ -107,8 +108,12 @@ pub trait QueryContext: HookContext + OptionsWriteContext {
     fn term_count_state(&mut self) -> Option<&mut term_writes::TermCountState> {
         None
     }
-    /// `$wpdb->prefix`.
+    /// `$wpdb->prefix` (active blog prefix: `wp_` or `wp_{blog_id}_`).
     fn table_prefix(&self) -> String;
+    /// `$wpdb->base_prefix` (network global tables prefix, always `wp_`).
+    fn base_prefix(&self) -> String {
+        self.table_prefix()
+    }
     /// Capability checks used by WP_Query's logged-in visibility branches.
     fn query_can(&mut self, _cap: &str, _args: &[Value]) -> Result<bool, QueryError> {
         if self.current_user_id() == 0 {

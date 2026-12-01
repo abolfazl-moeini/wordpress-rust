@@ -536,18 +536,47 @@ pub fn issue(
         }
         let site = bytes(option(ctx, "siteurl")?)?;
         let home = bytes(option(ctx, "home")?)?;
-        let names = cookie::CookieNames::new(&site);
         let path = |url: &[u8]| {
             let pos = url[7..]
                 .iter()
                 .position(|b| *b == b'/')
                 .map_or(url.len(), |i| i + 7);
-            [&url[pos..], b"/"].concat()
+            let tail = &url[pos..];
+            if tail.ends_with(b"/") {
+                tail.to_vec()
+            } else {
+                [tail, b"/"].concat()
+            }
         };
-        let site_path = path(&site);
-        let home_path = path(&home);
-        let admin = [site_path.as_slice(), b"wp-admin"].concat();
-        let plugins = [site_path.as_slice(), b"wp-content/plugins"].concat();
+        let (names, site_path, home_path, admin, plugins) = if ctx.is_multisite {
+            // wp-includes/ms-default-constants.php::ms_cookie_constants()
+            let net_url = crate::admin::multisite_ops::network_site_url(ctx, "");
+            let names = cookie::CookieNames::new(net_url.trim_end_matches('/').as_bytes());
+            let mut net_path = if ctx.network_path.starts_with('/') {
+                ctx.network_path.clone()
+            } else {
+                format!("/{}", ctx.network_path)
+            };
+            if !net_path.ends_with('/') {
+                net_path.push('/');
+            }
+            let sp = net_path.into_bytes();
+            let site_url_path = path(&site);
+            let admin = if !ctx.subdomain_install || site_url_path.as_slice() != b"/" {
+                sp.clone()
+            } else {
+                [sp.as_slice(), b"wp-admin"].concat()
+            };
+            let plugins = [sp.as_slice(), b"wp-content/plugins"].concat();
+            (names, sp.clone(), sp, admin, plugins)
+        } else {
+            let names = cookie::CookieNames::new(&site);
+            let site_path = path(&site);
+            let home_path = path(&home);
+            let admin = [site_path.as_slice(), b"wp-admin"].concat();
+            let plugins = [site_path.as_slice(), b"wp-content/plugins"].concat();
+            (names, site_path, home_path, admin, plugins)
+        };
         let mut pairs = vec![
             (&names.auth, &auth, plugins),
             (&names.auth, &auth, admin),

@@ -148,7 +148,6 @@ pub enum ConfigError {
     Parse { line: usize },
     InvalidConstant,
     MissingSecret,
-    DeferredMultisite,
     Database(wprs_db::DbError),
     Mail(String),
 }
@@ -160,13 +159,37 @@ impl fmt::Display for ConfigError {
             Self::Parse { line } => write!(formatter, "Invalid runtime configuration near line {line}; source text is withheld to protect secrets"),
             Self::InvalidConstant => formatter.write_str("WordPress constant names must use uppercase ASCII letters, digits and underscores"),
             Self::MissingSecret => formatter.write_str("Configure all eight nonempty AUTH/SECURE_AUTH/LOGGED_IN/NONCE keys and salts under [wordpress]"),
-            Self::DeferredMultisite => formatter.write_str("Multisite is deferred; configure a single-site installation before running wprs (SPEC section 2.4)"),
             Self::Database(error) => fmt::Display::fmt(error, formatter),
             Self::Mail(error) => formatter.write_str(error),
         }
     }
 }
 impl Error for ConfigError {}
+
+/// Resolved WordPress multisite constants (`wp-includes/load.php::is_multisite`
+/// and `wp-includes/ms-settings.php`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MultisiteConfig {
+    pub enabled: bool,
+    pub subdomain_install: bool,
+    pub domain_current_site: Option<String>,
+    pub path_current_site: String,
+    pub site_id_current_site: i64,
+    pub blog_id_current_site: i64,
+}
+
+impl Default for MultisiteConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            subdomain_install: false,
+            domain_current_site: None,
+            path_current_site: "/".to_string(),
+            site_id_current_site: 1,
+            blog_id_current_site: 1,
+        }
+    }
+}
 
 impl Config {
     pub fn read(path: &Path) -> Result<Self, ConfigError> {
@@ -218,29 +241,97 @@ impl Config {
                 return Err(ConfigError::MissingSecret);
             }
         }
-        // load.php::is_multisite: an explicitly defined MULTISITE wins. With
-        // no MULTISITE, merely defining any legacy switch enables multisite,
-        // even when its value is false. Refuse before connecting or listening.
-        let multisite = match config.wordpress.get("MULTISITE") {
-            Some(value) => value.to_bool(),
-            None => ["SUBDOMAIN_INSTALL", "VHOST", "SUNRISE"]
-                .iter()
-                .any(|name| config.wordpress.contains_key(*name)),
-        };
-        // schema.php also engages network schemas during network installation,
-        // independently of is_multisite(). Provisioning is deferred as well.
-        let network_install = config
-            .wordpress
-            .get("WP_INSTALLING_NETWORK")
-            .is_some_and(Constant::to_bool);
-        if multisite || network_install {
-            return Err(ConfigError::DeferredMultisite);
-        }
         let mut config = config;
         config.mail = std::mem::take(&mut config.mail)
             .validate(Path::new(""))
             .map_err(ConfigError::Mail)?;
         Ok(config)
+    }
+
+    /// `wp-includes/load.php::is_multisite`: an explicitly defined `MULTISITE`
+    /// wins; otherwise merely defining any legacy switch (`SUBDOMAIN_INSTALL`,
+    /// `VHOST`, `SUNRISE`) enables multisite even when its value is false.
+    pub fn is_multisite(&self) -> bool {
+        match self.wordpress.get("MULTISITE") {
+            Some(value) => value.to_bool(),
+            None => ["SUBDOMAIN_INSTALL", "VHOST", "SUNRISE"]
+                .iter()
+                .any(|name| self.wordpress.contains_key(*name)),
+        }
+    }
+
+    /// `WP_INSTALLING_NETWORK` constant check.
+    pub fn is_installing_network(&self) -> bool {
+        self.wordpress
+            .get("WP_INSTALLING_NETWORK")
+            .is_some_and(Constant::to_bool)
+    }
+
+    /// `SUBDOMAIN_INSTALL` constant (falling back to legacy `VHOST == 'yes'`).
+    pub fn subdomain_install(&self) -> bool {
+        match self.wordpress.get("SUBDOMAIN_INSTALL") {
+            Some(value) => value.to_bool(),
+            None => match self.wordpress.get("VHOST") {
+                Some(Constant::String(s)) => s.eq_ignore_ascii_case("yes"),
+                _ => false,
+            },
+        }
+    }
+
+    /// `DOMAIN_CURRENT_SITE` constant, if non-empty.
+    pub fn domain_current_site(&self) -> Option<String> {
+        match self.wordpress.get("DOMAIN_CURRENT_SITE") {
+            Some(Constant::String(s)) if !s.is_empty() => Some(s.clone()),
+            _ => None,
+        }
+    }
+
+    /// `PATH_CURRENT_SITE` constant (normalized to start and end with `/`, default `/`).
+    pub fn path_current_site(&self) -> String {
+        match self.wordpress.get("PATH_CURRENT_SITE") {
+            Some(Constant::String(s)) if !s.is_empty() => {
+                let mut out = if s.starts_with('/') {
+                    s.clone()
+                } else {
+                    format!("/{s}")
+                };
+                if !out.ends_with('/') {
+                    out.push('/');
+                }
+                out
+            }
+            _ => "/".to_string(),
+        }
+    }
+
+    /// `SITE_ID_CURRENT_SITE` constant (default 1).
+    pub fn site_id_current_site(&self) -> i64 {
+        self.wordpress
+            .get("SITE_ID_CURRENT_SITE")
+            .map(Constant::to_int)
+            .filter(|&n| n > 0)
+            .unwrap_or(1)
+    }
+
+    /// `BLOG_ID_CURRENT_SITE` constant (default 1).
+    pub fn blog_id_current_site(&self) -> i64 {
+        self.wordpress
+            .get("BLOG_ID_CURRENT_SITE")
+            .map(Constant::to_int)
+            .filter(|&n| n > 0)
+            .unwrap_or(1)
+    }
+
+    /// Resolved multisite runtime configuration (`ms-settings.php`).
+    pub fn multisite_config(&self) -> MultisiteConfig {
+        MultisiteConfig {
+            enabled: self.is_multisite(),
+            subdomain_install: self.subdomain_install(),
+            domain_current_site: self.domain_current_site(),
+            path_current_site: self.path_current_site(),
+            site_id_current_site: self.site_id_current_site(),
+            blog_id_current_site: self.blog_id_current_site(),
+        }
     }
 
     /// The defined key/salt string constants for wp_salt.
@@ -299,21 +390,33 @@ mod tests {
         assert!(config.constant("ABSENT").is_none());
     }
     #[test]
-    fn deferred_network_installation_cannot_enable_network_schemas() {
+    fn multisite_constants_and_installing_network_are_parsed() {
         for value in ["true", "1", "'false'"] {
             let source = format!(
                 "{}MULTISITE=false\nWP_INSTALLING_NETWORK={value}\n",
                 valid()
             );
-            assert!(matches!(
-                Config::parse(&source),
-                Err(ConfigError::DeferredMultisite)
-            ));
+            let cfg = Config::parse(&source).expect("parses cleanly");
+            assert!(!cfg.is_multisite());
+            assert!(cfg.is_installing_network());
         }
         for value in ["false", "0", "'0'", "''"] {
             let source = format!("{}WP_INSTALLING_NETWORK={value}\n", valid());
-            assert!(Config::parse(&source).is_ok());
+            let cfg = Config::parse(&source).expect("parses cleanly");
+            assert!(!cfg.is_installing_network());
         }
+        let source = format!(
+            "{}MULTISITE=true\nSUBDOMAIN_INSTALL=true\nDOMAIN_CURRENT_SITE='net.example.test'\nPATH_CURRENT_SITE='/sub'\nSITE_ID_CURRENT_SITE=2\nBLOG_ID_CURRENT_SITE=3\n",
+            valid()
+        );
+        let cfg = Config::parse(&source).expect("multisite config parses");
+        let ms = cfg.multisite_config();
+        assert!(ms.enabled);
+        assert!(ms.subdomain_install);
+        assert_eq!(ms.domain_current_site.as_deref(), Some("net.example.test"));
+        assert_eq!(ms.path_current_site, "/sub/");
+        assert_eq!(ms.site_id_current_site, 2);
+        assert_eq!(ms.blog_id_current_site, 3);
     }
 
     #[test]
@@ -387,19 +490,13 @@ mod tests {
             for (name, value) in case["constants"].as_object().unwrap() {
                 source.push_str(&format!("{name}={value}\n"));
             }
-            let result = Config::parse(&source);
-            if case["multisite"].as_bool().unwrap() {
-                let error = result.err().expect("multisite must be refused");
-                assert!(
-                    matches!(error, ConfigError::DeferredMultisite),
-                    "{}",
-                    case["id"]
-                );
-                assert!(!error.to_string().contains("SECRET_NEVER_LOG"));
-                assert!(!format!("{error:?}").contains("SECRET_NEVER_LOG"));
-            } else {
-                assert!(result.is_ok(), "{}", case["id"]);
-            }
+            let config = Config::parse(&source).expect("config must parse");
+            assert_eq!(
+                config.is_multisite(),
+                case["multisite"].as_bool().unwrap(),
+                "{}",
+                case["id"]
+            );
         }
     }
 }

@@ -86,6 +86,9 @@ impl wprs_query::QueryContext for Ctx {
     fn table_prefix(&self) -> String {
         self.database.prefix().to_string()
     }
+    fn base_prefix(&self) -> String {
+        self.database.base_prefix().to_string()
+    }
     fn query_can(
         &mut self,
         cap: &str,

@@ -920,7 +920,8 @@ def config_cases(selected):
                                   '--listen', '127.0.0.1:0'],
                                  text=True, capture_output=True, timeout=10)
         return [{'id': case_id, 'kind': 'config',
-                 'passed': process.returncode == 1 and 'Multisite is deferred' in process.stderr,
+                 'passed': process.returncode == 1
+                 and 'multisite network tables are missing' in process.stderr,
                  'exit_code': process.returncode}]
     finally:
         path.unlink(missing_ok=True)
