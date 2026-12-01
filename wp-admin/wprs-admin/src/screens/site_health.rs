@@ -485,7 +485,7 @@ fn rest_availability(ctx: &mut Ctx, admin: &mut Admin) -> Result<Json> {
     Ok(r)
 }
 
-fn is_in_debug_mode() -> Json {
+pub(crate) fn is_in_debug_mode() -> Json {
     // WP_DEBUG is not defined.
     result(
         "is_in_debug_mode",
@@ -1028,6 +1028,7 @@ pub fn async_test(ctx: &mut Ctx, check: &str) -> std::result::Result<Json, Strin
             "<p>wprs renders each page as it is requested; no page cache is in front of it.</p>".into(),
             Some(String::new()),
         )),
+        "is_in_debug_mode" => Ok(is_in_debug_mode()),
         other => Err(format!("the Site Health {other} test")),
     }
 }

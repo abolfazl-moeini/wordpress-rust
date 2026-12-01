@@ -3080,7 +3080,25 @@ fn ajax_xml(ctx: &mut Ctx, items: &[String]) -> Result<Response> {
 /// wp-admin/admin-ajax.php for a logged-in user: admin_init, then the
 /// wp_ajax_{action} handler. The term actions are ported.
 pub(crate) fn ajax(ctx: &mut Ctx, query: &str) -> Result<Response> {
-    let request = Request::parse(ctx, query)?;
+    // PHP populates $_POST only for form-urlencoded (or multipart) bodies;
+    // non-form POST bodies (e.g. text/plain or JSON probes) leave $_POST empty
+    // and fall through to $_GET['action'] or wp_die('0', 400).
+    let is_form = ctx.rest_body.1.as_ref().is_some_and(|v| {
+        v.split(|b| *b == b';').next().is_some_and(|t| {
+            t.trim_ascii()
+                .eq_ignore_ascii_case(b"application/x-www-form-urlencoded")
+        })
+    });
+    let request = if ctx.method == "POST" && !is_form {
+        let get =
+            wprs_php::functions::parse_str(query.as_bytes()).ok_or("unparseable query string")?;
+        Request {
+            get,
+            post: PhpArray::new(),
+        }
+    } else {
+        Request::parse(ctx, query)?
+    };
     let action = match request.request_value("action") {
         Some(Value::String(a)) if !a.is_empty() && a != b"0" => a,
         Some(Value::String(_)) | None => return ajax_die(ctx, 400, "0"),
