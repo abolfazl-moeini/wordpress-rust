@@ -532,38 +532,10 @@ fn screen_options(admin: &Admin, boxes: &[MetaBox], hidden: &[String], columns: 
     out
 }
 
-/// get_sample_permalink_html() for an attachment with plain permalinks.
+/// get_sample_permalink_html() for an attachment (plain and pretty permalinks).
 fn sample_permalink_html(ctx: &mut Ctx, admin: &mut Admin, post: &Row) -> Result<String> {
-    if !bytes(&option(ctx, "permalink_structure")?).is_empty() {
-        return unsupported("attachment sample permalinks with pretty permalinks");
-    }
-    let id = wprs_query::wp_query::post_id(post);
-    let mut out = String::from("<strong>Permalink:</strong>\n");
-    if can(ctx, "read_post", &[Value::Int(id)])? {
-        if field(post, "post_name").is_empty() {
-            return unsupported("preview links for attachments without a slug");
-        }
-        let link = wprs_feeds::content::get_permalink(ctx, post).map_err(|e| e.to_string())?;
-        let href = esc_url(ctx, &link)?;
-        let display = wprs_php::functions::urldecode(&link);
-        let display = esc_html(ctx, &display)?;
-        out.push_str(&format!(
-            "<a id=\"sample-permalink\" href=\"{href}\">{display}</a>\n"
-        ));
-    } else {
-        // get_sample_permalink(): get_permalink( $post, true ).
-        let link = wprs_feeds::content::get_permalink(ctx, post).map_err(|e| e.to_string())?;
-        out.push_str(&format!(
-            "<span id=\"sample-permalink\">{}</span>\n",
-            lossy(&link)
-        ));
-    }
-    let front = bytes(&option(ctx, "show_on_front")?) == b"page"
-        && option(ctx, "page_on_front")?.to_int() == id;
-    if admin.can(ctx, "manage_options")? && !front {
-        out.push_str("<span id=\"change-permalinks\"><a href=\"options-permalink.php\" class=\"button button-small\">Change Permalink Structure</a></span>\n");
-    }
-    Ok(out)
+    let _ = admin;
+    super::post_ajax::get_sample_permalink_html(ctx, post, None, None)
 }
 
 /// edit_form_image_editor() without the open image editor.

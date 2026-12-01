@@ -437,11 +437,18 @@ enum ChangeOp {
 }
 
 fn json_f64(v: &Json) -> Option<f64> {
-    v.as_f64().or_else(|| v.as_i64().map(|n| n as f64))
+    v.as_f64()
+        .or_else(|| v.as_i64().map(|n| n as f64))
+        .or_else(|| v.as_str().and_then(|s| s.trim().parse::<f64>().ok()))
 }
 
 fn json_i64(v: &Json) -> Option<i64> {
-    v.as_i64().or_else(|| v.as_f64().map(|n| n as i64))
+    v.as_i64()
+        .or_else(|| v.as_f64().map(|n| n as i64))
+        .or_else(|| {
+            v.as_str()
+                .and_then(|s| s.trim().parse::<f64>().ok().map(|n| n as i64))
+        })
 }
 
 /// image_edit_apply_changes( $image, $changes ).
@@ -490,10 +497,14 @@ fn image_edit_apply_changes(editor: &mut Editor, changes: &[Json]) -> Result<()>
             ChangeOp::Crop { x, y, w, h, r } => {
                 let scale =
                     r.unwrap_or_else(|| 1.0 / preview_ratio(editor.width(), editor.height()));
-                let sx = (x * scale) as i64;
-                let sy = (y * scale) as i64;
-                let sw = (w * scale) as i64;
-                let sh = (h * scale) as i64;
+                let sx = ((x * scale) as i64).max(0);
+                let sy = ((y * scale) as i64).max(0);
+                let mut sw = (w * scale) as i64;
+                let mut sh = (h * scale) as i64;
+                if sx < editor.width() && sy < editor.height() {
+                    sw = sw.min(editor.width() - sx);
+                    sh = sh.min(editor.height() - sy);
+                }
                 // PHP ignores the return value of $image->crop() here.
                 let _ = editor.crop(sx, sy, sw, sh, None, None, false);
             }
@@ -760,8 +771,8 @@ fn stream_preview_image(
     let w = editor.width();
     let h = editor.height();
     let ratio = preview_ratio(w, h);
-    let w2 = (w as f64 * ratio).max(1.0).round() as i64;
-    let h2 = (h as f64 * ratio).max(1.0).round() as i64;
+    let w2 = ((w as f64 * ratio).max(1.0).round() as i64).min(w);
+    let h2 = ((h as f64 * ratio).max(1.0).round() as i64).min(h);
     if editor.resize(w2, h2, Crop::None).is_err() {
         return Ok(None);
     }

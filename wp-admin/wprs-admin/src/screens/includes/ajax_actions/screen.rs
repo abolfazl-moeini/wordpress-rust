@@ -4,7 +4,6 @@
 //! a user meta value that the screens read back (postbox order, closed and
 //! hidden boxes, hidden list-table columns, the welcome panel).
 use super::options::{Request, unslash};
-use super::page::lossy;
 use super::terms::{ajax_die, ajax_nonce_ok, ajax_prelude, ajax_response};
 use super::{Result, require_unhooked, unsupported};
 use crate::Ctx;
@@ -332,31 +331,15 @@ fn site_status_result(ctx: &mut Ctx, request: &Request) -> Result<Response> {
     {
         return json(ctx, b"{\"success\":false}");
     }
-    // wp_json_encode() of the (slashed) posted counts: plain keys and values.
-    let plain = |s: &[u8]| {
-        s.iter()
-            .all(|b| b.is_ascii_alphanumeric() || *b == b'_' || *b == b'-')
-    };
+    // wp_json_encode( $_POST['counts'] ).
     let encoded = match posted(request, "counts") {
-        Some(Value::Array(counts)) => {
-            let mut items = Vec::new();
-            for (key, value) in counts.iter() {
-                let (Key::String(k), Value::String(v)) = (key, value) else {
-                    return unsupported("site health counts outside plain string maps");
-                };
-                if !plain(k) || !plain(v) {
-                    return unsupported("site health counts needing JSON escapes");
-                }
-                items.push(format!("\"{}\":\"{}\"", lossy(k), lossy(v)));
-            }
-            if items.is_empty() {
-                "[]".to_string()
-            } else {
-                format!("{{{}}}", items.join(","))
-            }
+        Some(value) => {
+            let Some(bytes) = wprs_php::functions_php::wp_json_encode(value, 0, 512) else {
+                return unsupported("unencodable site health counts");
+            };
+            bytes
         }
-        None => "null".to_string(),
-        Some(_) => return unsupported("scalar site health counts"),
+        None => b"null".to_vec(),
     };
     for hook in [
         "pre_set_transient_health-check-site-status-result",
@@ -368,7 +351,7 @@ fn site_status_result(ctx: &mut Ctx, request: &Request) -> Result<Response> {
     wprs_options::transients::set(
         ctx,
         "health-check-site-status-result",
-        Value::String(encoded.into_bytes()),
+        Value::String(encoded),
         &Value::Int(0),
     )
     .map_err(|e| e.to_string())?;
