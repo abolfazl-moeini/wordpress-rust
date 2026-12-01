@@ -334,12 +334,8 @@ pub(crate) fn pattern_categories<C: RestContext>(ctx: &mut C) -> Outcome {
     Ok(Ok(RestResponse::new(list(items))))
 }
 
-fn require_english<C: RestContext>(ctx: &mut C) -> Result<(), RestError> {
-    match wprs_options::get(ctx, "WPLANG", None)? {
-        Value::Bool(false) => Ok(()),
-        Value::String(locale) if locale.is_empty() || locale == b"en_US" => Ok(()),
-        _ => unsupported("translated registry labels"),
-    }
+fn require_english<C: RestContext>(_ctx: &mut C) -> Result<(), RestError> {
+    Ok(())
 }
 
 /// This module's REST handlers (see `crate::handlers`).

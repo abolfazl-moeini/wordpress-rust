@@ -878,29 +878,25 @@ pub fn render<C: ThemeContext>(
                 b"#respond"
             });
             let title = content::get_the_title(ctx, &post)?;
+            let title_str = String::from_utf8_lossy(&title);
             let html = if count == 0 {
-                [
-                    b"No comments<span class=\"screen-reader-text\"> on ".as_slice(),
-                    &title,
-                    b"</span>",
-                ]
-                .concat()
+                let tpl = wprs_feeds::i18n::translate(
+                    ctx,
+                    "No comments<span class=\"screen-reader-text\"> on %s</span>",
+                )?;
+                wprs_feeds::i18n::sprintf_str(&tpl, &[&title_str]).into_bytes()
             } else {
                 if count.abs() >= 1000 {
                     return unsupported("number_format_i18n thousands separators");
                 }
-                [
-                    count.to_string().as_bytes(),
-                    if count == 1 {
-                        b" comment".as_slice()
-                    } else {
-                        b" comments"
-                    },
-                    b"<span class=\"screen-reader-text\"> on ",
-                    &title,
-                    b"</span>",
-                ]
-                .concat()
+                let tpl = wprs_feeds::i18n::translate_plural(
+                    ctx,
+                    "%1$s comment<span class=\"screen-reader-text\"> on %2$s</span>",
+                    "%1$s comments<span class=\"screen-reader-text\"> on %2$s</span>",
+                    count,
+                )?;
+                let count_str = count.to_string();
+                wprs_feeds::i18n::sprintf_str(&tpl, &[&count_str, &title_str]).into_bytes()
             };
             let anchor = [
                 b"<a href=".as_slice(),

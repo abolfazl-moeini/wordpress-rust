@@ -103,10 +103,11 @@ pub fn password_form_with_invalid<C: FeedContext>(
     let field_id = format!("pwbox-{id}");
     let (invalid_password, invalid_password_html, aria, class): (Vec<u8>, Vec<u8>, Vec<u8>, &[u8]) =
         if id != 0 && invalid {
+            let invalid_default = crate::i18n::translate(ctx, "Invalid password.")?;
             let msg = bytes(&apply_filters(
                 ctx,
                 "the_password_form_incorrect_password",
-                text(b"Invalid password."),
+                text(invalid_default.as_bytes()),
                 &[post_value(post)],
             ));
             let html = [
@@ -160,6 +161,13 @@ pub fn password_form_with_invalid<C: FeedContext>(
         ctx,
         &[siteurl.as_slice(), b"/wp-login.php?action=postpass"].concat(),
     )?;
+    let intro = crate::i18n::translate(
+        ctx,
+        "This content is password-protected. To view it, please enter the password below.",
+    )?;
+    let pass_label = crate::i18n::translate(ctx, "Password:")?;
+    let enter_raw = crate::i18n::translate_context(ctx, "Enter", "post password form")?;
+    let enter_attr = esc_attr(ctx, enter_raw.as_bytes())?;
     let output = [
         b"<form action=\"".as_slice(),
         &action,
@@ -168,9 +176,13 @@ pub fn password_form_with_invalid<C: FeedContext>(
         b"\" method=\"post\">",
         &redirect,
         &invalid_password_html,
-        b"\n\t<p>This content is password-protected. To view it, please enter the password below.</p>\n\t<p><label for=\"",
+        b"\n\t<p>",
+        intro.as_bytes(),
+        b"</p>\n\t<p><label for=\"",
         field_id.as_bytes(),
-        b"\">Password: <input name=\"post_password\" id=\"",
+        b"\">",
+        pass_label.as_bytes(),
+        b" <input name=\"post_password\" id=\"",
         field_id.as_bytes(),
         b"\" type=\"password\" spellcheck=\"false\" required size=\"20\"",
         &aria,
@@ -178,7 +190,9 @@ pub fn password_form_with_invalid<C: FeedContext>(
         open,
         b"<input type=\"submit\" name=\"Submit\"",
         button_class,
-        b" value=\"Enter\" />",
+        b" value=\"",
+        &enter_attr,
+        b"\" />",
         close,
         b"</p></form>\n\t",
     ]
@@ -499,10 +513,17 @@ pub fn get_the_content_with<C: FeedContext>(
 
 /// get_the_content's default `$more_link_text`.
 fn default_more_link_text<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, FeedError> {
+    let title_attr = the_title_attribute(ctx, post)?;
+    let title_str = String::from_utf8_lossy(&title_attr);
+    let aria_tpl = crate::i18n::translate(ctx, "Continue reading %s")?;
+    let aria = crate::i18n::sprintf_str(&aria_tpl, &[&title_str]);
+    let more = crate::i18n::translate(ctx, "(more&hellip;)")?;
     Ok([
-        b"<span aria-label=\"Continue reading ".as_slice(),
-        &the_title_attribute(ctx, post)?,
-        b"\">(more&hellip;)</span>",
+        b"<span aria-label=\"".as_slice(),
+        aria.as_bytes(),
+        b"\">",
+        more.as_bytes(),
+        b"</span>",
     ]
     .concat())
 }
@@ -569,16 +590,20 @@ pub fn wp_link_pages_with<C: FeedContext>(
     args.insert(Key::String(b"echo".to_vec()), Value::Int(0));
     // wp_parse_args($args, $defaults): array_merge keeps the defaults' order.
     let mut parsed = PhpArray::new();
+    let pages_label = crate::i18n::translate(ctx, "Pages:")?;
+    let next_page = crate::i18n::translate(ctx, "Next page")?;
+    let prev_page = crate::i18n::translate(ctx, "Previous page")?;
+    let before_default = format!("<p class=\"post-nav-links\">{pages_label}").into_bytes();
     for (name, value) in [
-        ("before", text(b"<p class=\"post-nav-links\">Pages:")),
+        ("before", text(&before_default)),
         ("after", text(b"</p>")),
         ("link_before", text(b"")),
         ("link_after", text(b"")),
         ("aria_current", text(b"page")),
         ("next_or_number", text(b"number")),
         ("separator", text(b" ")),
-        ("nextpagelink", text(b"Next page")),
-        ("previouspagelink", text(b"Previous page")),
+        ("nextpagelink", text(next_page.as_bytes())),
+        ("previouspagelink", text(prev_page.as_bytes())),
         ("pagelink", text(b"%")),
         ("echo", Value::Int(0)),
     ] {
@@ -772,7 +797,11 @@ pub fn get_the_content_feed<C: FeedContext>(
 /// post-template.php::get_the_excerpt (with the wp_trim_excerpt default).
 pub fn get_the_excerpt<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, FeedError> {
     if post_password_required(ctx, post) {
-        return Ok(b"There is no excerpt because this is a protected post.".to_vec());
+        return Ok(crate::i18n::translate(
+            ctx,
+            "There is no excerpt because this is a protected post.",
+        )?
+        .into_bytes());
     }
     let out = apply_filters(
         ctx,
@@ -842,18 +871,20 @@ pub fn get_the_title<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>,
     // The protected/private prefixes are added outside the admin only.
     if !ctx.is_admin() {
         if !field(post, "post_password").is_empty() {
+            let default_fmt = crate::i18n::translate(ctx, "Protected: %s")?;
             let format = bytes(&apply_filters(
                 ctx,
                 "protected_title_format",
-                text(b"Protected: %s"),
+                text(default_fmt.as_bytes()),
                 &[post_value(post)],
             ));
             title = sprintf_s(&format, &title)?;
         } else if field(post, "post_status") == b"private" {
+            let default_fmt = crate::i18n::translate(ctx, "Private: %s")?;
             let format = bytes(&apply_filters(
                 ctx,
                 "private_title_format",
-                text(b"Private: %s"),
+                text(default_fmt.as_bytes()),
                 &[post_value(post)],
             ));
             title = sprintf_s(&format, &title)?;

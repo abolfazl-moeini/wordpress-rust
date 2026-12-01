@@ -42,9 +42,11 @@ pub fn render<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, Th
     // wp_parse_args defaults for label and buttonText (both have schema
     // `{"type": "string"}` without a default, so non-strings are unset before
     // wp_parse_args runs).
-    let label_attr = crate::blocks::string(block, "label").unwrap_or_else(|| b"Search".to_vec());
+    let search_default = wprs_feeds::i18n::translate(ctx, "Search")?.into_bytes();
+    let label_attr =
+        crate::blocks::string(block, "label").unwrap_or_else(|| search_default.clone());
     let button_text =
-        crate::blocks::string(block, "buttonText").unwrap_or_else(|| b"Search".to_vec());
+        crate::blocks::string(block, "buttonText").unwrap_or_else(|| search_default.clone());
     let position = text(attr(block, "buttonPosition"));
     if !matches!(
         position.as_slice(),
@@ -73,7 +75,7 @@ pub fn render<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, Th
     let show_button = position != b"no-button";
     let label_empty = label_attr.is_empty() || label_attr == b"0";
     let label_inner = if label_empty {
-        b"Search".to_vec()
+        search_default
     } else {
         crate::classic::general::wp_kses_post(ctx, &label_attr)?
     };

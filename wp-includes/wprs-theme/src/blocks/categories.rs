@@ -9,8 +9,7 @@
 use crate::blocks::{escaped, wrapper};
 use crate::term_query::{TermArgs, get_terms};
 use crate::widgets::{
-    attributes, default_locale, dropdown_script, get, key, query_var, require_unhooked, strval,
-    truthy, unsupported,
+    attributes, dropdown_script, get, key, query_var, require_unhooked, strval, truthy, unsupported,
 };
 use crate::{ThemeContext, ThemeError};
 use wprs_blocks::Block;
@@ -443,7 +442,6 @@ pub(crate) fn dropdown_categories_by<C: ThemeContext>(
 struct BlockId(usize);
 
 pub fn render<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, ThemeError> {
-    default_locale(ctx)?;
     require_unhooked(
         ctx,
         &[
@@ -467,6 +465,11 @@ pub fn render<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, Th
     let Some(labels) = labels(&taxonomy) else {
         return unsupported(format!("categories block for the {taxonomy} taxonomy"));
     };
+    let singular_label =
+        wprs_feeds::i18n::translate_context(ctx, labels.singular, "taxonomy singular name")?;
+    let general_label =
+        wprs_feeds::i18n::translate_context(ctx, labels.label, "taxonomy general name")?;
+    let no_terms_label = wprs_feeds::i18n::translate(ctx, labels.no_terms)?;
     let hierarchical = truthy(&attrs, "showHierarchy");
     let show_count = truthy(&attrs, "showPostCounts");
     let hide_empty = !truthy(&attrs, "showEmpty");
@@ -486,8 +489,10 @@ pub fn render<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, Th
             }
             label
         } else {
-            labels.label.as_bytes().to_vec()
+            general_label.into_bytes()
         };
+        let select_tpl = wprs_feeds::i18n::translate(ctx, "Select %s")?;
+        let select_label = wprs_feeds::i18n::sprintf_str(&select_tpl, &[&singular_label]);
         let mut items = dropdown_categories(
             ctx,
             &taxonomy,
@@ -497,7 +502,7 @@ pub fn render<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, Th
             show_count,
             hide_empty,
             top_level,
-            &format!("Select {}", labels.singular),
+            &select_label,
             &selected,
         )?;
         // preg_replace( '#(?<=</select>)#', $script, $items, 1 ).
@@ -535,7 +540,7 @@ pub fn render<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, Th
             show_count,
             hide_empty,
             top_level,
-            labels.no_terms,
+            &no_terms_label,
         )?;
         ("list", items)
     };

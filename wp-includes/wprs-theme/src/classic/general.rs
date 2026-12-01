@@ -18,14 +18,10 @@ fn string(value: Value, what: &str) -> Result<Vec<u8>, ThemeError> {
     }
 }
 
-/// is_rtl() and get_bloginfo( 'language' ) for the supported locales.
+/// get_bloginfo( 'language' ) via `wprs-i18n`.
 fn language<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, ThemeError> {
-    let locale = page::option(ctx, "WPLANG")?;
-    if !locale.is_empty() && locale != b"en_US" {
-        return unsupported("localized classic themes");
-    }
     crate::comments::require_unhooked(ctx, &["locale", "pre_determine_locale"])?;
-    Ok(b"en-US".to_vec())
+    Ok(wprs_feeds::i18n::bcp47_language(ctx)?.into_bytes())
 }
 
 /// get_language_attributes( 'html' ).
@@ -347,8 +343,11 @@ pub fn wp_required_field_indicator<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u
 /// wp_required_field_message().
 pub fn wp_required_field_message<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, ThemeError> {
     let indicator = wp_required_field_indicator(ctx)?;
-    let mut msg = b"<span class=\"required-field-message\">Required fields are marked ".to_vec();
-    msg.extend_from_slice(&indicator);
+    let tpl = wprs_feeds::i18n::translate(ctx, "Required fields are marked %s")?;
+    let indicator_str = String::from_utf8_lossy(&indicator);
+    let inner = wprs_feeds::i18n::sprintf_str(&tpl, &[&indicator_str]);
+    let mut msg = b"<span class=\"required-field-message\">".to_vec();
+    msg.extend_from_slice(inner.as_bytes());
     msg.extend_from_slice(b"</span>");
     let filtered = apply_filters(ctx, "wp_required_field_message", Value::String(msg), &[]);
     take_hook_error(ctx)?;
@@ -459,10 +458,10 @@ pub fn esc_html<C: ThemeContext>(ctx: &mut C, text: &[u8]) -> Result<Vec<u8>, Th
     crate::comments::esc_html(ctx, text)
 }
 
-/// is_rtl() for the supported locales (refuses others).
+/// is_rtl() via `wprs-i18n`.
 pub fn is_rtl<C: ThemeContext>(ctx: &mut C) -> Result<bool, ThemeError> {
-    language(ctx)?;
-    Ok(false)
+    crate::comments::require_unhooked(ctx, &["locale", "pre_determine_locale"])?;
+    Ok(wprs_feeds::i18n::is_rtl(ctx)?)
 }
 
 /// wp_kses_post( $data ).

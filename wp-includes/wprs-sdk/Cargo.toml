@@ -10,6 +10,7 @@ wprs-auth = { path = "../wprs-auth" }
 wprs-cache = { path = "../wprs-cache" }
 wprs-formatting = { path = "../wprs-formatting" }
 wprs-hooks = { path = "../wprs-hooks" }
+wprs-i18n = { path = "../wprs-i18n" }
 wprs-model = { path = "../wprs-model" }
 wprs-options = { path = "../wprs-options" }
 wprs-php = { path = "../wprs-php" }

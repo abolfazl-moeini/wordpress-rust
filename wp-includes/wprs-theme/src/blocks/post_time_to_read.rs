@@ -2,7 +2,7 @@
 //! block_core_post_time_to_read_word_count() for the `words` count type
 //! (wp_get_word_count_type() of the untranslated locale).
 use crate::blocks::{wrap, wrapper};
-use crate::widgets::{attributes, default_locale, get, key, strval, truthy, unsupported};
+use crate::widgets::{attributes, get, key, strval, truthy, unsupported};
 use crate::{ThemeContext, ThemeError};
 use wprs_blocks::Block;
 use wprs_feeds::content;
@@ -60,7 +60,6 @@ pub fn render<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, Th
     {
         return Ok(Vec::new());
     }
-    default_locale(ctx)?;
     // get_the_content() reads the global post.
     let Some(post) = ctx.feed_state().post.clone() else {
         return unsupported("post-time-to-read without a global post");
@@ -85,23 +84,25 @@ pub fn render<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, Th
             if min == max {
                 max = min + 1;
             }
-            parts.push(format!("{min}\u{2013}{max} minutes"));
+            let tpl = wprs_feeds::i18n::translate_context(
+                ctx,
+                "%1$s\u{2013}%2$s minutes",
+                "Range of minutes to read",
+            )?;
+            parts.push(wprs_feeds::i18n::sprintf_str(
+                &tpl,
+                &[&min.to_string(), &max.to_string()],
+            ));
         } else {
             let minutes = round(total as f64 / rate).max(1);
-            parts.push(if minutes == 1 {
-                "1 minute".into()
-            } else {
-                format!("{minutes} minutes")
-            });
+            let tpl = wprs_feeds::i18n::translate_plural(ctx, "%s minute", "%s minutes", minutes)?;
+            parts.push(wprs_feeds::i18n::sprintf_str(&tpl, &[&minutes.to_string()]));
         }
     }
     if mode == b"words" {
         let formatted = crate::comments::number_format_i18n(total);
-        parts.push(if total == 1 {
-            format!("{formatted} word")
-        } else {
-            format!("{formatted} words")
-        });
+        let tpl = wprs_feeds::i18n::translate_plural(ctx, "%s word", "%s words", total)?;
+        parts.push(wprs_feeds::i18n::sprintf_str(&tpl, &[&formatted]));
     }
     let align = match attrs.get(&key("textAlign")) {
         Some(v) if v.to_bool() => [b"has-text-align-".as_slice(), &strval(v)?].concat(),

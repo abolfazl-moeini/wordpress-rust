@@ -11,6 +11,31 @@ fn unsupported<T>(part: &str) -> Result<T, ThemeError> {
     Err(ThemeError::Unsupported(part.into()))
 }
 
+fn php_json_string(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() + 2);
+    out.push('"');
+    for ch in s.chars() {
+        match ch {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '/' => out.push_str("\\/"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c if c.is_ascii() => out.push(c),
+            c => {
+                let mut buf = [0u16; 2];
+                for unit in c.encode_utf16(&mut buf) {
+                    out.push_str(&format!("\\u{unit:04x}"));
+                }
+            }
+        }
+    }
+    out.push('"');
+    out
+}
+
 #[derive(Debug, PartialEq, Eq)]
 enum ParentPageFilter {
     /// `0 === $parent_page_id` (default or explicit integer 0): top-level pages.
@@ -428,7 +453,7 @@ pub fn page_list<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>,
     for post in &query.posts {
         let mut title = content::field(post, "post_title");
         if title.is_empty() || title == b"0" {
-            title = b"(no title)".to_vec();
+            title = wprs_feeds::i18n::translate(ctx, "(no title)")?.into_bytes();
         }
         let link = content::get_permalink(ctx, post)?;
         let id = post_id(post);
@@ -663,7 +688,14 @@ pub fn render_navigation<C: ThemeContext>(
         (!name.is_empty() && name != b"0").then_some(name.as_slice()),
     )?;
     if is_responsive && is_interactive {
-        attrs.extend(b" \n\t\t data-wp-interactive=\"core/navigation\" data-wp-context='{\"overlayOpenedBy\":{\"click\":false,\"hover\":false,\"focus\":false},\"type\":\"overlay\",\"roleAttribute\":\"\",\"ariaLabel\":\"Menu\"}'");
+        let menu_label = wprs_feeds::i18n::translate(ctx, "Menu")?;
+        let menu_json = php_json_string(&menu_label);
+        attrs.extend(
+            format!(
+                " \n\t\t data-wp-interactive=\"core/navigation\" data-wp-context='{{\"overlayOpenedBy\":{{\"click\":false,\"hover\":false,\"focus\":false}},\"type\":\"overlay\",\"roleAttribute\":\"\",\"ariaLabel\":{menu_json}}}'"
+            )
+            .as_bytes(),
+        );
     }
     // get_inner_blocks_html().
     let container = wrapper_attributes(
@@ -926,17 +958,31 @@ fn responsive_container_markup<C: ThemeContext>(
         r#"<svg width="24" height="24" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 7.5h16v1.5H4z"></path><path d="M4 15h16v1.5H4z"></path></svg>"#
     };
     let close_icon = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false"><path d="m13.06 12 6.47-6.47-1.06-1.06L12 10.94 5.53 4.47 4.47 5.53 10.94 12l-6.47 6.47 1.06 1.06L12 13.06l6.47 6.47 1.06-1.06L13.06 12Z"></path></svg>"#;
-    let open_content = if has_icon { open_icon } else { "Menu" };
-    let close_content = if has_icon { close_icon } else { "Close" };
-    let open_label = if has_icon {
-        r#"aria-label="Open menu""#
+    let menu_text = wprs_feeds::i18n::translate(ctx, "Menu")?;
+    let close_text = wprs_feeds::i18n::translate(ctx, "Close")?;
+    let open_menu_text = wprs_feeds::i18n::translate(ctx, "Open menu")?;
+    let close_menu_text = wprs_feeds::i18n::translate(ctx, "Close menu")?;
+    let open_content = if has_icon {
+        open_icon.to_string()
     } else {
-        ""
+        menu_text
+    };
+    let close_content = if has_icon {
+        close_icon.to_string()
+    } else {
+        close_text
+    };
+    let open_label = if has_icon {
+        let esc = String::from_utf8_lossy(&escaped(ctx, open_menu_text.as_bytes())?).into_owned();
+        format!(r#"aria-label="{esc}""#)
+    } else {
+        String::new()
     };
     let close_label = if has_icon {
-        r#"aria-label="Close menu""#
+        let esc = String::from_utf8_lossy(&escaped(ctx, close_menu_text.as_bytes())?).into_owned();
+        format!(r#"aria-label="{esc}""#)
     } else {
-        ""
+        String::new()
     };
     let custom_overlay_markup = if has_custom_overlay {
         let html = String::from_utf8(overlay_blocks_html)
@@ -1095,7 +1141,9 @@ fn render_pages<C: ThemeContext>(
                     false,
                 )
                 .map_err(|_| ThemeError::Unsupported("page-list aria label".into()))?;
-                Some([stripped.as_slice(), b" submenu"].concat())
+                let tpl = wprs_feeds::i18n::translate(ctx, "%s submenu")?;
+                let title_str = String::from_utf8_lossy(&stripped);
+                Some(wprs_feeds::i18n::sprintf_str(&tpl, &[&title_str]).into_bytes())
             } else {
                 None
             };

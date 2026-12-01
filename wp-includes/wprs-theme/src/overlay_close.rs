@@ -1,7 +1,7 @@
 //! blocks/navigation-overlay-close.php and blocks/icon.php (the empty-icon
 //! branch; wp_get_icon's icon registry is not ported and refuses).
 use crate::blocks::wrapper;
-use crate::widgets::{attributes, default_locale, get, unsupported};
+use crate::widgets::{attributes, get, unsupported};
 use crate::{ThemeContext, ThemeError};
 use wprs_blocks::Block;
 use wprs_php::Value;
@@ -11,12 +11,12 @@ const CLOSE_ICON: &[u8] = b"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"
 /// render_block_core_navigation_overlay_close.
 pub fn close<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, ThemeError> {
     let attrs = attributes(block)?;
-    default_locale(ctx)?;
+    let close_label = wprs_feeds::i18n::translate(ctx, "Close")?;
     let text = get(&attrs, "text");
     let text = if text.to_bool() {
         crate::widgets::strval(&text)?
     } else {
-        b"Close".to_vec()
+        close_label.as_bytes().to_vec()
     };
     let mode = get(&attrs, "displayMode");
     let mode = if mode.to_bool() {
@@ -37,16 +37,17 @@ pub fn close<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, The
         button.extend(b"</span>");
     }
     let wrapper = wrapper(ctx, block, b"")?;
-    let aria: &[u8] = if show_text {
-        b""
+    let aria = if show_text {
+        Vec::new()
     } else {
-        b"aria-label=\"Close\""
+        let esc_close = crate::blocks::escaped(ctx, close_label.as_bytes())?;
+        [b"aria-label=\"".as_slice(), &esc_close, b"\""].concat()
     };
     Ok([
         b"<button ".as_slice(),
         &wrapper,
         b" type=\"button\" ",
-        aria,
+        &aria,
         b" >",
         &button,
         b"</button>",

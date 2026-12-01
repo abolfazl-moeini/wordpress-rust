@@ -70,18 +70,24 @@ pub fn wp_loginout<C: ThemeContext>(
 ) -> Result<Vec<u8>, ThemeError> {
     let link = if logged_in {
         let logout = crate::admin_bar::logout_url(ctx, redirect)?;
+        let label = wprs_feeds::i18n::translate(ctx, "Log out")?;
         [
             b"<a href=\"".as_slice(),
             &content::esc_url(ctx, &logout)?,
-            b"\">Log out</a>",
+            b"\">",
+            label.as_bytes(),
+            b"</a>",
         ]
         .concat()
     } else {
         let login = login_url(ctx, siteurl, redirect)?;
+        let label = wprs_feeds::i18n::translate(ctx, "Log in")?;
         [
             b"<a href=\"".as_slice(),
             &content::esc_url(ctx, &login)?,
-            b"\">Log in</a>",
+            b"\">",
+            label.as_bytes(),
+            b"</a>",
         ]
         .concat()
     };
@@ -106,13 +112,17 @@ pub fn wp_login_form<C: ThemeContext>(
     ]
     .concat();
     let mut defaults = wprs_php::PhpArray::new();
+    let lbl_username = wprs_feeds::i18n::translate(ctx, "Username or Email Address")?;
+    let lbl_password = wprs_feeds::i18n::translate(ctx, "Password")?;
+    let lbl_remember = wprs_feeds::i18n::translate(ctx, "Remember Me")?;
+    let lbl_log_in = wprs_feeds::i18n::translate(ctx, "Log In")?;
     defaults.insert(key("echo"), Value::Bool(true));
     defaults.insert(key("redirect"), txt(&default_redirect));
     defaults.insert(key("form_id"), txt(b"loginform"));
-    defaults.insert(key("label_username"), txt(b"Username or Email Address"));
-    defaults.insert(key("label_password"), txt(b"Password"));
-    defaults.insert(key("label_remember"), txt(b"Remember Me"));
-    defaults.insert(key("label_log_in"), txt(b"Log In"));
+    defaults.insert(key("label_username"), txt(lbl_username.as_bytes()));
+    defaults.insert(key("label_password"), txt(lbl_password.as_bytes()));
+    defaults.insert(key("label_remember"), txt(lbl_remember.as_bytes()));
+    defaults.insert(key("label_log_in"), txt(lbl_log_in.as_bytes()));
     defaults.insert(key("id_username"), txt(b"user_login"));
     defaults.insert(key("id_password"), txt(b"user_pass"));
     defaults.insert(key("id_remember"), txt(b"rememberme"));
@@ -210,6 +220,11 @@ pub fn wp_login_form<C: ThemeContext>(
     let lbl_submit = content::esc_attr(ctx, &get_bytes("label_log_in"))?;
     let redirect = content::esc_url(ctx, &get_bytes("redirect"))?;
 
+    let direction_style: &[u8] = if wprs_feeds::i18n::is_rtl(ctx)? {
+        b" style=\"direction: ltr;\""
+    } else {
+        b""
+    };
     let mut form = Vec::new();
     form.extend_from_slice(b"<form name=\"");
     form.extend_from_slice(&form_id);
@@ -229,6 +244,7 @@ pub fn wp_login_form<C: ThemeContext>(
     form.extend_from_slice(&val_user);
     form.extend_from_slice(b"\" size=\"20\"");
     form.extend_from_slice(req_user);
+    form.extend_from_slice(direction_style);
     form.extend_from_slice(b" />\n\t\t\t</p><p class=\"login-password\">\n\t\t\t\t<label for=\"");
     form.extend_from_slice(&id_pass);
     form.extend_from_slice(b"\">");
@@ -239,6 +255,7 @@ pub fn wp_login_form<C: ThemeContext>(
         b"\" autocomplete=\"current-password\" spellcheck=\"false\" class=\"input\" value=\"\" size=\"20\"",
     );
     form.extend_from_slice(req_pass);
+    form.extend_from_slice(direction_style);
     form.extend_from_slice(b" />\n\t\t\t</p>");
     form.extend_from_slice(&middle);
     form.extend_from_slice(&remember_html);

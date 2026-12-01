@@ -56,6 +56,55 @@ impl wprs_formatting::texturize::TexturizeContext for Ctx {
     fn shortcode_tags(&self) -> Vec<Vec<u8>> {
         self.feed.shortcodes.registry.names()
     }
+    fn texturize_locale(
+        &mut self,
+    ) -> Option<std::sync::Arc<wprs_formatting::texturize::TexturizeLocale>> {
+        if let Some(cached) = &self.texturize.locale {
+            return cached.clone();
+        }
+        if wprs_feeds::i18n::site_locale(self).ok().as_deref() == Some("en_US") {
+            self.texturize.locale = Some(None);
+            return None;
+        }
+        let Ok(loaded) = wprs_feeds::i18n::loaded_locale(self) else {
+            self.texturize.locale = Some(None);
+            return None;
+        };
+        let tx = |text: &str, ctx_str: &str| -> Vec<u8> {
+            loaded
+                .catalog
+                .translate(text, Some(ctx_str))
+                .as_bytes()
+                .to_vec()
+        };
+        let cockney_raw = loaded.catalog.translate(
+            "'tain't,'twere,'twas,'tis,'twill,'til,'bout,'nuff,'round,'cause,'em",
+            Some("Comma-separated list of words to texturize in your language"),
+        );
+        let cockney_rep_raw = loaded.catalog.translate(
+            "&#8217;tain&#8217;t,&#8217;twere,&#8217;twas,&#8217;tis,&#8217;twill,&#8217;til,&#8217;bout,&#8217;nuff,&#8217;round,&#8217;cause,&#8217;em",
+            Some("Comma-separated list of replacement words in your language"),
+        );
+        let cockney = cockney_raw
+            .split(',')
+            .zip(cockney_rep_raw.split(','))
+            .map(|(a, b)| (a.as_bytes().to_vec(), b.as_bytes().to_vec()))
+            .collect();
+        let loc = std::sync::Arc::new(wprs_formatting::texturize::TexturizeLocale {
+            opening_quote: tx("&#8220;", "opening curly double quote"),
+            closing_quote: tx("&#8221;", "closing curly double quote"),
+            apos: tx("&#8217;", "apostrophe"),
+            prime: tx("&#8242;", "prime"),
+            double_prime: tx("&#8243;", "double prime"),
+            opening_single_quote: tx("&#8216;", "opening curly single quote"),
+            closing_single_quote: tx("&#8217;", "closing curly single quote"),
+            en_dash: tx("&#8211;", "en dash"),
+            em_dash: tx("&#8212;", "em dash"),
+            cockney,
+        });
+        self.texturize.locale = Some(Some(loc.clone()));
+        Some(loc)
+    }
 }
 
 impl wprs_formatting::smilies::SmiliesContext for Ctx {

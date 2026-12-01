@@ -13,6 +13,7 @@ pub mod clickable;
 pub mod content;
 pub mod feed_tags_compat;
 pub mod formats;
+pub mod i18n;
 pub mod links;
 pub mod media;
 pub mod permalinks;
@@ -228,5 +229,9 @@ pub trait FeedContext:
         Err(FeedError::Unsupported(
             "oembed_cache post writes outside the host".into(),
         ))
+    }
+    /// WP_LANG_DIR (`wp-content/languages`), where `.mo` language packs live.
+    fn languages_dir(&self) -> Option<std::path::PathBuf> {
+        None
     }
 }

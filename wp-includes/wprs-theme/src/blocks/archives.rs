@@ -255,15 +255,19 @@ pub fn wp_get_archives_args<C: ThemeContext>(
             let sql = format!(
                 "SELECT YEAR(post_date) AS `year`, MONTH(post_date) AS `month`, count(ID) as posts FROM {posts} {join_} {where_} GROUP BY YEAR(post_date), MONTH(post_date) ORDER BY post_date {order} {limit_sql}"
             );
+            let loaded_loc = wprs_feeds::i18n::loaded_locale(ctx)?;
             for row in ctx.query_rows(&sql)? {
                 let (row_year, row_month) = (column(&row, "year"), column(&row, "month"));
                 let year_text = String::from_utf8_lossy(&row_year).into_owned();
-                let url = permalinks::get_month_link(ctx, &year_text, number(&row, "month"))?;
-                let text = format!(
-                    "{} {}",
-                    month_name(number(&row, "month"))?,
-                    number(&row, "year")
-                );
+                let month_num = number(&row, "month");
+                let url = permalinks::get_month_link(ctx, &year_text, month_num)?;
+                let localized_month = loaded_loc.wp_locale.get_month(month_num as u32);
+                let month_str = if localized_month.is_empty() {
+                    month_name(month_num)?
+                } else {
+                    localized_month
+                };
+                let text = format!("{month_str} {}", number(&row, "year"));
                 let selected = is_archive && year == row_year && monthnum == row_month;
                 let after = count_after(&row);
                 output.extend(archives_link(
@@ -443,25 +447,28 @@ pub fn render<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, Th
         let dropdown_id = format!("wp-block-archives-{}", ctx.theme_state().unique_id);
         let archives = wp_get_archives(ctx, &kind, "option", show_post_count)?;
         let wrapper_attributes = wrapper(ctx, block, b"wp-block-archives-dropdown")?;
-        let label: &[u8] = match kind.as_slice() {
-            b"yearly" => b"Select Year",
-            b"monthly" => b"Select Month",
-            b"daily" => b"Select Day",
-            b"weekly" => b"Select Week",
-            _ => b"Select Post",
+        let label_msgid = match kind.as_slice() {
+            b"yearly" => "Select Year",
+            b"monthly" => "Select Month",
+            b"daily" => "Select Day",
+            b"weekly" => "Select Week",
+            _ => "Select Post",
         };
+        let label_translated = wprs_feeds::i18n::translate(ctx, label_msgid)?;
+        let label = label_translated.as_bytes();
         let show_label: &[u8] = if truthy(&attrs, "showLabel") {
             b""
         } else {
             b" screen-reader-text"
         };
+        let archives_text = wprs_feeds::i18n::translate(ctx, "Archives")?;
         let mut content = [
             b"<label for=\"".as_slice(),
             dropdown_id.as_bytes(),
             b"\" class=\"wp-block-archives__label",
             show_label,
             b"\">",
-            &escape_html(ctx, b"Archives")?,
+            &escape_html(ctx, archives_text.as_bytes())?,
             b"</label>\n\t\t<select id=\"",
             &escaped(ctx, dropdown_id.as_bytes())?,
             b"\" name=\"archive-dropdown\">\n\t\t<option value=\"\">",

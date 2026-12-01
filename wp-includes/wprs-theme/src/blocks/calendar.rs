@@ -3,7 +3,7 @@
 //!
 //! `get_calendar_args` callbacks and translated locales refuse.
 use crate::blocks::{escaped, wrapper};
-use crate::widgets::{attributes, default_locale, key, month_name, query_var, strval, unsupported};
+use crate::widgets::{attributes, key, month_name, query_var, strval, unsupported};
 use crate::{ThemeContext, ThemeError};
 use chrono::{Datelike, NaiveDate};
 use wprs_blocks::{Block, registry};
@@ -177,15 +177,46 @@ pub fn get_calendar<C: ThemeContext>(
     let next = ctx.query_rows(&format!(
         "SELECT MONTH(post_date) AS month, YEAR(post_date) AS year\n\t\t\tFROM {posts}\n\t\t\tWHERE post_date > '{thisyear}-{thismonth}-{last_day} 23:59:59'\n\t\t\tAND post_type = '{post_type}' AND post_status = 'publish'\n\t\t\tORDER BY post_date ASC\n\t\t\tLIMIT 1"
     ))?;
+    let loaded = wprs_feeds::i18n::loaded_locale(ctx)?;
+    let localized_month = |m: i64| -> Result<String, ThemeError> {
+        let name = loaded.wp_locale.get_month(m as u32);
+        if !name.is_empty() {
+            return Ok(name.to_owned());
+        }
+        Ok(month_name(m)?.to_owned())
+    };
+    let localized_month_abbrev = |m: i64| -> Result<String, ThemeError> {
+        let abbr = loaded.wp_locale.get_month_abbrev(m as u32);
+        if !abbr.is_empty() {
+            return Ok(abbr.to_owned());
+        }
+        month_abbrev(m)
+    };
+    let caption_tpl = wprs_feeds::i18n::translate_context(ctx, "%1$s %2$s", "calendar caption")?;
+    let caption = wprs_feeds::i18n::sprintf_str(
+        &caption_tpl,
+        &[
+            &localized_month(thismonth)?,
+            &first.format("%Y").to_string(),
+        ],
+    );
     let mut out = format!(
-        "<table id=\"wp-calendar\" class=\"wp-calendar-table\">\n\t<caption>{} {}</caption>\n\t<thead>\n\t<tr>",
-        month_name(thismonth)?,
-        first.format("%Y")
+        "<table id=\"wp-calendar\" class=\"wp-calendar-table\">\n\t<caption>{caption}</caption>\n\t<thead>\n\t<tr>"
     )
     .into_bytes();
     for count in 0..7 {
-        let name = WEEKDAYS[usize::try_from((count + week_begins).rem_euclid(7)).unwrap_or(0)];
-        let header = if use_initial { &name[..1] } else { &name[..3] };
+        let wd_index = usize::try_from((count + week_begins).rem_euclid(7)).unwrap_or(0);
+        let name = loaded.wp_locale.get_weekday(wd_index);
+        let name = if name.is_empty() {
+            WEEKDAYS[wd_index]
+        } else {
+            name
+        };
+        let header = if use_initial {
+            loaded.wp_locale.get_weekday_initial(wd_index)
+        } else {
+            loaded.wp_locale.get_weekday_abbrev(wd_index)
+        };
         out.extend(b"\n\t\t<th scope=\"col\" aria-label=\"");
         out.extend(escaped(ctx, name.as_bytes())?);
         out.extend(b"\">");
@@ -208,6 +239,9 @@ pub fn get_calendar<C: ThemeContext>(
     }
     let (now_year, now_month, now_day) = today(ctx)?;
     let mut newrow = false;
+    let daily_fmt =
+        wprs_feeds::i18n::translate_context(ctx, "F j, Y", "daily archives date format")?;
+    let published_tpl = wprs_feeds::i18n::translate(ctx, "Posts published on %s")?;
     for day in 1..=last_day {
         if newrow {
             out.extend(b"\n\t</tr>\n\t<tr>\n\t\t");
@@ -220,11 +254,17 @@ pub fn get_calendar<C: ThemeContext>(
         }
         let current = date(thisyear, thismonth, u32::try_from(day).unwrap_or(1))?;
         if days.contains(&day) {
-            let label = format!(
-                "Posts published on {} {day}, {}",
-                month_name(thismonth)?,
-                current.format("%Y")
-            );
+            let formatted_date = current
+                .and_hms_opt(0, 0, 0)
+                .and_then(|dt| wprs_php::date::gmdate(&daily_fmt, dt.and_utc().timestamp()))
+                .unwrap_or_else(|| {
+                    format!(
+                        "{} {day}, {}",
+                        month_name(thismonth).unwrap_or_default(),
+                        current.format("%Y")
+                    )
+                });
+            let label = wprs_feeds::i18n::sprintf_str(&published_tpl, &[&formatted_date]);
             let year_text = thisyear.to_string();
             let link = permalinks::get_day_link(ctx, &year_text, thismonth, day)?;
             out.extend(b"<a href=\"");
@@ -249,7 +289,10 @@ pub fn get_calendar<C: ThemeContext>(
         out.extend(b"\">&nbsp;</td>");
     }
     out.extend(b"\n\t</tr>\n\t</tbody>\n\t</table>");
-    out.extend(b"<nav aria-label=\"Previous and next months\" class=\"wp-calendar-nav\">");
+    let nav_label = wprs_feeds::i18n::translate(ctx, "Previous and next months")?;
+    out.extend(b"<nav aria-label=\"");
+    out.extend(nav_label.as_bytes());
+    out.extend(b"\" class=\"wp-calendar-nav\">");
     if let Some(row) = previous.first() {
         let (y, mo) = (
             wprs_feeds::content::field(row, "year"),
@@ -259,7 +302,7 @@ pub fn get_calendar<C: ThemeContext>(
         out.extend(b"\n\t\t<span class=\"wp-calendar-nav-prev\"><a href=\"");
         out.extend(link);
         out.extend(b"\">&laquo; ");
-        out.extend(month_abbrev(mo)?.as_bytes());
+        out.extend(localized_month_abbrev(mo)?.as_bytes());
         out.extend(b"</a></span>");
     } else {
         out.extend(b"\n\t\t<span class=\"wp-calendar-nav-prev\">&nbsp;</span>");
@@ -274,7 +317,7 @@ pub fn get_calendar<C: ThemeContext>(
         out.extend(b"\n\t\t<span class=\"wp-calendar-nav-next\"><a href=\"");
         out.extend(link);
         out.extend(b"\">");
-        out.extend(month_abbrev(mo)?.as_bytes());
+        out.extend(localized_month_abbrev(mo)?.as_bytes());
         out.extend(b" &raquo;</a></span>");
     } else {
         out.extend(b"\n\t\t<span class=\"wp-calendar-nav-next\">&nbsp;</span>");
@@ -295,21 +338,20 @@ pub fn get_calendar<C: ThemeContext>(
 /// get_calendar( array( 'initial' => true, 'display' => false ) ) with the
 /// `$monthnum` and `$year` globals of the main query.
 pub fn get_calendar_default<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, ThemeError> {
-    default_locale(ctx)?;
     let monthnum = query_var(ctx, "monthnum");
     let year = query_var(ctx, "year");
     get_calendar(ctx, &monthnum, &year)
 }
 
 pub fn render<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, ThemeError> {
-    default_locale(ctx)?;
     let attrs = attributes(block)?;
     if !has_published_posts(ctx)? {
         if ctx.current_user_id() != 0 {
-            return Ok(
-                b"<div>The calendar block is hidden because there are no published posts.</div>"
-                    .to_vec(),
-            );
+            let msg = wprs_feeds::i18n::translate(
+                ctx,
+                "The calendar block is hidden because there are no published posts.",
+            )?;
+            return Ok(format!("<div>{msg}</div>").into_bytes());
         }
         return Ok(Vec::new());
     }

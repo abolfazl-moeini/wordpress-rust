@@ -2204,6 +2204,7 @@ dependencies = [
  "wprs-hooks",
  "wprs-html",
  "wprs-http-client",
+ "wprs-i18n",
  "wprs-mail",
  "wprs-media",
  "wprs-model",
@@ -2285,6 +2286,7 @@ dependencies = [
  "wprs-formatting",
  "wprs-hooks",
  "wprs-html",
+ "wprs-i18n",
  "wprs-media",
  "wprs-model",
  "wprs-options",
@@ -2336,6 +2338,10 @@ dependencies = [
  "wprs-hooks",
  "wprs-php",
 ]
+
+[[package]]
+name = "wprs-i18n"
+version = "0.1.0"
 
 [[package]]
 name = "wprs-mail"
@@ -2445,6 +2451,7 @@ dependencies = [
  "wprs-hooks",
  "wprs-html",
  "wprs-http-client",
+ "wprs-i18n",
  "wprs-mail",
  "wprs-media",
  "wprs-model",
@@ -2474,6 +2481,7 @@ dependencies = [
  "wprs-cache",
  "wprs-formatting",
  "wprs-hooks",
+ "wprs-i18n",
  "wprs-model",
  "wprs-options",
  "wprs-php",
@@ -2499,6 +2507,7 @@ dependencies = [
  "wprs-formatting",
  "wprs-hooks",
  "wprs-html",
+ "wprs-i18n",
  "wprs-media",
  "wprs-model",
  "wprs-options",

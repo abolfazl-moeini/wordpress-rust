@@ -154,18 +154,22 @@ fn theme_has_file(ctx: &mut Ctx, stylesheet: &str, file: &str) -> bool {
         .is_some_and(|theme| theme.files().contains(&file))
 }
 
-/// get_locale_stylesheet_uri(): the fixture's site locale is en_US (ltr).
+/// get_locale_stylesheet_uri(): resolves `{locale}.css` then `{text_direction}.css`.
 pub(crate) fn get_locale_stylesheet_uri(ctx: &mut Ctx) -> Result<Vec<u8>> {
     let dir_uri = get_stylesheet_directory_uri(ctx)?;
     let _dir = get_stylesheet_directory(ctx)?;
-    if !option_bytes(ctx, "WPLANG")?.is_empty() {
-        return Err("get_locale_stylesheet_uri for a non-default site locale".into());
-    }
+    let loaded = wprs_feeds::i18n::loaded_locale(ctx).map_err(|e| e.to_string())?;
+    let locale_css = format!("{}.css", loaded.locale);
+    let dir_css = if loaded.wp_locale.is_rtl() {
+        "rtl.css"
+    } else {
+        "ltr.css"
+    };
     let stylesheet = String::from_utf8_lossy(&get_stylesheet(ctx)?).into_owned();
-    let uri = if theme_has_file(ctx, &stylesheet, "en_US.css") {
-        [dir_uri.as_slice(), b"/en_US.css"].concat()
-    } else if theme_has_file(ctx, &stylesheet, "ltr.css") {
-        [dir_uri.as_slice(), b"/ltr.css"].concat()
+    let uri = if theme_has_file(ctx, &stylesheet, &locale_css) {
+        [dir_uri.as_slice(), b"/", locale_css.as_bytes()].concat()
+    } else if theme_has_file(ctx, &stylesheet, dir_css) {
+        [dir_uri.as_slice(), b"/", dir_css.as_bytes()].concat()
     } else {
         Vec::new()
     };
