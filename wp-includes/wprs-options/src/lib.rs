@@ -191,8 +191,9 @@ fn load_all_projected<C: OptionsContext, Output>(
     }
     let mut all = Value::Array(data);
     if use_cache {
+        let shareable = !ctx.hooks().observes_filter("pre_cache_alloptions");
         all = apply_filters(ctx, "pre_cache_alloptions", all, &[]);
-        cache_set(ctx, b"alloptions", all.clone(), true);
+        ctx.cache().add_alloptions(all.clone(), shareable);
     }
     let filtered = apply_filters(ctx, "alloptions", all, &[]);
     Ok(project(Cow::Owned(filtered)))
@@ -545,6 +546,7 @@ pub fn delete<C: OptionsWriteContext>(ctx: &mut C, name: &str) -> Result<bool, O
     let option = string(name.as_bytes());
     wprs_hooks::do_action(ctx, "delete_option", std::slice::from_ref(&option));
     let deleted = ctx.delete_option_row(name.as_bytes())?;
+    ctx.cache().invalidate_shared_options();
     if !ctx.option_flags().installing {
         let autoload_values = autoload_values(ctx)?;
         let is_autoload = autoload_values
@@ -625,6 +627,7 @@ pub fn add<C: OptionsWriteContext>(
     if !ctx.insert_option_row(name.as_bytes(), &bytes, autoload.as_bytes())? {
         return Ok(false);
     }
+    ctx.cache().invalidate_shared_options();
     if !ctx.option_flags().installing {
         let values = autoload_values(ctx)?;
         if values
@@ -772,6 +775,7 @@ pub fn update<C: OptionsWriteContext>(
     if !ctx.update_option_row(name.as_bytes(), &bytes, mode.map(str::as_bytes))? {
         return Ok(false);
     }
+    ctx.cache().invalidate_shared_options();
     remove_negative(ctx, name);
     if !ctx.option_flags().installing {
         if let Some(mode) = mode {
@@ -862,6 +866,9 @@ pub fn set_autoload_values<C: OptionsWriteContext>(
         for name in names.iter() {
             result.insert(Key::from_bytes(name.clone()), Value::Bool(true));
         }
+    }
+    if !on.is_empty() || !off.is_empty() {
+        ctx.cache().invalidate_shared_options();
     }
     if !on.is_empty() {
         let keys: Vec<_> = on.iter().map(|name| string(name)).collect();

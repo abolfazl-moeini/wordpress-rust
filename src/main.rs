@@ -191,6 +191,8 @@ mod nav_menu_registry_vectors;
 mod nav_menu_walker;
 #[path = "entry_points/wp_links_opml.rs"]
 mod opml;
+#[path = "checks/ops.rs"]
+mod ops;
 #[path = "vectors/option_api_vectors.rs"]
 mod option_api_vectors;
 #[path = "vectors/option_vectors.rs"]
@@ -375,7 +377,7 @@ enum Command {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
     },
-    /// Start the HTTP front end. WordPress entry points are not implemented yet.
+    /// Start the HTTP front end.
     Serve {
         #[arg(long, default_value = "wprs.toml")]
         config: PathBuf,
@@ -386,6 +388,9 @@ enum Command {
         /// Installation directory containing the public WordPress assets.
         #[arg(long, default_value = ".")]
         root: PathBuf,
+        /// Optional PID file written on startup and removed on clean shutdown.
+        #[arg(long)]
+        pid_file: Option<PathBuf>,
     },
     /// Create the pinned tables in an empty database (schema only; not a full install).
     InstallSchema {
@@ -581,6 +586,66 @@ enum Command {
         #[arg(long, default_value_t = true, action = clap::ArgAction::Set)]
         release: bool,
     },
+    /// Benchmark throughput, p50/p95/p99 TTFB, cold start and RSS (SPEC §12.1).
+    Bench {
+        #[arg(long, default_value = "wprs.toml")]
+        config: PathBuf,
+        /// Installation directory containing wp-includes, wp-admin and wp-content.
+        #[arg(long, default_value = ".")]
+        root: PathBuf,
+        /// Benchmark an already-running http://host:port server instead of spawning one.
+        #[arg(long)]
+        url: Option<String>,
+        /// Comma-separated request paths to benchmark (default: /,/?rest_route=/wp/v2/posts).
+        #[arg(long, value_delimiter = ',')]
+        paths: Vec<String>,
+        /// Requests per timed run per route.
+        #[arg(long, default_value_t = 100)]
+        requests: usize,
+        /// Concurrent client worker threads.
+        #[arg(long, default_value_t = 10)]
+        concurrency: usize,
+        /// Warm-up requests per route before timing.
+        #[arg(long, default_value_t = 10)]
+        warmup: usize,
+        /// Number of timed runs per route (median req/s is reported).
+        #[arg(long, default_value_t = 3)]
+        runs: usize,
+        /// Server worker threads when spawning a local server.
+        #[arg(long, default_value = "4", value_parser = clap::value_parser!(u16).range(1..=256))]
+        workers: u16,
+        /// Optional HTTP Host header override.
+        #[arg(long)]
+        host: Option<String>,
+        /// Emit machine-readable JSON instead of a Markdown table.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Validate a candidate binary on a staging port and restart wprs gracefully (SPEC §9.5).
+    Restart {
+        /// PID file of the running `wprs serve` instance.
+        #[arg(long, default_value = "wprs.pid")]
+        pid_file: PathBuf,
+        /// Path to the replacement `wprs` binary (defaults to the current executable).
+        #[arg(long)]
+        binary: Option<PathBuf>,
+        #[arg(long, default_value = "wprs.toml")]
+        config: PathBuf,
+        /// Installation directory containing wp-includes, wp-admin and wp-content.
+        #[arg(long, default_value = ".")]
+        root: PathBuf,
+        /// Target listen address for the restarted server.
+        #[arg(long, default_value = "127.0.0.1:8080")]
+        listen: SocketAddr,
+        #[arg(long, default_value = "4", value_parser = clap::value_parser!(u16).range(1..=256))]
+        workers: u16,
+        /// Health-check and graceful-stop timeout in seconds.
+        #[arg(long, default_value_t = 30)]
+        timeout_secs: u64,
+        /// Run staging health validation only without stopping the running server.
+        #[arg(long)]
+        dry_run: bool,
+    },
     #[cfg(feature = "harness-commands")]
     /// Generate the development parity ledger from the harness's JSON inventory.
     Parity {
@@ -750,7 +815,7 @@ impl Ctx {
             entities: Arc::clone(&state.entities),
             hooks: wprs_hooks::Hooks::new(Arc::clone(&state.hooks)),
             plugins: Arc::clone(&state.plugins),
-            cache: wprs_cache::ObjectCache::new(false, 1),
+            cache: wprs_cache::ObjectCache::with_shared(false, 1, state.shared_cache.clone()),
             secrets: Arc::clone(&state.secrets),
             unported_login_constant: state.unported_login_constant,
             unported_write_constant: state.unported_write_constant,
@@ -776,6 +841,8 @@ struct Boot {
     asset_root: PathBuf,
     workers: rayon::ThreadPool,
     database: Arc<wprs_db::Database>,
+    shared_cache: Option<Arc<dyn wprs_cache::PersistentCache>>,
+    server_limits: config::ServerConfig,
     hooks: Arc<wprs_hooks::Registry<Ctx>>,
     plugins: Arc<wprs_sdk::PluginRegistry<Ctx>>,
     entities: Arc<wprs_formatting::entities::EntityTables>,
@@ -988,141 +1055,165 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
         .headers()
         .get("content-type")
         .map(|value| value.as_bytes().to_vec());
-    let body = match axum::body::to_bytes(request.into_body(), 16 * 1024 * 1024).await {
+    let max_body = boot.server_limits.max_body_bytes;
+    let body = match axum::body::to_bytes(request.into_body(), max_body).await {
         Ok(body) => body.to_vec(),
         Err(_) => return StatusCode::PAYLOAD_TOO_LARGE.into_response(),
     };
+    let request_timeout =
+        std::time::Duration::from_secs(boot.server_limits.request_timeout_secs.max(1));
     let (sender, receiver) = tokio::sync::oneshot::channel();
     let state = Arc::clone(&boot);
     boot.workers.spawn(move || {
-        let not_implemented = |function: &str| {
-            (
-                StatusCode::NOT_IMPLEMENTED,
-                Json(json!({"code": "wprs_not_implemented", "function": function})),
-            )
-                .into_response()
-        };
-        if let Some(response) = assets::serve(
-            &state.asset_root,
-            &method,
-            &path,
-            &query,
-            asset_etag.as_deref(),
-        ) {
-            let _ = sender.send(response);
-            return;
-        }
-        let connection = match state.database.connection() {
-            Ok(connection) => connection,
-            Err(error) => {
-                tracing::error!(%error, "Database checkout failed");
-                let _ = sender.send(
-                    (
+        let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
+            let not_implemented = |function: &str| {
+                (
+                    StatusCode::NOT_IMPLEMENTED,
+                    Json(json!({"code": "wprs_not_implemented", "function": function})),
+                )
+                    .into_response()
+            };
+            if let Some(response) = assets::serve(
+                &state.asset_root,
+                &method,
+                &path,
+                &query,
+                asset_etag.as_deref(),
+            ) {
+                return response;
+            }
+            let connection = match state.database.connection() {
+                Ok(connection) => connection,
+                Err(error) => {
+                    tracing::error!(%error, "Database checkout failed");
+                    return (
                         StatusCode::SERVICE_UNAVAILABLE,
                         Json(json!({"code":"wprs_database_unavailable"})),
                     )
+                        .into_response();
+                }
+            };
+            let sql_debug = sql_debug_mode();
+            let mut ctx = Ctx {
+                installing: state.setup.as_ref().is_some_and(install::Setup::pending),
+                request_uri: request_uri.into_bytes(),
+                request_host,
+                request_ip,
+                user_agent,
+                http_referer,
+                http_accept_encoding,
+                http_origin,
+                method_override,
+                cookies,
+                wp_nonce,
+                authorization,
+                rest_body: (body, content_type),
+                request_headers,
+                accept,
+                ..Ctx::booted(&state, &method, connection)
+            };
+            if sql_debug == SqlDebugMode::Log {
+                ctx.connection.set_record_queries(true);
+            }
+            ctx.theme.mobile = mobile;
+            match ie {
+                Some(ie) => ctx.theme.is_ie = ie,
+                None => ctx.theme.chrome_frame = true,
+            }
+            let installing = state.setup.as_ref().is_some_and(install::Setup::pending);
+            if !installing && !state.plugins.is_empty() {
+                let active = active_plugin_files(&mut ctx);
+                for err in state.plugins.load_active(&active, &mut ctx) {
+                    tracing::error!(%err, path, "Compiled plugin failed during load");
+                }
+                wprs_sdk::hooks::do_action(&mut ctx, wprs_sdk::hooks::PLUGINS_LOADED, &[]);
+            }
+            if !installing && let Err(error) = admin::theme_switch::wp_widgets_init(&mut ctx) {
+                tracing::warn!(%error, path, "WordPress behavior is not implemented");
+                return not_implemented("wp_widgets_init");
+            }
+            let routed = if path == "/wp-admin/setup-config.php" {
+                setup_config::config_exists(&query, &ctx.rest_body.0, ctx.rest_body.1.as_deref())
+                    .map(Some)
+            } else if path == "/wp-admin/install.php" {
+                install::serve(&mut ctx, &state, &query)
+            } else if state.setup.as_ref().is_some_and(install::Setup::pending) {
+                install::wp_not_installed(&mut ctx)
+            } else {
+                dispatch(&mut ctx, &path, &query)
+            };
+            let mut response = match routed {
+                Ok(Some(feed)) => {
+                    let mut response =
+                        axum::response::Response::new(axum::body::Body::from(feed.body));
+                    *response.status_mut() =
+                        StatusCode::from_u16(feed.status).unwrap_or(StatusCode::OK);
+                    for (name, value) in feed.headers {
+                        if let (Ok(name), Ok(value)) = (
+                            axum::http::HeaderName::from_bytes(name.as_bytes()),
+                            axum::http::HeaderValue::from_str(&value),
+                        ) {
+                            response.headers_mut().append(name, value);
+                        }
+                    }
+                    response
+                }
+                Ok(None) => not_implemented("dispatch_entry_point"),
+                Err(error) => {
+                    tracing::warn!(%error, path, "WordPress behavior is not implemented");
+                    not_implemented("dispatch_entry_point")
+                }
+            };
+            if sql_debug != SqlDebugMode::Off {
+                let count = ctx.connection.query_count();
+                if let Ok(value) = axum::http::HeaderValue::from_str(&count.to_string()) {
+                    response.headers_mut().insert(
+                        axum::http::HeaderName::from_static("x-wprs-sql-count"),
+                        value,
+                    );
+                }
+                if sql_debug == SqlDebugMode::Log {
+                    log_request_sql(
+                        &path,
+                        &query,
+                        response.status().as_u16(),
+                        ctx.connection.queries(),
+                    );
+                }
+            }
+            response
+        }));
+        match outcome {
+            Ok(response) => {
+                let _ = sender.send(response);
+            }
+            Err(_) => {
+                tracing::error!("Request handler panicked; recovered at request boundary");
+                let _ = sender.send(
+                    (
+                        StatusCode::INTERNAL_SERVER_ERROR,
+                        Json(json!({"code": "wprs_internal_error"})),
+                    )
                         .into_response(),
                 );
-                return;
-            }
-        };
-        let sql_debug = sql_debug_mode();
-        let mut ctx = Ctx {
-            installing: state.setup.as_ref().is_some_and(install::Setup::pending),
-            request_uri: request_uri.into_bytes(),
-            request_host,
-            request_ip,
-            user_agent,
-            http_referer,
-            http_accept_encoding,
-            http_origin,
-            method_override,
-            cookies,
-            wp_nonce,
-            authorization,
-            rest_body: (body, content_type),
-            request_headers,
-            accept,
-            ..Ctx::booted(&state, &method, connection)
-        };
-        if sql_debug == SqlDebugMode::Log {
-            ctx.connection.set_record_queries(true);
-        }
-        ctx.theme.mobile = mobile;
-        match ie {
-            Some(ie) => ctx.theme.is_ie = ie,
-            None => ctx.theme.chrome_frame = true,
-        }
-        let installing = state.setup.as_ref().is_some_and(install::Setup::pending);
-        if !installing && !state.plugins.is_empty() {
-            let active = active_plugin_files(&mut ctx);
-            for err in state.plugins.load_active(&active, &mut ctx) {
-                tracing::error!(%err, path, "Compiled plugin failed during load");
-            }
-            wprs_sdk::hooks::do_action(&mut ctx, wprs_sdk::hooks::PLUGINS_LOADED, &[]);
-        }
-        if !installing && let Err(error) = admin::theme_switch::wp_widgets_init(&mut ctx) {
-            tracing::warn!(%error, path, "WordPress behavior is not implemented");
-            let _ = sender.send(not_implemented("wp_widgets_init"));
-            return;
-        }
-        let routed = if path == "/wp-admin/setup-config.php" {
-            setup_config::config_exists(&query, &ctx.rest_body.0, ctx.rest_body.1.as_deref())
-                .map(Some)
-        } else if path == "/wp-admin/install.php" {
-            install::serve(&mut ctx, &state, &query)
-        } else if state.setup.as_ref().is_some_and(install::Setup::pending) {
-            install::wp_not_installed(&mut ctx)
-        } else {
-            dispatch(&mut ctx, &path, &query)
-        };
-        let mut response = match routed {
-            Ok(Some(feed)) => {
-                let mut response = axum::response::Response::new(axum::body::Body::from(feed.body));
-                *response.status_mut() =
-                    StatusCode::from_u16(feed.status).unwrap_or(StatusCode::OK);
-                for (name, value) in feed.headers {
-                    if let (Ok(name), Ok(value)) = (
-                        axum::http::HeaderName::from_bytes(name.as_bytes()),
-                        axum::http::HeaderValue::from_str(&value),
-                    ) {
-                        response.headers_mut().append(name, value);
-                    }
-                }
-                response
-            }
-            Ok(None) => not_implemented("dispatch_entry_point"),
-            Err(error) => {
-                tracing::warn!(%error, path, "WordPress behavior is not implemented");
-                not_implemented("dispatch_entry_point")
-            }
-        };
-        if sql_debug != SqlDebugMode::Off {
-            let count = ctx.connection.query_count();
-            if let Ok(value) = axum::http::HeaderValue::from_str(&count.to_string()) {
-                response.headers_mut().insert(
-                    axum::http::HeaderName::from_static("x-wprs-sql-count"),
-                    value,
-                );
-            }
-            if sql_debug == SqlDebugMode::Log {
-                log_request_sql(
-                    &path,
-                    &query,
-                    response.status().as_u16(),
-                    ctx.connection.queries(),
-                );
             }
         }
-        let _ = sender.send(response);
     });
-    match receiver.await {
-        Ok(response) if head => {
+    match tokio::time::timeout(request_timeout, receiver).await {
+        Ok(Ok(response)) if head => {
             let (parts, _) = response.into_parts();
             axum::response::Response::from_parts(parts, axum::body::Body::empty())
         }
-        Ok(response) => response,
-        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+        Ok(Ok(response)) => response,
+        Ok(Err(_)) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+        Err(_) => {
+            tracing::error!("Request timed out after {}s", request_timeout.as_secs());
+            (
+                StatusCode::GATEWAY_TIMEOUT,
+                Json(json!({"code": "wprs_request_timeout"})),
+            )
+                .into_response()
+        }
     }
 }
 
@@ -1131,6 +1222,65 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
 struct Front {
     boot: std::sync::RwLock<Option<Arc<Boot>>>,
     setup_config: Option<setup_config::SetupConfig>,
+    started_at: std::time::Instant,
+}
+
+async fn health_endpoint(State(front): State<Arc<Front>>) -> impl IntoResponse {
+    let uptime_seconds = front.started_at.elapsed().as_secs();
+    let boot = front.boot.read().expect("front lock").clone();
+    let Some(boot) = boot else {
+        return (
+            StatusCode::OK,
+            Json(json!({
+                "service": "wprs",
+                "status": "setup",
+                "version": env!("CARGO_PKG_VERSION"),
+                "uptime_seconds": uptime_seconds,
+                "db_ready": false,
+                "cache": {"shared": false},
+            })),
+        );
+    };
+    let setup_pending = boot.setup.as_ref().is_some_and(install::Setup::pending);
+    let db = Arc::clone(&boot.database);
+    let db_ready = tokio::task::spawn_blocking(move || db.ping().is_ok())
+        .await
+        .unwrap_or(false);
+    let cache = match &boot.shared_cache {
+        Some(shared) => {
+            let stats = shared.stats();
+            json!({
+                "shared": true,
+                "entries": stats.entries,
+                "max_entries": stats.max_entries,
+                "ttl_secs": stats.ttl_secs,
+                "hits": stats.hits,
+                "misses": stats.misses,
+                "evictions": stats.evictions,
+                "invalidations": stats.invalidations,
+                "write_epoch": stats.write_epoch,
+            })
+        }
+        None => json!({"shared": false}),
+    };
+    let (code, status) = if setup_pending {
+        (StatusCode::OK, "setup")
+    } else if db_ready {
+        (StatusCode::OK, "ok")
+    } else {
+        (StatusCode::SERVICE_UNAVAILABLE, "degraded")
+    };
+    (
+        code,
+        Json(json!({
+            "service": "wprs",
+            "status": status,
+            "version": env!("CARGO_PKG_VERSION"),
+            "uptime_seconds": uptime_seconds,
+            "db_ready": db_ready,
+            "cache": cache,
+        })),
+    )
 }
 
 async fn front_entry(
@@ -1238,6 +1388,25 @@ fn boot(
         .iter()
         .copied()
         .find(|name| config.constant(name).is_some());
+    let shared_cache: Option<Arc<dyn wprs_cache::PersistentCache>> = if config.cache.shared {
+        let cache = Arc::new(wprs_cache::SharedObjectCache::new(
+            wprs_cache::SharedCacheConfig {
+                max_entries: config.cache.max_entries,
+                ttl_secs: config.cache.ttl_secs,
+            },
+        ));
+        Some(cache)
+    } else {
+        None
+    };
+    let database = if let Some(shared) = &shared_cache {
+        let observer_cache = Arc::clone(shared);
+        database.with_write_observer(Arc::new(move |sql| {
+            observer_cache.invalidate_sql(sql);
+        }))
+    } else {
+        database
+    };
     let boot = Arc::new(Boot {
         mail: Arc::new(config.mail.clone()),
         asset_root: asset_root.to_path_buf(),
@@ -1253,6 +1422,8 @@ fn boot(
             .constant("WP_HTTP_BLOCK_EXTERNAL")
             .is_some_and(config::Constant::to_bool),
         database: Arc::new(database),
+        shared_cache,
+        server_limits: config.server.clone(),
         hooks: Arc::new(hooks),
         plugins: Arc::new(wprs_sdk::PluginRegistry::new()),
         entities: Arc::new(wprs_formatting::entities::EntityTables::default()),
@@ -1266,8 +1437,29 @@ fn boot(
 }
 
 async fn shutdown() {
-    if let Err(error) = tokio::signal::ctrl_c().await {
-        tracing::error!(%error, "Failed to listen for shutdown signal");
+    let ctrl_c = async {
+        if let Err(error) = tokio::signal::ctrl_c().await {
+            tracing::error!(%error, "Failed to listen for SIGINT");
+        }
+    };
+    #[cfg(unix)]
+    let terminate = async {
+        match tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
+            Ok(mut signal) => {
+                signal.recv().await;
+            }
+            Err(error) => {
+                tracing::error!(%error, "Failed to listen for SIGTERM");
+                std::future::pending::<()>().await;
+            }
+        }
+    };
+    #[cfg(not(unix))]
+    let terminate = std::future::pending::<()>();
+
+    tokio::select! {
+        () = ctrl_c => tracing::info!("Received SIGINT, shutting down gracefully"),
+        () = terminate => tracing::info!("Received SIGTERM, shutting down gracefully"),
     }
 }
 
@@ -1305,6 +1497,7 @@ async fn serve(
     listen: SocketAddr,
     workers: u16,
     root: &std::path::Path,
+    pid_file: Option<&std::path::Path>,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let asset_root = root.canonicalize()?;
     let _ = login::INSTALL_ROOT.set(asset_root.clone());
@@ -1319,6 +1512,7 @@ async fn serve(
             runtime: tokio::runtime::Handle::current(),
             failed: std::sync::Mutex::new(None),
         }),
+        started_at: std::time::Instant::now(),
     });
     if front.setup_config.is_some() {
         tracing::info!("No configuration file: serving wp-admin/setup-config.php");
@@ -1328,14 +1522,15 @@ async fn serve(
         *front.boot.write().expect("front lock") = Some(boot);
     }
     let app = Router::new()
-        .route(
-            "/__wprs/health",
-            get(|| async { Json(json!({"service": "wprs", "status": "starting-implementation"})) }),
-        )
+        .route("/__wprs/health", get(health_endpoint))
         .fallback(front_entry)
         .layer(DefaultBodyLimit::max(8 * 1024 * 1024))
         .with_state(front);
     let listener = tokio::net::TcpListener::bind(listen).await?;
+    let _pid_guard = match pid_file {
+        Some(path) => Some(ops::PidFileGuard::create(path)?),
+        None => None,
+    };
     tracing::info!(%listen, workers, "HTTP front end listening");
     axum::serve(
         listener,
@@ -1374,7 +1569,8 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             listen,
             workers,
             root,
-        } => serve(&config, listen, workers, &root).await?,
+            pid_file,
+        } => serve(&config, listen, workers, &root, pid_file.as_deref()).await?,
         Command::InstallSchema { config } => tooling::install_schema(&config)?,
         Command::Install {
             config,
@@ -1491,6 +1687,50 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         },
         Command::Doctor { config, root } => tooling::doctor(&config, &root)?,
         Command::Build { release } => tooling::build_site(release)?,
+        Command::Bench {
+            config,
+            root,
+            url,
+            paths,
+            requests,
+            concurrency,
+            warmup,
+            runs,
+            workers,
+            host,
+            json,
+        } => ops::bench(ops::BenchOptions {
+            config,
+            root,
+            url,
+            paths,
+            requests,
+            concurrency,
+            warmup,
+            runs,
+            workers,
+            host,
+            json,
+        })?,
+        Command::Restart {
+            pid_file,
+            binary,
+            config,
+            root,
+            listen,
+            workers,
+            timeout_secs,
+            dry_run,
+        } => ops::restart(ops::RestartOptions {
+            pid_file,
+            binary,
+            config,
+            root,
+            listen,
+            workers,
+            timeout_secs,
+            dry_run,
+        })?,
         #[cfg(feature = "harness-commands")]
         Command::Parity {
             inventory,
