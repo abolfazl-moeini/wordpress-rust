@@ -314,8 +314,17 @@ switch ($program) {
         $recurring($now - 60, 'twicedaily', 12 * HOUR_IN_SECONDS, 'wp_update_user_counts');
         break;
     case 'do-pings-empty':
-        update_option('ping_sites', '');
-        // "Empty" means nothing to send: a post another family left behind
+    case 'publish-future-with-default-pings':
+        if ($program === 'do-pings-empty') {
+            update_option('ping_sites', '');
+        } else {
+            if (!trim(get_option('ping_sites'))) {
+                throw new RuntimeException('The default ping list must be configured');
+            }
+            $future_in_past($ids['future'], 45);
+            $single($now - 45, 'publish_future_post', [$ids['future']]);
+        }
+        // A post another family left behind
         // with links in its content (media-upload's "Sized image post") would
         // make the reference fetch URLs mid-case. Only those posts lose their
         // flags; the fixture's link-free _pingme/_encloseme rows stay.

@@ -79,19 +79,19 @@
     "unverified": "wprs::comment_pings::discover_pingback_server_uri is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/comment.php:do_all_enclosures": {
-    "rust": "wp-includes/wprs-rest/src/cron.rs::do_all_pingbacks_and_enclosures (pending _pingme/_encloseme flags of published posts without links; links, trackbacks and ping_sites stay Unsupported)",
+    "rust": "wp-includes/wprs-rest/src/cron.rs::do_all_pingbacks_and_enclosures (pending _pingme/_encloseme flags of published posts without links; pending linked posts and trackbacks stay queued)",
     "cases": [
       "cron:wp-cron"
     ]
   },
   "function:wp-includes/comment.php:do_all_pingbacks": {
-    "rust": "wp-includes/wprs-rest/src/cron.rs::do_all_pingbacks_and_enclosures (pending _pingme/_encloseme flags of published posts without links; links, trackbacks and ping_sites stay Unsupported)",
+    "rust": "wp-includes/wprs-rest/src/cron.rs::do_all_pingbacks_and_enclosures (pending _pingme/_encloseme flags of published posts without links; pending linked posts and trackbacks stay queued)",
     "cases": [
       "cron:wp-cron"
     ]
   },
   "function:wp-includes/comment.php:do_all_pings": {
-    "rust": "wp-includes/wprs-rest/src/cron.rs::do_all_pingbacks_and_enclosures (pending _pingme/_encloseme flags of published posts without links; links, trackbacks and ping_sites stay Unsupported)",
+    "rust": "wp-includes/wprs-rest/src/cron.rs::run_event (do_pings dispatch for link-free posts and update-service pings)",
     "cases": [
       "cron:wp-cron"
     ]
@@ -111,11 +111,11 @@
     "unverified": "wprs::comment_pings::do_trackbacks is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/comment.php:generic_ping": {
-    "rust": "src/comment_pings.rs::generic_ping",
+    "rust": "wp-includes/wprs-model/src/server/comment/pings.rs::generic_ping",
     "cases": [
-      "theme:tags-pings"
-    ],
-    "unverified": "wprs::comment_pings::generic_ping is linked with the harness commands and absent from the app-only build."
+      "theme:tags-pings",
+      "cron:wp-cron"
+    ]
   },
   "function:wp-includes/comment.php:get_approved_comments": {
     "rust": "wprs-theme::comment_tags::get_approved_comments (order, number, offset arguments)",
@@ -241,11 +241,11 @@
     ]
   },
   "function:wp-includes/comment.php:weblog_ping": {
-    "rust": "src/comment_pings.rs::weblog_ping",
+    "rust": "wp-includes/wprs-model/src/server/comment/pings.rs::weblog_ping",
     "cases": [
-      "theme:tags-pings"
-    ],
-    "unverified": "wprs::comment_pings::weblog_ping is linked with the harness commands and absent from the app-only build."
+      "theme:tags-pings",
+      "cron:wp-cron"
+    ]
   },
   "function:wp-includes/comment.php:wp_allow_comment": {
     "rust": "src/comment_post.rs::allow_comment",

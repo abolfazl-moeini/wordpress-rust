@@ -29,3 +29,4 @@ wprs-media = { path = "../wprs-media" }
 wprs-mail = { path = "../wprs-mail" }
 wprs-http-client = { path = "../wprs-http-client" }
 url = "2"
+tracing = "0.1"

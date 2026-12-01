@@ -384,9 +384,8 @@ fn future_post_id(args: &Value) -> Result<Option<i64>, RestError> {
     }
 }
 
-/// Pre-flight checks for `do_pings` -> `do_all_pings()`: outgoing pings and
-/// enclosures are refused when pending `_pingme`/`_encloseme`/`_trackbackme`
-/// postmeta or non-empty `ping_sites` exist.
+/// Check for pending pingback, trackback and enclosure cases whose
+/// network and metadata behavior still require a port.
 fn check_do_pings<C: RestContext>(ctx: &mut C) -> Result<(), RestError> {
     require_unfiltered(
         ctx,
@@ -425,18 +424,22 @@ fn check_do_pings<C: RestContext>(ctx: &mut C) -> Result<(), RestError> {
             return unsupported("do_enclose with non-UTF-8 enclosure meta");
         }
     }
-    match wprs_options::get(ctx, "ping_sites", None)? {
-        Value::Null | Value::Bool(false) => {}
-        Value::String(bytes) => {
-            if bytes
-                .split(|&b| b == b'\n')
-                .any(|line| !line.trim_ascii().is_empty())
-            {
-                return unsupported("generic_ping with configured ping_sites");
-            }
-        }
-        _ => return unsupported("generic_ping with non-string ping_sites"),
+    if !matches!(
+        wprs_options::get(ctx, "ping_sites", None)?,
+        Value::Null | Value::Bool(false) | Value::String(_)
+    ) {
+        return unsupported("generic_ping with non-string ping_sites");
     }
+    require_unfiltered(
+        ctx,
+        &[
+            "delete_post_metadata",
+            "delete_post_meta",
+            "deleted_post_meta",
+            "get_enclosed",
+            "enclosure_links",
+        ],
+    )?;
     Ok(())
 }
 
@@ -444,16 +447,6 @@ fn check_do_pings<C: RestContext>(ctx: &mut C) -> Result<(), RestError> {
 /// `_pingme` / `_encloseme` loses the flag (check_do_pings has already
 /// refused content that would send a ping or fetch an enclosure).
 fn do_all_pingbacks_and_enclosures<C: RestContext>(ctx: &mut C) -> Result<(), RestError> {
-    for hook in [
-        "delete_post_metadata",
-        "delete_post_meta",
-        "deleted_post_meta",
-    ] {
-        crate::require_unhooked(ctx, hook)?;
-    }
-    for hook in ["get_enclosed", "enclosure_links"] {
-        crate::require_unhooked(ctx, hook)?;
-    }
     let prefix = ctx.table_prefix();
     let enclose: Vec<Vec<u8>> = ctx.query_column(&format!(
         "SELECT DISTINCT pm.post_id FROM {prefix}postmeta AS pm INNER JOIN {prefix}posts AS p ON p.ID = pm.post_id WHERE pm.meta_key = '_encloseme' AND p.post_status = 'publish' ORDER BY pm.post_id"
@@ -528,83 +521,70 @@ fn php_trim(bytes: &[u8]) -> &[u8] {
     &bytes[start..end]
 }
 
-/// Refuses, before anything is written, every due event whose callbacks the
-/// port does not run.
-fn check_ready<C: RestContext>(ctx: &mut C, ready: &[(i64, PhpArray)]) -> Result<(), RestError> {
-    for (_, hooks) in ready {
-        for (hook, events) in hooks.iter() {
-            let Key::String(name) = hook else {
-                return unsupported("cron hooks with integer names");
-            };
-            let name = String::from_utf8_lossy(name).into_owned();
-            crate::require_unhooked(ctx, &name)?;
-            if !PORTED_HOOKS.contains(&name.as_str())
-                && !REMOVED_HOOKS.contains(&name.as_str())
-                && crate::cron_core_hooks::CORE_HOOKED.contains(&name.as_str())
+/// Check one due event before rescheduling or unscheduling it. A callback
+/// outside the port stays in the queue while other jobs continue.
+fn check_ready_event<C: RestContext>(
+    ctx: &mut C,
+    name: &str,
+    args: &Value,
+) -> Result<(), RestError> {
+    crate::require_unhooked(ctx, name)?;
+    if !PORTED_HOOKS.contains(&name)
+        && !REMOVED_HOOKS.contains(&name)
+        && crate::cron_core_hooks::CORE_HOOKED.contains(&name)
+    {
+        return unsupported(format!("the {name} cron event"));
+    }
+    if !matches!(args, Value::Array(_)) {
+        return unsupported("cron events without an argument array");
+    }
+    value_args_key(args)?;
+    match name {
+        "publish_future_post" => {
+            if let Some(id) = future_post_id(args)?
+                && let Some(post) = crate::posts::get_post(ctx, id)?
             {
-                return unsupported(format!("the {name} cron event"));
-            }
-            let Value::Array(events) = events else {
-                return unsupported("malformed cron hook entries");
-            };
-            for (_, event) in events.iter() {
-                let Value::Array(event) = event else {
-                    return unsupported("malformed cron events");
-                };
-                let args = event.get(&key("args")).cloned().unwrap_or(Value::Null);
-                if !matches!(args, Value::Array(_)) {
-                    return unsupported("cron events without an argument array");
-                }
-                value_args_key(&args)?;
-                match name.as_str() {
-                    "publish_future_post" => {
-                        if let Some(id) = future_post_id(&args)?
-                            && let Some(post) = crate::posts::get_post(ctx, id)?
-                        {
-                            let ty = crate::post_writes::field(&post, "post_type");
-                            if !matches!(ty.as_slice(), b"post" | b"page") {
-                                return unsupported("publishing scheduled posts of other types");
-                            }
-                        }
-                    }
-                    "wp_scheduled_delete" => scheduled_delete(ctx, false)?,
-                    "wp_scheduled_auto_draft_delete" => delete_auto_drafts(ctx, false)?,
-                    "recovery_mode_clean_expired_keys" => clean_recovery_keys(ctx, false)?,
-                    "wp_privacy_delete_old_export_files" => delete_old_export_files(ctx, false)?,
-                    "wp_privacy_personal_data_cleanup_requests" => {
-                        crate::require_unhooked(ctx, "user_request_key_expiration")?;
-                    }
-                    "wp_site_health_scheduled_check" => {
-                        ctx.site_health_scheduled_check(false)
-                            .map_err(RestError::Unsupported)?;
-                    }
-                    "wp_update_comment_type_batch" => {
-                        crate::require_unhooked(ctx, "wp_update_comment_type_batch_size")?;
-                        crate::require_unhooked(ctx, "clean_comment_cache")?;
-                    }
-                    "wp_split_shared_term_batch" => {
-                        require_unfiltered(
-                            ctx,
-                            &[
-                                "split_shared_term",
-                                "clean_term_cache",
-                                "clean_taxonomy_cache",
-                            ],
-                        )?;
-                    }
-                    "do_pings" => check_do_pings(ctx)?,
-                    "importer_scheduled_cleanup" | "upgrader_scheduled_cleanup" => {
-                        if let Some(id) = scheduled_attachment_id(ctx, &args)? {
-                            crate::media_writes::wp_delete_attachment_check(ctx, id)?;
-                        }
-                    }
-                    "wp_delete_temp_updater_backups" => {
-                        delete_temp_updater_backups(ctx, 0, false)?;
-                    }
-                    _ => {}
+                let ty = crate::post_writes::field(&post, "post_type");
+                if !matches!(ty.as_slice(), b"post" | b"page") {
+                    return unsupported("publishing scheduled posts of other types");
                 }
             }
         }
+        "wp_scheduled_delete" => scheduled_delete(ctx, false)?,
+        "wp_scheduled_auto_draft_delete" => delete_auto_drafts(ctx, false)?,
+        "recovery_mode_clean_expired_keys" => clean_recovery_keys(ctx, false)?,
+        "wp_privacy_delete_old_export_files" => delete_old_export_files(ctx, false)?,
+        "wp_privacy_personal_data_cleanup_requests" => {
+            crate::require_unhooked(ctx, "user_request_key_expiration")?;
+        }
+        "wp_site_health_scheduled_check" => {
+            ctx.site_health_scheduled_check(false)
+                .map_err(RestError::Unsupported)?;
+        }
+        "wp_update_comment_type_batch" => {
+            crate::require_unhooked(ctx, "wp_update_comment_type_batch_size")?;
+            crate::require_unhooked(ctx, "clean_comment_cache")?;
+        }
+        "wp_split_shared_term_batch" => {
+            require_unfiltered(
+                ctx,
+                &[
+                    "split_shared_term",
+                    "clean_term_cache",
+                    "clean_taxonomy_cache",
+                ],
+            )?;
+        }
+        "do_pings" => check_do_pings(ctx)?,
+        "importer_scheduled_cleanup" | "upgrader_scheduled_cleanup" => {
+            if let Some(id) = scheduled_attachment_id(ctx, args)? {
+                crate::media_writes::wp_delete_attachment_check(ctx, id)?;
+            }
+        }
+        "wp_delete_temp_updater_backups" => {
+            delete_temp_updater_backups(ctx, 0, false)?;
+        }
+        _ => {}
     }
     Ok(())
 }
@@ -900,7 +880,6 @@ pub fn wp_cron<C: RestContext + wprs_options::transients::TransientCleanupContex
     if ready.is_empty() {
         return Ok(());
     }
-    check_ready(ctx, &ready)?;
     let gmt_time = microtime;
     let mut transient = wprs_options::transients::get(ctx, "doing_cron")?;
     let doing: Value = match doing_wp_cron {
@@ -938,15 +917,35 @@ pub fn wp_cron<C: RestContext + wprs_options::transients::TransientCleanupContex
             break;
         }
         for (hook, events) in hooks.iter() {
-            let Key::String(hook) = hook else { continue };
+            let Key::String(hook) = hook else {
+                tracing::warn!(timestamp, "Cron event with a non-string hook left queued");
+                continue;
+            };
             let hook = String::from_utf8_lossy(hook).into_owned();
             let Value::Array(events) = events else {
+                tracing::warn!(hook, timestamp, "Malformed cron hook entries left queued");
                 continue;
             };
             for (_, event) in events.iter() {
-                let Value::Array(event) = event else { continue };
+                let Value::Array(event) = event else {
+                    tracing::warn!(hook, timestamp, "Malformed cron event left queued");
+                    continue;
+                };
                 let schedule = event.get(&key("schedule")).cloned().unwrap_or(Value::Null);
                 let args = event.get(&key("args")).cloned().unwrap_or(Value::Null);
+                match check_ready_event(ctx, &hook, &args) {
+                    Ok(()) => {}
+                    Err(RestError::Unsupported(reason)) => {
+                        tracing::warn!(
+                            hook,
+                            timestamp,
+                            reason,
+                            "Unsupported cron event left queued"
+                        );
+                        continue;
+                    }
+                    Err(error) => return Err(error),
+                }
                 if schedule.to_bool() {
                     // An error is only logged (cron_reschedule_event_error).
                     reschedule_event(ctx, timestamp, &schedule, &hook, &args, now)?;
@@ -1004,7 +1003,10 @@ fn run_event<C: RestContext + wprs_options::transients::TransientCleanupContext>
                 &Value::Array(PhpArray::new()),
             )?;
         }
-        "do_pings" => do_all_pingbacks_and_enclosures(ctx)?,
+        "do_pings" => {
+            do_all_pingbacks_and_enclosures(ctx)?;
+            ctx.generic_ping().map_err(RestError::Unsupported)?;
+        }
         "importer_scheduled_cleanup" | "upgrader_scheduled_cleanup" => {
             if let Some(id) = scheduled_attachment_id(ctx, args)? {
                 crate::media_writes::wp_delete_attachment(ctx, id)?;

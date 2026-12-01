@@ -324,6 +324,10 @@ pub trait RestContext:
         let _ = run;
         Err("the wp_site_health_scheduled_check cron event".into())
     }
+    /// generic_ping(), the outbound update-service callback on do_all_pings.
+    fn generic_ping(&mut self) -> Result<(), String> {
+        Err("the generic_ping cron callback".into())
+    }
     /// l10n.php::get_available_languages() (WP_LANG_DIR `.mo` files).
     fn available_languages(&mut self) -> Result<Vec<Vec<u8>>, String> {
         Err("get_available_languages".into())

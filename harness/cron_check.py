@@ -64,6 +64,7 @@ PROGRAMS = [
     ('split-shared-term-locked', 'GET', '', None),
     ('update-user-counts', 'GET', '', None),
     ('do-pings-empty', 'GET', '', None),
+    ('publish-future-with-default-pings', 'GET', '', None),
     ('importer-cleanup', 'GET', '', None),
     ('upgrader-cleanup-missing', 'GET', '', None),
     ('delete-temp-updater-backups', 'GET', '', None),

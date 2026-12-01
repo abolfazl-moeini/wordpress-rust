@@ -1824,6 +1824,9 @@ impl wprs_rest::RestContext for Ctx {
     fn site_health_scheduled_check(&mut self, run: bool) -> Result<(), String> {
         admin::site_health_scheduled_check(self, run)
     }
+    fn generic_ping(&mut self) -> Result<(), String> {
+        comment_pings::generic_ping(self, 0).map(|_| ())
+    }
     fn available_languages(&mut self) -> Result<Vec<Vec<u8>>, String> {
         login::get_available_languages(self)
     }

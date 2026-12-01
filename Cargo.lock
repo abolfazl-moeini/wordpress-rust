@@ -2433,6 +2433,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "tracing",
  "url",
  "wprs-auth",
  "wprs-blocks",

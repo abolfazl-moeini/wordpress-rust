@@ -380,3 +380,18 @@ same check. The branch had set it on seven more cases, which pass without it.
 
 `wp package uninstall missing/pkg` is not compared: the reference looks the name
 up in the online wp-cli.org package index, so its output depends on the network.
+
+## Unsupported cron callbacks stay queued
+
+The cron runner checks each due event's callback before changing its schedule.
+A callback outside the port keeps its original timestamp and arguments, and
+the runner logs the reason. Other due events proceed. This includes pending
+pingbacks and enclosures for posts with links, pending trackbacks, and core
+cron callbacks without a Rust implementation. The runner retries the queued
+event on the next pass. WordPress runs its corresponding callbacks and removes
+or reschedules the events.
+
+Configured update-service pings use the existing safe XML-RPC client.
+The `publish-future-with-default-pings` program in `cron:wp-cron` compares the
+response, published post, ping flags and remaining queue with PHP using the
+default ping list and the harness's offline HTTP configuration.
