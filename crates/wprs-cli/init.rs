@@ -28,8 +28,14 @@ pub(super) fn core_block_css_files(ctx: &mut Ctx, root: &Path) -> Result<(), Hal
         }
     }
     // glob( BLOCKS_PATH . '**/**.css' ): `**` is `*`, one directory deep,
-    // no dot files, sorted by byte order.
-    let blocks = root.join("wp-includes/blocks");
+    // no dot files, sorted by byte order. In source checkouts where assets live
+    // under `assets/wp-includes`, fall back there when `wp-includes/blocks` is
+    // not present directly at `root`.
+    let blocks = if root.join("wp-includes/blocks").is_dir() {
+        root.join("wp-includes/blocks")
+    } else {
+        root.join("assets/wp-includes/blocks")
+    };
     let mut files = Vec::new();
     if let Ok(dirs) = std::fs::read_dir(&blocks) {
         for dir in dirs.flatten() {

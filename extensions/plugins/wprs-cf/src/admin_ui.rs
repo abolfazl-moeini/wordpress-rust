@@ -1443,8 +1443,8 @@ const ADMIN_STYLES: &str = r#"<style>
 .scf-pill-count { opacity: .8; font-size: 11.5px; }
 .scf-search-wrap { position: relative; display: flex; align-items: center; }
 .scf-search-wrap .dashicons { position: absolute; left: 10px; color: #8c8f94; font-size: 16px; width: 16px; height: 16px; pointer-events: none; }
-.scf-search-input { padding: 6px 12px 6px 32px; border: 1px solid #c3c4c7; border-radius: 6px; font-size: 13px; width: 240px; background: #fff; }
-.scf-search-input:focus { border-color: #2271b1; box-shadow: 0 0 0 1px #2271b1; outline: none; }
+.scf-search-wrap input.scf-search-input { padding: 6px 12px 6px 34px; border: 1px solid #c3c4c7; border-radius: 6px; font-size: 13px; width: 240px; background: #fff; }
+.scf-search-wrap input.scf-search-input:focus { border-color: #2271b1; box-shadow: 0 0 0 1px #2271b1; outline: none; }
 
 .scf-list-table { width: 100%; border-collapse: collapse; }
 .scf-list-table th { text-align: left; padding: 11px 16px; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: #646970; background: #f9f9fa; border-bottom: 1px solid #dcdcde; }

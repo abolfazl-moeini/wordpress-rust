@@ -363,16 +363,28 @@ fn get_textdomain(cli: &mut Cli, textdomain: &str, assoc: &Assoc) -> String {
     "YOUR-TEXTDOMAIN".to_string()
 }
 
+fn resolve_existing_theme_dir(root: &Path, slug: &str) -> std::path::PathBuf {
+    let direct = root.join("wp-content/themes").join(slug);
+    if direct.is_dir() {
+        return direct;
+    }
+    let assets = root.join("assets/wp-content/themes").join(slug);
+    if assets.is_dir() {
+        return assets;
+    }
+    direct
+}
+
 fn get_output_path(cli: &mut Cli, assoc: &Assoc, subdir: &str) -> Result<Option<String>, Halt> {
     if let Some(theme_arg) = assoc.get("theme")
         && truthy(&arg_string(theme_arg))
     {
         let (path, label) = match theme_arg {
-            Arg::Str(t) => (cli.root.join("wp-content/themes").join(t), t.clone()),
+            Arg::Str(t) => (resolve_existing_theme_dir(&cli.root, t), t.clone()),
             Arg::Bool(true) => {
                 let sheet = active_stylesheet_slug(cli);
                 (
-                    cli.root.join("wp-content/themes").join(&sheet),
+                    resolve_existing_theme_dir(&cli.root, &sheet),
                     "1".to_string(),
                 )
             }
@@ -433,7 +445,17 @@ fn check_target_directory(cli: &Cli, kind: &str, target_dir: &str) -> Option<Str
             .to_string_lossy()
             .replace('\\', "/")
     };
-    if parent_dir != expected {
+    let assets_expected = if kind == "theme" {
+        Some(
+            cli.root
+                .join("assets/wp-content/themes")
+                .to_string_lossy()
+                .replace('\\', "/"),
+        )
+    } else {
+        None
+    };
+    if parent_dir != expected && assets_expected.as_deref() != Some(parent_dir) {
         return Some(format!(
             "The target directory '{target_dir}' is not in '{expected}'."
         ));
@@ -971,7 +993,7 @@ fn scaffold_plugin_theme_tests(
             )));
         }
         let tdir = if kind == "theme" {
-            let candidate = cli.root.join("wp-content/themes").join(arg0);
+            let candidate = resolve_existing_theme_dir(&cli.root, arg0);
             if candidate.join("style.css").is_file() {
                 candidate.to_string_lossy().into_owned()
             } else {
