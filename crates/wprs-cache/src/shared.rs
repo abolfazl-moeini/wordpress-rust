@@ -262,6 +262,342 @@ fn sql_is_nondeterministic(sql: &str) -> bool {
     FORBIDDEN.iter().any(|kw| contains_ascii_icase(sql, kw))
 }
 
+/// Granular database dependency buckets used for write-coherent [`crate::PageCache`]
+/// invalidation.
+///
+/// Mapped directly from [`SharedGroup`] / [`SqlDepMask`] plus `Links` and `Other`.
+/// Any write to `Options` or `Other` also bumps the global page epoch so site-wide
+/// changes (theme switch, permalink flush, blogname edit, DDL) immediately invalidate
+/// every cached page.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum PageBucket {
+    Posts = 0,
+    Comments = 1,
+    Terms = 2,
+    Users = 3,
+    Options = 4,
+    Links = 5,
+    Other = 6,
+}
+
+impl PageBucket {
+    pub const COUNT: usize = 7;
+
+    pub const ALL: [Self; Self::COUNT] = [
+        Self::Posts,
+        Self::Comments,
+        Self::Terms,
+        Self::Users,
+        Self::Options,
+        Self::Links,
+        Self::Other,
+    ];
+
+    #[inline]
+    pub const fn index(self) -> usize {
+        self as usize
+    }
+
+    #[inline]
+    pub const fn bit(self) -> u8 {
+        1u8 << (self as u8)
+    }
+
+    #[inline]
+    pub const fn from_shared_group(group: SharedGroup) -> Self {
+        match group {
+            SharedGroup::Options => Self::Options,
+            SharedGroup::Posts | SharedGroup::PostMeta => Self::Posts,
+            SharedGroup::Comments | SharedGroup::CommentMeta => Self::Comments,
+            SharedGroup::Terms | SharedGroup::TermMeta | SharedGroup::ObjectTerms => Self::Terms,
+            SharedGroup::Users | SharedGroup::UserMeta => Self::Users,
+        }
+    }
+}
+
+/// Bitmask of [`PageBucket`] dependencies attached to each cached HTTP response.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct PageDepMask(u8);
+
+impl PageDepMask {
+    pub const EMPTY: Self = Self(0);
+    pub const POSTS: Self = Self(PageBucket::Posts.bit());
+    pub const COMMENTS: Self = Self(PageBucket::Comments.bit());
+    pub const TERMS: Self = Self(PageBucket::Terms.bit());
+    pub const USERS: Self = Self(PageBucket::Users.bit());
+    pub const OPTIONS: Self = Self(PageBucket::Options.bit());
+    pub const LINKS: Self = Self(PageBucket::Links.bit());
+    pub const OTHER: Self = Self(PageBucket::Other.bit());
+    pub const ALL: Self = Self((1u8 << PageBucket::COUNT) - 1);
+
+    #[inline]
+    pub const fn single(bucket: PageBucket) -> Self {
+        Self(bucket.bit())
+    }
+
+    #[inline]
+    pub const fn with(self, bucket: PageBucket) -> Self {
+        Self(self.0 | bucket.bit())
+    }
+
+    #[inline]
+    pub const fn union(self, other: Self) -> Self {
+        Self(self.0 | other.0)
+    }
+
+    #[inline]
+    pub const fn contains(self, bucket: PageBucket) -> bool {
+        (self.0 & bucket.bit()) != 0
+    }
+
+    #[inline]
+    pub const fn is_empty(self) -> bool {
+        self.0 == 0
+    }
+
+    #[inline]
+    pub const fn bits(self) -> u8 {
+        self.0
+    }
+
+    /// Map a [`SqlDepMask`] from the shared object cache into the corresponding
+    /// [`PageDepMask`].
+    pub const fn from_sql_dep_mask(mask: SqlDepMask) -> Self {
+        let mut bits = 0u8;
+        if mask.contains(SharedGroup::Posts) || mask.contains(SharedGroup::PostMeta) {
+            bits |= Self::POSTS.0;
+        }
+        if mask.contains(SharedGroup::Comments) || mask.contains(SharedGroup::CommentMeta) {
+            bits |= Self::COMMENTS.0;
+        }
+        if mask.contains(SharedGroup::Terms)
+            || mask.contains(SharedGroup::TermMeta)
+            || mask.contains(SharedGroup::ObjectTerms)
+        {
+            bits |= Self::TERMS.0;
+        }
+        if mask.contains(SharedGroup::Users) || mask.contains(SharedGroup::UserMeta) {
+            bits |= Self::USERS.0;
+        }
+        if mask.contains(SharedGroup::Options) {
+            bits |= Self::OPTIONS.0;
+        }
+        Self(bits)
+    }
+
+    /// Classify the [`PageDepMask`] invalidated by an arbitrary SQL statement.
+    /// Returns `None` for read-only statements and temporary-table probes.
+    /// Unrecognized write/DDL statements conservatively return `Some(Self::OTHER)`
+    /// (which bumps the global page epoch).
+    pub fn from_write_sql(sql: &str) -> Option<Self> {
+        let keyword = leading_sql_keyword(sql);
+        if keyword.eq_ignore_ascii_case("SELECT")
+            || keyword.eq_ignore_ascii_case("SHOW")
+            || keyword.eq_ignore_ascii_case("DESCRIBE")
+            || keyword.eq_ignore_ascii_case("DESC")
+            || keyword.eq_ignore_ascii_case("EXPLAIN")
+            || keyword.eq_ignore_ascii_case("SET")
+            || keyword.eq_ignore_ascii_case("USE")
+        {
+            return None;
+        }
+        if contains_ascii_icase(sql, "temporary") {
+            return None;
+        }
+        let mut mask = Self::EMPTY;
+        if contains_ascii_icase(sql, "options") {
+            mask = mask.with(PageBucket::Options);
+        }
+        if contains_ascii_icase(sql, "commentmeta") || contains_ascii_icase(sql, "comments") {
+            mask = mask.with(PageBucket::Comments);
+        }
+        if contains_ascii_icase(sql, "postmeta") || contains_ascii_icase(sql, "posts") {
+            mask = mask.with(PageBucket::Posts);
+        }
+        if contains_ascii_icase(sql, "termmeta")
+            || contains_ascii_icase(sql, "terms")
+            || contains_ascii_icase(sql, "term_taxonomy")
+            || contains_ascii_icase(sql, "term_relationships")
+        {
+            mask = mask.with(PageBucket::Terms);
+        }
+        if contains_ascii_icase(sql, "usermeta") || contains_ascii_icase(sql, "users") {
+            mask = mask.with(PageBucket::Users);
+        }
+        if contains_ascii_icase(sql, "_links") {
+            mask = mask.with(PageBucket::Links);
+        }
+        if mask.is_empty() {
+            Some(Self::OTHER)
+        } else {
+            Some(mask)
+        }
+    }
+}
+
+impl std::ops::BitOr for PageDepMask {
+    type Output = Self;
+
+    #[inline]
+    fn bitor(self, rhs: Self) -> Self::Output {
+        self.union(rhs)
+    }
+}
+
+impl std::ops::BitOrAssign for PageDepMask {
+    #[inline]
+    fn bitor_assign(&mut self, rhs: Self) {
+        self.0 |= rhs.0;
+    }
+}
+
+/// Snapshot of global and per-bucket epochs captured before rendering a page.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PageEpochStamp {
+    pub global: u64,
+    pub mask: PageDepMask,
+    pub buckets: [u64; PageBucket::COUNT],
+    pub external_epoch: u64,
+}
+
+impl Default for PageEpochStamp {
+    fn default() -> Self {
+        Self {
+            global: 1,
+            mask: PageDepMask::ALL,
+            buckets: [1; PageBucket::COUNT],
+            external_epoch: 0,
+        }
+    }
+}
+
+/// Cache-line-aligned atomic epoch table shared between [`SharedObjectCache`]
+/// and [`crate::PageCache`].
+///
+/// The 8 `AtomicU64` values (`global` + 7 buckets) pack into a single 64-byte
+/// cache line so `is_valid` performs an L1-resident lock-free check.
+#[repr(align(64))]
+#[derive(Debug)]
+pub struct PageEpochs {
+    global: AtomicU64,
+    buckets: [AtomicU64; PageBucket::COUNT],
+    write_epoch: Arc<AtomicU64>,
+}
+
+impl Default for PageEpochs {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl PageEpochs {
+    pub fn new() -> Self {
+        Self::with_write_epoch(Arc::new(AtomicU64::new(1)))
+    }
+
+    pub fn with_write_epoch(write_epoch: Arc<AtomicU64>) -> Self {
+        Self {
+            global: AtomicU64::new(1),
+            buckets: std::array::from_fn(|_| AtomicU64::new(1)),
+            write_epoch,
+        }
+    }
+
+    #[inline]
+    pub fn write_epoch(&self) -> u64 {
+        self.write_epoch.load(Ordering::Acquire)
+    }
+
+    #[inline]
+    pub fn write_epoch_arc(&self) -> Arc<AtomicU64> {
+        Arc::clone(&self.write_epoch)
+    }
+
+    #[inline]
+    pub fn global_epoch(&self) -> u64 {
+        self.global.load(Ordering::Acquire)
+    }
+
+    #[inline]
+    pub fn bucket_epoch(&self, bucket: PageBucket) -> u64 {
+        self.buckets[bucket.index()].load(Ordering::Acquire)
+    }
+
+    /// Snapshot the current global + masked bucket epochs before executing a read.
+    #[inline]
+    pub fn snapshot(&self, mask: PageDepMask) -> PageEpochStamp {
+        let global = self.global.load(Ordering::Acquire);
+        let mut buckets = [0u64; PageBucket::COUNT];
+        let mut bits = mask.bits();
+        while bits != 0 {
+            let idx = bits.trailing_zeros() as usize;
+            buckets[idx] = self.buckets[idx].load(Ordering::Acquire);
+            bits &= bits - 1;
+        }
+        PageEpochStamp {
+            global,
+            mask,
+            buckets,
+            external_epoch: 0,
+        }
+    }
+
+    /// Returns `true` iff neither the global epoch nor any bucket in `stamp.mask`
+    /// has advanced since `stamp` was captured.
+    #[inline]
+    pub fn is_valid(&self, stamp: &PageEpochStamp) -> bool {
+        if self.global.load(Ordering::Acquire) != stamp.global {
+            return false;
+        }
+        let mut bits = stamp.mask.bits();
+        while bits != 0 {
+            let idx = bits.trailing_zeros() as usize;
+            if self.buckets[idx].load(Ordering::Acquire) != stamp.buckets[idx] {
+                return false;
+            }
+            bits &= bits - 1;
+        }
+        true
+    }
+
+    /// Advance a single bucket. `Options` and `Other` writes also advance `global`
+    /// so site-wide settings/schema changes invalidate every cached page at once.
+    #[inline]
+    pub fn bump_bucket(&self, bucket: PageBucket) {
+        self.buckets[bucket.index()].fetch_add(1, Ordering::AcqRel);
+        if matches!(bucket, PageBucket::Options | PageBucket::Other) {
+            self.global.fetch_add(1, Ordering::AcqRel);
+        }
+        self.write_epoch.fetch_add(1, Ordering::AcqRel);
+    }
+
+    /// Advance all buckets set in `mask`.
+    #[inline]
+    pub fn bump_mask(&self, mask: PageDepMask) {
+        if mask.is_empty() {
+            return;
+        }
+        let mut bits = mask.bits();
+        while bits != 0 {
+            let idx = bits.trailing_zeros() as usize;
+            self.buckets[idx].fetch_add(1, Ordering::AcqRel);
+            bits &= bits - 1;
+        }
+        if mask.contains(PageBucket::Options) || mask.contains(PageBucket::Other) {
+            self.global.fetch_add(1, Ordering::AcqRel);
+        }
+        self.write_epoch.fetch_add(1, Ordering::AcqRel);
+    }
+
+    /// Advance the global epoch, invalidating every entry in O(1).
+    #[inline]
+    pub fn bump_all(&self) {
+        self.buckets[PageBucket::Other.index()].fetch_add(1, Ordering::AcqRel);
+        self.global.fetch_add(1, Ordering::AcqRel);
+        self.write_epoch.fetch_add(1, Ordering::AcqRel);
+    }
+}
+
 /// Monotonic invalidation token for a single [`SharedGroup`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct EpochStamp {
@@ -313,6 +649,10 @@ pub trait PersistentCache: Send + Sync + fmt::Debug {
     }
 
     fn write_epoch_arc(&self) -> Option<Arc<AtomicU64>> {
+        None
+    }
+
+    fn page_epochs_arc(&self) -> Option<Arc<PageEpochs>> {
         None
     }
 
@@ -738,7 +1078,7 @@ impl CacheShard {
 struct EpochState {
     global_epoch: AtomicU64,
     group_epochs: [AtomicU64; SharedGroup::COUNT],
-    write_epoch: Arc<AtomicU64>,
+    page_epochs: Arc<PageEpochs>,
 }
 
 #[repr(align(64))]
@@ -831,7 +1171,7 @@ impl SharedObjectCache {
             epochs: EpochState {
                 global_epoch: AtomicU64::new(1),
                 group_epochs: std::array::from_fn(|_| AtomicU64::new(1)),
-                write_epoch: Arc::new(AtomicU64::new(1)),
+                page_epochs: Arc::new(PageEpochs::new()),
             },
             alloptions: RwLock::new(None),
             options_derived: RwLock::new(FastMap::with_hasher(RandomState::default())),
@@ -1024,7 +1364,11 @@ impl PersistentCache for SharedObjectCache {
     }
 
     fn write_epoch_arc(&self) -> Option<Arc<AtomicU64>> {
-        Some(Arc::clone(&self.epochs.write_epoch))
+        Some(self.epochs.page_epochs.write_epoch_arc())
+    }
+
+    fn page_epochs_arc(&self) -> Option<Arc<PageEpochs>> {
+        Some(Arc::clone(&self.epochs.page_epochs))
     }
 
     fn last_changed(&self, group: SharedGroup) -> u64 {
@@ -1035,7 +1379,9 @@ impl PersistentCache for SharedObjectCache {
 
     fn bump_last_changed(&self, group: SharedGroup) -> u64 {
         self.epochs.group_epochs[group.index()].fetch_add(1, Ordering::AcqRel);
-        self.epochs.write_epoch.fetch_add(1, Ordering::AcqRel);
+        self.epochs
+            .page_epochs
+            .bump_bucket(PageBucket::from_shared_group(group));
         self.counters.invalidations.fetch_add(1, Ordering::Relaxed);
         self.last_changed(group)
     }
@@ -1240,7 +1586,7 @@ impl PersistentCache for SharedObjectCache {
     fn remove_post(&self, id: i64) {
         self.epochs.group_epochs[SharedGroup::Posts.index()].fetch_add(1, Ordering::AcqRel);
         self.epochs.group_epochs[SharedGroup::PostMeta.index()].fetch_add(1, Ordering::AcqRel);
-        self.epochs.write_epoch.fetch_add(1, Ordering::AcqRel);
+        self.epochs.page_epochs.bump_bucket(PageBucket::Posts);
         self.counters.invalidations.fetch_add(1, Ordering::Relaxed);
         let shard = &self.shards[shard_index_i64(id)];
         {
@@ -1479,7 +1825,7 @@ impl PersistentCache for SharedObjectCache {
 
     fn remove_comment(&self, id: i64) {
         self.epochs.group_epochs[SharedGroup::Comments.index()].fetch_add(1, Ordering::AcqRel);
-        self.epochs.write_epoch.fetch_add(1, Ordering::AcqRel);
+        self.epochs.page_epochs.bump_bucket(PageBucket::Comments);
         self.counters.invalidations.fetch_add(1, Ordering::Relaxed);
         let shard = &self.shards[shard_index_i64(id)];
         let mut store = shard.store.write().expect("shared cache lock");
@@ -1590,7 +1936,9 @@ impl PersistentCache for SharedObjectCache {
     fn remove_meta(&self, group: MetaGroup, object_id: i64) {
         let shared_group = SharedGroup::from_meta_group(group);
         self.epochs.group_epochs[shared_group.index()].fetch_add(1, Ordering::AcqRel);
-        self.epochs.write_epoch.fetch_add(1, Ordering::AcqRel);
+        self.epochs
+            .page_epochs
+            .bump_bucket(PageBucket::from_shared_group(shared_group));
         self.counters.invalidations.fetch_add(1, Ordering::Relaxed);
         let shard = &self.shards[shard_index_hash(&(group, object_id))];
         let mut store = shard.store.write().expect("shared cache lock");
@@ -1648,7 +1996,7 @@ impl PersistentCache for SharedObjectCache {
     fn remove_term(&self, id: i64) {
         self.epochs.group_epochs[SharedGroup::Terms.index()].fetch_add(1, Ordering::AcqRel);
         self.epochs.group_epochs[SharedGroup::TermMeta.index()].fetch_add(1, Ordering::AcqRel);
-        self.epochs.write_epoch.fetch_add(1, Ordering::AcqRel);
+        self.epochs.page_epochs.bump_bucket(PageBucket::Terms);
         self.counters.invalidations.fetch_add(1, Ordering::Relaxed);
         let shard = &self.shards[shard_index_i64(id)];
         {
@@ -1763,7 +2111,7 @@ impl PersistentCache for SharedObjectCache {
     fn remove_object_terms(&self, object_id: i64, taxonomy: Option<&str>) {
         self.epochs.group_epochs[SharedGroup::ObjectTerms.index()].fetch_add(1, Ordering::AcqRel);
         self.epochs.group_epochs[SharedGroup::Terms.index()].fetch_add(1, Ordering::AcqRel);
-        self.epochs.write_epoch.fetch_add(1, Ordering::AcqRel);
+        self.epochs.page_epochs.bump_bucket(PageBucket::Terms);
         self.counters.invalidations.fetch_add(1, Ordering::Relaxed);
         if let Some(tax) = taxonomy {
             let lookup = ObjectTermsLookup(tax, object_id);
@@ -1934,7 +2282,7 @@ impl PersistentCache for SharedObjectCache {
     fn remove_user(&self, id: i64) {
         self.epochs.group_epochs[SharedGroup::Users.index()].fetch_add(1, Ordering::AcqRel);
         self.epochs.group_epochs[SharedGroup::UserMeta.index()].fetch_add(1, Ordering::AcqRel);
-        self.epochs.write_epoch.fetch_add(1, Ordering::AcqRel);
+        self.epochs.page_epochs.bump_bucket(PageBucket::Users);
         self.counters.invalidations.fetch_add(1, Ordering::Relaxed);
         let shard = &self.shards[shard_index_i64(id)];
         {
@@ -1955,7 +2303,9 @@ impl PersistentCache for SharedObjectCache {
     fn invalidate_group(&self, group: SharedGroup) {
         // Bump epoch FIRST for O(1) lock-free invalidation across all readers.
         self.epochs.group_epochs[group.index()].fetch_add(1, Ordering::AcqRel);
-        self.epochs.write_epoch.fetch_add(1, Ordering::AcqRel);
+        self.epochs
+            .page_epochs
+            .bump_bucket(PageBucket::from_shared_group(group));
         self.counters.invalidations.fetch_add(1, Ordering::Relaxed);
         if group == SharedGroup::Options {
             {
@@ -1990,6 +2340,10 @@ impl PersistentCache for SharedObjectCache {
             "termmeta" => self.invalidate_group(SharedGroup::TermMeta),
             "users" => self.invalidate_group(SharedGroup::Users),
             "usermeta" => self.invalidate_group(SharedGroup::UserMeta),
+            "links" => {
+                self.epochs.page_epochs.bump_bucket(PageBucket::Links);
+                self.counters.invalidations.fetch_add(1, Ordering::Relaxed);
+            }
             _ => self.flush(),
         }
     }
@@ -2051,6 +2405,11 @@ impl PersistentCache for SharedObjectCache {
             self.invalidate_group(SharedGroup::Users);
             matched = true;
         }
+        if contains_ascii_icase(sql, "_links") {
+            self.epochs.page_epochs.bump_bucket(PageBucket::Links);
+            self.counters.invalidations.fetch_add(1, Ordering::Relaxed);
+            matched = true;
+        }
         if !matched {
             // Conservative fallback for TRUNCATE, DDL, or unrecognized table writes.
             self.flush();
@@ -2059,7 +2418,7 @@ impl PersistentCache for SharedObjectCache {
 
     fn flush(&self) {
         self.epochs.global_epoch.fetch_add(1, Ordering::AcqRel);
-        self.epochs.write_epoch.fetch_add(1, Ordering::AcqRel);
+        self.epochs.page_epochs.bump_all();
         self.counters.invalidations.fetch_add(1, Ordering::Relaxed);
         {
             let mut all = self.alloptions.write().expect("shared cache lock");
@@ -2100,7 +2459,7 @@ impl PersistentCache for SharedObjectCache {
             ttl_secs: self.config.ttl_secs,
             evictions: self.counters.evictions.load(Ordering::Relaxed),
             invalidations: self.counters.invalidations.load(Ordering::Relaxed),
-            write_epoch: self.epochs.write_epoch.load(Ordering::Acquire),
+            write_epoch: self.epochs.page_epochs.write_epoch(),
         }
     }
 }

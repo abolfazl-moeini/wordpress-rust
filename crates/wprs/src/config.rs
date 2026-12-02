@@ -85,10 +85,10 @@ pub struct ServerConfig {
     pub max_body_bytes: usize,
     #[serde(default = "default_request_timeout_secs")]
     pub request_timeout_secs: u64,
-    /// Enable gzip response compression when the client explicitly sends
-    /// `Accept-Encoding: gzip` (defaults to `true`). Requests without
-    /// `Accept-Encoding: gzip` always receive raw uncompressed bytes with
-    /// unmodified headers.
+    /// Enable Brotli (`br`) and gzip response compression when the client
+    /// explicitly negotiates them via `Accept-Encoding` (defaults to `true`).
+    /// Requests without `Accept-Encoding` (or `Accept-Encoding: identity`)
+    /// always receive raw uncompressed bytes with unmodified headers.
     #[serde(default = "default_compression")]
     pub compression: bool,
 }
