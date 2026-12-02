@@ -1,4 +1,6 @@
-# WordPress Rust (`wprs`)
+<p align="center">
+  <img src="docs/logo.svg" alt="WordPress Rust" width="460" />
+</p>
 
 A single-binary Rust reimplementation of WordPress 7.1.4 core under GPLv2-or-later. No PHP runtime, no PHP-FPM, no Nginx or Apache required—runs directly against standard WordPress MySQL 8.0 / MariaDB 10.6+ databases and static assets.
 
