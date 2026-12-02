@@ -206,7 +206,7 @@ slim_assets() {
 
     while IFS= read -r -d '' file; do
         case "${file}" in
-            *.min.css) continue ;;
+            *.min.css|*/wp-content/themes/*) continue ;;
         esac
         local min_sibling="${file%.css}.min.css"
         if [[ -f "${min_sibling}" ]]; then
