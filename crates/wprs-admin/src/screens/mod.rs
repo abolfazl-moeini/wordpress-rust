@@ -401,3 +401,27 @@ pub fn ajax(ctx: &mut Ctx, query: &str) -> Result<Response> {
     }
     terms::ajax(ctx, query)
 }
+
+/// Resolve the WordPress `wp-content` directory on disk for `root`.
+/// Deployed installs have `<root>/wp-content`; source checkouts store static
+/// runtime assets under `<root>/assets/wp-content`.
+pub(crate) fn content_dir(root: &std::path::Path) -> std::path::PathBuf {
+    let direct = root.join("wp-content");
+    if direct.is_dir() {
+        return direct;
+    }
+    let assets = root.join("assets").join("wp-content");
+    if assets.is_dir() { assets } else { direct }
+}
+
+/// Resolve a subdirectory under `wp-content` (such as `"themes"`, `"plugins"`,
+/// or `"uploads"`), falling back to `<root>/assets/wp-content/<sub>` when
+/// `<root>/wp-content` exists (e.g. for runtime uploads) without `<sub>`.
+pub(crate) fn content_subdir(root: &std::path::Path, sub: &str) -> std::path::PathBuf {
+    let direct = root.join("wp-content").join(sub);
+    if direct.is_dir() {
+        return direct;
+    }
+    let assets = root.join("assets").join("wp-content").join(sub);
+    if assets.is_dir() { assets } else { direct }
+}

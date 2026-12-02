@@ -1765,7 +1765,7 @@ fn wp_constants(ctx: &mut Ctx) -> Result<Section> {
 
 fn wp_filesystem() -> Result<Section> {
     let root = root()?;
-    let content = root.join("wp-content");
+    let content = super::content_dir(&root);
     let state = |p: &std::path::Path| {
         if writable(p) {
             ("Writable", "writable")
@@ -1777,13 +1777,16 @@ fn wp_filesystem() -> Result<Section> {
         let (v, d) = state(p);
         field_debug(name, label, v, d)
     };
-    let fonts = content.join("uploads").join("fonts");
+    let uploads = super::content_subdir(&root, "uploads");
+    let plugins = super::content_subdir(&root, "plugins");
+    let themes = super::content_subdir(&root, "themes");
+    let fonts = uploads.join("fonts");
     let mut fields = vec![
         row("wordpress", "The main WordPress directory", &root),
         row("wp-content", "The wp-content directory", &content),
-        row("uploads", "The uploads directory", &content.join("uploads")),
-        row("plugins", "The plugins directory", &content.join("plugins")),
-        row("themes", "The themes directory", &content.join("themes")),
+        row("uploads", "The uploads directory", &uploads),
+        row("plugins", "The plugins directory", &plugins),
+        row("themes", "The themes directory", &themes),
         if fonts.exists() {
             row("fonts", "The fonts directory", &fonts)
         } else {
@@ -2007,14 +2010,18 @@ pub fn directory_sizes(
     let started = std::time::Instant::now();
     // max_execution_time 30 (the default), less two seconds.
     let budget = 28.0;
-    let root = path_text(&root()?)?;
-    let content = format!("{root}/wp-content");
+    let root_path = root()?;
+    let root = path_text(&root_path)?;
+    let themes = path_text(&super::content_subdir(&root_path, "themes"))?;
+    let plugins = path_text(&super::content_subdir(&root_path, "plugins"))?;
+    let uploads = path_text(&super::content_subdir(&root_path, "uploads"))?;
+    let fonts = format!("{uploads}/fonts");
     let paths = [
         ("wordpress_size", root.clone()),
-        ("themes_size", format!("{content}/themes")),
-        ("plugins_size", format!("{content}/plugins")),
-        ("uploads_size", format!("{content}/uploads")),
-        ("fonts_size", format!("{content}/uploads/fonts")),
+        ("themes_size", themes),
+        ("plugins_size", plugins),
+        ("uploads_size", uploads),
+        ("fonts_size", fonts),
     ];
     let exclude: Vec<String> = paths.iter().skip(1).map(|(_, p)| p.clone()).collect();
     let mut total: Option<i64> = Some(0);

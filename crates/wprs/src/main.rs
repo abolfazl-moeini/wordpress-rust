@@ -2443,7 +2443,14 @@ impl wprs_plugin_cf::WprsCfContext for Ctx {
         {
             return Vec::new();
         }
-        let theme_root = root.join("wp-content/themes").join(stylesheet);
+        let themes_dir = if root.join("wp-content/themes").is_dir() {
+            root.join("wp-content/themes")
+        } else if root.join("assets/wp-content/themes").is_dir() {
+            root.join("assets/wp-content/themes")
+        } else {
+            root.join("wp-content/themes")
+        };
+        let theme_root = themes_dir.join(stylesheet);
         vec![theme_root.join("wprs-cf-json"), theme_root.join("acf-json")]
     }
 

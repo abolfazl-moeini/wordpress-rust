@@ -2785,7 +2785,7 @@ fn page_templates(ctx: &mut Ctx) -> Result<String> {
     }
     let root = crate::login::INSTALL_ROOT.get().ok_or("no install root")?;
     let json = std::fs::read(
-        root.join("wp-content/themes")
+        super::content_subdir(root, "themes")
             .join(&stylesheet)
             .join("theme.json"),
     )

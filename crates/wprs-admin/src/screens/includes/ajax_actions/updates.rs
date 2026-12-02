@@ -132,7 +132,7 @@ fn theme_exists(slug: &str) -> bool {
         return false;
     }
     if let Some(root) = crate::login::INSTALL_ROOT.get() {
-        root.join("wp-content/themes")
+        super::content_subdir(root, "themes")
             .join(slug)
             .join("style.css")
             .is_file()

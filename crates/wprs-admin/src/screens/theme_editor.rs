@@ -200,7 +200,7 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
         .get()
         .cloned()
         .ok_or("no install root")?;
-    let dir = root.join("wp-content").join("themes").join(&stylesheet);
+    let dir = super::content_subdir(&root, "themes").join(&stylesheet);
     let allowed = allowed_files(&dir)?;
     let (relative, file) = if file_arg.is_empty() {
         let Some((_, path)) = allowed.iter().find(|(k, _)| k == "style.css") else {
@@ -274,8 +274,18 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
     );
     let menu_html = super::menu::output(ctx, &mut admin)?;
     let mut body = page::header(ctx, &mut admin, &menu_html)?;
-    // update_recently_edited( $file ).
-    let path = file.to_str().ok_or("non-UTF-8 theme path")?.to_string();
+    // update_recently_edited( $file ). Record the logical WordPress path
+    // under INSTALL_ROOT so deployed sites and source-checkout harness runs
+    // both match `<ABSPATH>/wp-content/themes/<stylesheet>/<relative>`.
+    let logical_file = root
+        .join("wp-content")
+        .join("themes")
+        .join(&stylesheet)
+        .join(&relative);
+    let path = logical_file
+        .to_str()
+        .ok_or("non-UTF-8 theme path")?
+        .to_string();
     let mut recent: Vec<Value> = match page::option(ctx, "recently_edited")? {
         Value::Array(a) => a.iter().map(|(_, v)| v.clone()).collect(),
         // (array) false is array( false ).
