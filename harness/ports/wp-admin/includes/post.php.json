@@ -4,70 +4,70 @@
       "taxonomy-api:post-metabox-plugin-template",
       "upgrade-api:post-admin"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::_admin_notice_post_locked",
+    "rust": "crates/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::_admin_notice_post_locked",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/post.php:_disable_block_editor_for_navigation_post_type": {
     "cases": [
       "golden:_wp_get_allowed_postdata:0000"
     ],
-    "rust": "src/admin/screen_post_api.rs::disable_block_editor_for_navigation_post_type",
+    "rust": "crates/wprs/src/admin/screen_post_api.rs::disable_block_editor_for_navigation_post_type",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/post.php:_disable_content_editor_for_navigation_post_type": {
     "cases": [
       "golden:_wp_get_allowed_postdata:0000"
     ],
-    "rust": "src/admin/screen_post_api.rs::disable_content_editor_for_navigation_post_type",
+    "rust": "crates/wprs/src/admin/screen_post_api.rs::disable_content_editor_for_navigation_post_type",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/post.php:_enable_content_editor_for_navigation_post_type": {
     "cases": [
       "golden:_wp_get_allowed_postdata:0000"
     ],
-    "rust": "src/admin/screen_post_api.rs::enable_content_editor_for_navigation_post_type",
+    "rust": "crates/wprs/src/admin/screen_post_api.rs::enable_content_editor_for_navigation_post_type",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/post.php:_fix_attachment_links": {
     "cases": [
       "taxonomy-api:template-post-media"
     ],
-    "rust": "src/admin/taxonomy_media_helpers.rs::fix_attachment_links",
+    "rust": "crates/wprs/src/admin/taxonomy_media_helpers.rs::fix_attachment_links",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/post.php:_wp_get_allowed_postdata": {
     "cases": [
       "golden:_wp_get_allowed_postdata:0000"
     ],
-    "rust": "src/admin/screen_post_api.rs::wp_get_allowed_postdata",
+    "rust": "crates/wprs/src/admin/screen_post_api.rs::wp_get_allowed_postdata",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/post.php:_wp_post_thumbnail_html": {
     "cases": [
       "admin:core-writes"
     ],
-    "rust": "src/admin/post_ajax.rs::wp_post_thumbnail_html"
+    "rust": "crates/wprs/src/admin/post_ajax.rs::wp_post_thumbnail_html"
   },
   "function:wp-admin/includes/post.php:_wp_translate_postdata": {
     "cases": [
       "taxonomy-api:post-metabox-plugin-template",
       "upgrade-api:post-admin"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::_wp_translate_postdata",
+    "rust": "crates/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::_wp_translate_postdata",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/post.php:add_meta": {
     "cases": [
       "admin:core-writes"
     ],
-    "rust": "src/admin/post_ajax.rs::add_post_meta_from_request"
+    "rust": "crates/wprs/src/admin/post_ajax.rs::add_post_meta_from_request"
   },
   "function:wp-admin/includes/post.php:bulk_edit_posts": {
     "cases": [
       "taxonomy-api:post-metabox-plugin-template",
       "upgrade-api:post-admin"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::bulk_edit_posts",
+    "rust": "crates/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::bulk_edit_posts",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/post.php:delete_meta": {
@@ -75,7 +75,7 @@
       "taxonomy-api:post-metabox-plugin-template",
       "upgrade-api:post-admin"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::delete_meta",
+    "rust": "crates/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::delete_meta",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/post.php:edit_post": {
@@ -83,7 +83,7 @@
       "taxonomy-api:post-metabox-plugin-template",
       "upgrade-api:post-admin"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::edit_post",
+    "rust": "crates/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::edit_post",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/post.php:get_available_post_statuses": {
@@ -91,7 +91,7 @@
       "taxonomy-api:post-metabox-plugin-template",
       "upgrade-api:post-admin"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::get_available_post_statuses",
+    "rust": "crates/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::get_available_post_statuses",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/post.php:get_block_editor_server_block_settings": {
@@ -99,7 +99,7 @@
       "taxonomy-api:post-metabox-plugin-template",
       "upgrade-api:post-admin"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::get_block_editor_server_block_settings",
+    "rust": "crates/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::get_block_editor_server_block_settings",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/post.php:get_default_post_to_edit": {
@@ -107,14 +107,14 @@
       "admin:core",
       "admin:core-writes"
     ],
-    "rust": "src/admin/dashboard.rs::insert_auto_draft"
+    "rust": "crates/wprs/src/admin/dashboard.rs::insert_auto_draft"
   },
   "function:wp-admin/includes/post.php:get_meta_keys": {
     "cases": [
       "taxonomy-api:post-metabox-plugin-template",
       "upgrade-api:post-admin"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::get_meta_keys",
+    "rust": "crates/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::get_meta_keys",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/post.php:get_post_meta_by_id": {
@@ -122,7 +122,7 @@
       "taxonomy-api:post-metabox-plugin-template",
       "upgrade-api:post-admin"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::get_post_meta_by_id",
+    "rust": "crates/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::get_post_meta_by_id",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/post.php:get_sample_permalink": {
@@ -138,14 +138,14 @@
     "cases": [
       "admin:core-writes"
     ],
-    "rust": "src/admin/post_ajax.rs::sample_permalink"
+    "rust": "crates/wprs/src/admin/post_ajax.rs::sample_permalink"
   },
   "function:wp-admin/includes/post.php:has_meta": {
     "cases": [
       "taxonomy-api:post-metabox-plugin-template",
       "upgrade-api:post-admin"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::has_meta",
+    "rust": "crates/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::has_meta",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/post.php:post_exists": {
@@ -153,7 +153,7 @@
       "taxonomy-api:post-metabox-plugin-template",
       "upgrade-api:post-admin"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::post_exists",
+    "rust": "crates/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::post_exists",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/post.php:post_preview": {
@@ -161,14 +161,14 @@
       "taxonomy-api:post-metabox-plugin-template",
       "upgrade-api:post-admin"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::post_preview",
+    "rust": "crates/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::post_preview",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/post.php:postbox_classes": {
     "cases": [
       "golden:_wp_get_allowed_postdata:0000"
     ],
-    "rust": "src/admin/screen_post_api.rs::postbox_classes",
+    "rust": "crates/wprs/src/admin/screen_post_api.rs::postbox_classes",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/post.php:redirect_post": {
@@ -176,7 +176,7 @@
       "taxonomy-api:post-metabox-plugin-template",
       "upgrade-api:post-admin"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::redirect_post",
+    "rust": "crates/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::redirect_post",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/post.php:taxonomy_meta_box_sanitize_cb_checkboxes": {
@@ -184,7 +184,7 @@
       "taxonomy-api:template-post-media",
       "golden:_wp_get_allowed_postdata:0000"
     ],
-    "rust": "src/admin/taxonomy_media_helpers.rs::taxonomy_meta_box_sanitize_cb_checkboxes",
+    "rust": "crates/wprs/src/admin/taxonomy_media_helpers.rs::taxonomy_meta_box_sanitize_cb_checkboxes",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/post.php:taxonomy_meta_box_sanitize_cb_input": {
@@ -192,7 +192,7 @@
       "taxonomy-api:template-post-media",
       "golden:_wp_get_allowed_postdata:0000"
     ],
-    "rust": "src/admin/taxonomy_media_helpers.rs::taxonomy_meta_box_sanitize_cb_input",
+    "rust": "crates/wprs/src/admin/taxonomy_media_helpers.rs::taxonomy_meta_box_sanitize_cb_input",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/post.php:the_block_editor_meta_box_post_form_hidden_fields": {
@@ -200,7 +200,7 @@
       "taxonomy-api:post-metabox-plugin-template",
       "upgrade-api:post-admin"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::the_block_editor_meta_box_post_form_hidden_fields",
+    "rust": "crates/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::the_block_editor_meta_box_post_form_hidden_fields",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/post.php:the_block_editor_meta_boxes": {
@@ -208,7 +208,7 @@
       "taxonomy-api:post-metabox-plugin-template",
       "upgrade-api:post-admin"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::the_block_editor_meta_boxes",
+    "rust": "crates/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::the_block_editor_meta_boxes",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/post.php:update_meta": {
@@ -216,7 +216,7 @@
       "taxonomy-api:post-metabox-plugin-template",
       "upgrade-api:post-admin"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::update_meta",
+    "rust": "crates/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::update_meta",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/post.php:wp_autosave": {
@@ -224,7 +224,7 @@
       "taxonomy-api:post-metabox-plugin-template",
       "upgrade-api:post-admin"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::wp_autosave",
+    "rust": "crates/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::wp_autosave",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/post.php:wp_autosave_post_revisioned_meta_fields": {
@@ -232,7 +232,7 @@
       "taxonomy-api:post-metabox-plugin-template",
       "upgrade-api:post-admin"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::wp_autosave_post_revisioned_meta_fields",
+    "rust": "crates/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::wp_autosave_post_revisioned_meta_fields",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/post.php:wp_check_post_lock": {
@@ -240,21 +240,21 @@
       "site-editor:administrator:heartbeat-locked-posts",
       "site-editor:administrator:post-locked:heartbeat-lock-error"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/admin_ajax.rs::check_post_lock"
+    "rust": "crates/wprs-admin/src/screens/admin_ajax.rs::check_post_lock"
   },
   "function:wp-admin/includes/post.php:wp_create_post_autosave": {
     "cases": [
       "taxonomy-api:post-metabox-plugin-template",
       "upgrade-api:post-admin"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::wp_create_post_autosave",
+    "rust": "crates/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::wp_create_post_autosave",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/post.php:wp_edit_attachments_query": {
     "cases": [
       "taxonomy-api:template-post-media"
     ],
-    "rust": "src/admin/taxonomy_media_helpers.rs::wp_edit_attachments_query",
+    "rust": "crates/wprs/src/admin/taxonomy_media_helpers.rs::wp_edit_attachments_query",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/post.php:wp_edit_attachments_query_vars": {
@@ -262,7 +262,7 @@
       "taxonomy-api:template-post-media",
       "golden:_wp_get_allowed_postdata:0000"
     ],
-    "rust": "src/admin/taxonomy_media_helpers.rs::wp_edit_attachments_query_vars",
+    "rust": "crates/wprs/src/admin/taxonomy_media_helpers.rs::wp_edit_attachments_query_vars",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/post.php:wp_edit_posts_query": {
@@ -270,7 +270,7 @@
       "taxonomy-api:post-metabox-plugin-template",
       "upgrade-api:post-admin"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::wp_edit_posts_query",
+    "rust": "crates/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::wp_edit_posts_query",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/post.php:wp_set_post_lock": {
@@ -278,7 +278,7 @@
       "taxonomy-api:post-metabox-plugin-template",
       "upgrade-api:post-admin"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::wp_set_post_lock",
+    "rust": "crates/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::wp_set_post_lock",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/post.php:wp_write_post": {
@@ -286,7 +286,7 @@
       "taxonomy-api:post-metabox-plugin-template",
       "upgrade-api:post-admin"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::wp_write_post",
+    "rust": "crates/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::wp_write_post",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/post.php:write_post": {
@@ -294,7 +294,7 @@
       "taxonomy-api:post-metabox-plugin-template",
       "upgrade-api:post-admin"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::write_post",
+    "rust": "crates/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::write_post",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/post.php:admin_post_thumbnail_html": {
@@ -317,7 +317,7 @@
     "cases": [
       "taxonomy-api:template-post-media"
     ],
-    "rust": "src/admin/taxonomy_media_helpers.rs::apply_attachment_fields_to_save",
+    "rust": "crates/wprs/src/admin/taxonomy_media_helpers.rs::apply_attachment_fields_to_save",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/post.php:block_editor_meta_box_hidden_fields": {

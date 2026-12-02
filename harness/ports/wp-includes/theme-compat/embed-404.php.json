@@ -1,6 +1,6 @@
 {
   "hook:wp-includes/theme-compat/embed-404.php:embed_content": {
-    "rust": "src/embed_template.rs::render_embed_404",
+    "rust": "crates/wprs/src/embed_template.rs::render_embed_404",
     "cases": [
       "taxonomy-api:term-data-embed-hooks"
     ]

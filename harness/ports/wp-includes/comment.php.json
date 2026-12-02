@@ -25,28 +25,28 @@
     ]
   },
   "function:wp-includes/comment.php:_wp_batch_update_comment_type": {
-    "rust": "src/comment_maintenance.rs::batch_update_comment_type",
+    "rust": "crates/wprs/src/comment_maintenance.rs::batch_update_comment_type",
     "cases": [
       "theme:tags-comment-type"
     ],
     "unverified": "wprs::comment_maintenance::batch_update_comment_type is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/comment.php:_wp_check_for_scheduled_update_comment_type": {
-    "rust": "src/comment_maintenance.rs::check_for_scheduled_update_comment_type",
+    "rust": "crates/wprs/src/comment_maintenance.rs::check_for_scheduled_update_comment_type",
     "cases": [
       "theme:tags-comment-type"
     ],
     "unverified": "wprs::comment_maintenance::check_for_scheduled_update_comment_type is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/comment.php:add_comment_meta": {
-    "rust": "wprs_rest::comment_deletes::add_comment_meta; src/cli/comment_meta.rs (Comment_Meta_Command)",
+    "rust": "wprs_rest::comment_deletes::add_comment_meta; crates/wprs/src/cli/comment_meta.rs (Comment_Meta_Command)",
     "cases": [
       "cli:comment:meta",
       "http:rest-comment-note-update-meta"
     ]
   },
   "function:wp-includes/comment.php:check_comment": {
-    "rust": "src/comment_post.rs::check_comment",
+    "rust": "crates/wprs/src/comment_post.rs::check_comment",
     "cases": [
       "comment:submission"
     ]
@@ -65,53 +65,53 @@
     ]
   },
   "function:wp-includes/comment.php:delete_comment_meta": {
-    "rust": "wprs_rest::comment_deletes::delete_comment_meta; src/cli/comment_meta.rs (Comment_Meta_Command)",
+    "rust": "wprs_rest::comment_deletes::delete_comment_meta; crates/wprs/src/cli/comment_meta.rs (Comment_Meta_Command)",
     "cases": [
       "cli:comment:meta",
       "http:rest-comment-note-clear-unset-meta"
     ]
   },
   "function:wp-includes/comment.php:discover_pingback_server_uri": {
-    "rust": "src/comment_pings.rs::discover_pingback_server_uri",
+    "rust": "crates/wprs/src/comment_pings.rs::discover_pingback_server_uri",
     "cases": [
       "theme:tags-pings"
     ],
     "unverified": "wprs::comment_pings::discover_pingback_server_uri is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/comment.php:do_all_enclosures": {
-    "rust": "wp-includes/wprs-rest/src/cron.rs::do_all_pingbacks_and_enclosures (pending _pingme/_encloseme flags of published posts without links; pending linked posts and trackbacks stay queued)",
+    "rust": "crates/wprs-rest/src/cron.rs::do_all_pingbacks_and_enclosures (pending _pingme/_encloseme flags of published posts without links; pending linked posts and trackbacks stay queued)",
     "cases": [
       "cron:wp-cron"
     ]
   },
   "function:wp-includes/comment.php:do_all_pingbacks": {
-    "rust": "wp-includes/wprs-rest/src/cron.rs::do_all_pingbacks_and_enclosures (pending _pingme/_encloseme flags of published posts without links; pending linked posts and trackbacks stay queued)",
+    "rust": "crates/wprs-rest/src/cron.rs::do_all_pingbacks_and_enclosures (pending _pingme/_encloseme flags of published posts without links; pending linked posts and trackbacks stay queued)",
     "cases": [
       "cron:wp-cron"
     ]
   },
   "function:wp-includes/comment.php:do_all_pings": {
-    "rust": "wp-includes/wprs-rest/src/cron.rs::run_event (do_pings dispatch for link-free posts and update-service pings)",
+    "rust": "crates/wprs-rest/src/cron.rs::run_event (do_pings dispatch for link-free posts and update-service pings)",
     "cases": [
       "cron:wp-cron"
     ]
   },
   "function:wp-includes/comment.php:do_all_trackbacks": {
-    "rust": "src/comment_pings.rs::do_all_trackbacks",
+    "rust": "crates/wprs/src/comment_pings.rs::do_all_trackbacks",
     "cases": [
       "theme:tags-pings"
     ],
     "unverified": "wprs::comment_pings::do_all_trackbacks is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/comment.php:do_trackbacks": {
-    "rust": "src/comment_pings.rs::do_trackbacks",
+    "rust": "crates/wprs/src/comment_pings.rs::do_trackbacks",
     "cases": [
       "theme:tags-pings"
     ],
     "unverified": "wprs::comment_pings::do_trackbacks is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/comment.php:generic_ping": {
-    "rust": "wp-includes/wprs-model/src/server/comment/pings.rs::generic_ping",
+    "rust": "crates/wprs-model/src/server/comment/pings.rs::generic_ping",
     "cases": [
       "theme:tags-pings",
       "cron:wp-cron"
@@ -138,7 +138,7 @@
     ]
   },
   "function:wp-includes/comment.php:get_comment_meta": {
-    "rust": "src/admin/comments_list.rs::trash_meta_status",
+    "rust": "crates/wprs/src/admin/comments_list.rs::trash_meta_status",
     "cases": [
       "admin:edit-comments",
       "admin:comment-moderation"
@@ -185,7 +185,7 @@
     ]
   },
   "function:wp-includes/comment.php:pingback": {
-    "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::pingback",
+    "rust": "crates/wprs-admin/src/screens/final_small_files_functions_api.rs::pingback",
     "cases": [
       "taxonomy-api:final-small-files-functions",
       "theme:tags-pings"
@@ -193,7 +193,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/comment.php:pingback_ping_source_uri": {
-    "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::pingback_ping_source_uri",
+    "rust": "crates/wprs-admin/src/screens/final_small_files_functions_api.rs::pingback_ping_source_uri",
     "cases": [
       "taxonomy-api:final-small-files-functions",
       "xmlrpc:core"
@@ -208,7 +208,7 @@
     "unverified": "wprs_model::comment_api::privacy_ping_filter is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/comment.php:sanitize_comment_cookies": {
-    "rust": "wp-includes/wprs-theme/src/comments.rs::current_commenter",
+    "rust": "crates/wprs-theme/src/comments.rs::current_commenter",
     "cases": [
       "theme:comment-blocks"
     ]
@@ -220,7 +220,7 @@
     ]
   },
   "function:wp-includes/comment.php:trackback": {
-    "rust": "src/comment_pings.rs::trackback",
+    "rust": "crates/wprs/src/comment_pings.rs::trackback",
     "cases": [
       "theme:tags-pings"
     ],
@@ -234,21 +234,21 @@
     ]
   },
   "function:wp-includes/comment.php:update_comment_meta": {
-    "rust": "src/cli/comment_meta.rs (Comment_Meta_Command::update); wprs_rest::post_save::update_metadata (comment notes)",
+    "rust": "crates/wprs/src/cli/comment_meta.rs (Comment_Meta_Command::update); wprs_rest::post_save::update_metadata (comment notes)",
     "cases": [
       "cli:comment:meta",
       "http:rest-comment-note-update-meta"
     ]
   },
   "function:wp-includes/comment.php:weblog_ping": {
-    "rust": "wp-includes/wprs-model/src/server/comment/pings.rs::weblog_ping",
+    "rust": "crates/wprs-model/src/server/comment/pings.rs::weblog_ping",
     "cases": [
       "theme:tags-pings",
       "cron:wp-cron"
     ]
   },
   "function:wp-includes/comment.php:wp_allow_comment": {
-    "rust": "src/comment_post.rs::allow_comment",
+    "rust": "crates/wprs/src/comment_post.rs::allow_comment",
     "cases": [
       "comment:submission"
     ]
@@ -260,7 +260,7 @@
     ]
   },
   "function:wp-includes/comment.php:wp_check_comment_data": {
-    "rust": "src/comment_post.rs::check_comment_data",
+    "rust": "crates/wprs/src/comment_post.rs::check_comment_data",
     "cases": [
       "comment:submission"
     ]
@@ -278,26 +278,26 @@
     ]
   },
   "function:wp-includes/comment.php:wp_check_comment_flood": {
-    "rust": "src/comment_post.rs::check_flood; wprs_model::comment_api::wp_check_comment_flood (flood decision; query result supplied)",
+    "rust": "crates/wprs/src/comment_post.rs::check_flood; wprs_model::comment_api::wp_check_comment_flood (flood decision; query result supplied)",
     "cases": [
       "comment:submission",
       "suite:wp_check_comment_flood"
     ]
   },
   "function:wp-includes/comment.php:wp_comments_personal_data_eraser": {
-    "rust": "src/admin/privacy_requests.rs (ajax_erase)",
+    "rust": "crates/wprs/src/admin/privacy_requests.rs (ajax_erase)",
     "cases": [
       "admin:privacy-requests"
     ]
   },
   "function:wp-includes/comment.php:wp_comments_personal_data_exporter": {
-    "rust": "src/admin/privacy_export.rs (comments_exporter)",
+    "rust": "crates/wprs/src/admin/privacy_export.rs (comments_exporter)",
     "cases": [
       "admin:privacy-requests"
     ]
   },
   "function:wp-includes/comment.php:wp_count_comments": {
-    "rust": "src/admin/dashboard.rs::comment_counts",
+    "rust": "crates/wprs/src/admin/dashboard.rs::comment_counts",
     "cases": [
       "admin:core",
       "admin:core-writes"
@@ -324,7 +324,7 @@
     ]
   },
   "function:wp-includes/comment.php:wp_filter_comment": {
-    "rust": "src/comment_post.rs::filter_comment",
+    "rust": "crates/wprs/src/comment_post.rs::filter_comment",
     "cases": [
       "comment:submission"
     ]
@@ -336,19 +336,19 @@
     ]
   },
   "function:wp-includes/comment.php:wp_get_comment_status": {
-    "rust": "src/admin/comment_ajax.rs::comment_status_name",
+    "rust": "crates/wprs/src/admin/comment_ajax.rs::comment_status_name",
     "cases": [
       "admin:core-writes"
     ]
   },
   "function:wp-includes/comment.php:wp_get_current_commenter": {
-    "rust": "wp-includes/wprs-theme/src/comments.rs::current_commenter",
+    "rust": "crates/wprs-theme/src/comments.rs::current_commenter",
     "cases": [
       "theme:comment-blocks"
     ]
   },
   "function:wp-includes/comment.php:wp_get_note_mentioned_user_ids": {
-    "rust": "src/comment_notify.rs (note_mentioned_user_ids)",
+    "rust": "crates/wprs/src/comment_notify.rs (note_mentioned_user_ids)",
     "cases": [
       "editor:administrator:note-mention-editor",
       "editor:editor:note-mention-multi-and-postauthor"
@@ -361,13 +361,13 @@
     ]
   },
   "function:wp-includes/comment.php:wp_handle_comment_submission": {
-    "rust": "src/comment_post.rs::handle_submission",
+    "rust": "crates/wprs/src/comment_post.rs::handle_submission",
     "cases": [
       "comment:submission"
     ]
   },
   "function:wp-includes/comment.php:wp_insert_comment": {
-    "rust": "src/comment_post.rs::insert_comment; wprs_rest::comment_writes::create; src/cli/comment_write.rs (Comment_Command::create)",
+    "rust": "crates/wprs/src/comment_post.rs::insert_comment; wprs_rest::comment_writes::create; crates/wprs/src/cli/comment_write.rs (Comment_Command::create)",
     "cases": [
       "comment:submission",
       "http:rest-comment-create-admin",
@@ -387,7 +387,7 @@
     ]
   },
   "function:wp-includes/comment.php:wp_maybe_disable_trackback_for_environment": {
-    "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::wp_maybe_disable_trackback_for_environment",
+    "rust": "crates/wprs-admin/src/screens/final_small_files_functions_api.rs::wp_maybe_disable_trackback_for_environment",
     "cases": [
       "taxonomy-api:final-small-files-functions",
       "xmlrpc:core"
@@ -401,31 +401,31 @@
     ]
   },
   "function:wp-includes/comment.php:wp_new_comment": {
-    "rust": "src/comment_post.rs::new_comment",
+    "rust": "crates/wprs/src/comment_post.rs::new_comment",
     "cases": [
       "comment:submission"
     ]
   },
   "function:wp-includes/comment.php:wp_new_comment_notify_moderator": {
-    "rust": "src/comment_notify.rs (new_comment_notify_moderator)",
+    "rust": "crates/wprs/src/comment_notify.rs (new_comment_notify_moderator)",
     "cases": [
       "comment:submission"
     ]
   },
   "function:wp-includes/comment.php:wp_new_comment_notify_postauthor": {
-    "rust": "src/comment_notify.rs (new_comment_notify_postauthor)",
+    "rust": "crates/wprs/src/comment_notify.rs (new_comment_notify_postauthor)",
     "cases": [
       "comment:submission"
     ]
   },
   "function:wp-includes/comment.php:wp_new_comment_via_rest_notify_postauthor": {
-    "rust": "src/comment_notify.rs (rest_insert_comment)",
+    "rust": "crates/wprs/src/comment_notify.rs (rest_insert_comment)",
     "cases": [
       "editor:editor:note-mention-multi-and-postauthor"
     ]
   },
   "function:wp-includes/comment.php:wp_notify_note_mentions": {
-    "rust": "src/comment_notify.rs (notify_note_mentions)",
+    "rust": "crates/wprs/src/comment_notify.rs (notify_note_mentions)",
     "cases": [
       "editor:administrator:note-mention-editor",
       "editor:editor:note-mention-multi-and-postauthor",
@@ -433,26 +433,26 @@
     ]
   },
   "function:wp-includes/comment.php:wp_register_comment_personal_data_eraser": {
-    "rust": "src/admin/privacy_requests.rs (ajax_erase)",
+    "rust": "crates/wprs/src/admin/privacy_requests.rs (ajax_erase)",
     "cases": [
       "admin:privacy-requests"
     ]
   },
   "function:wp-includes/comment.php:wp_register_comment_personal_data_exporter": {
-    "rust": "src/admin/privacy_export.rs (comments_exporter)",
+    "rust": "crates/wprs/src/admin/privacy_export.rs (comments_exporter)",
     "cases": [
       "admin:privacy-requests"
     ]
   },
   "function:wp-includes/comment.php:wp_send_note_notification": {
-    "rust": "src/comment_notify.rs (send_note_notification)",
+    "rust": "crates/wprs/src/comment_notify.rs (send_note_notification)",
     "cases": [
       "editor:administrator:note-mention-editor",
       "editor:editor:note-mention-multi-and-postauthor"
     ]
   },
   "function:wp-includes/comment.php:wp_set_comment_cookies": {
-    "rust": "src/comment_post.rs::set_comment_cookies",
+    "rust": "crates/wprs/src/comment_post.rs::set_comment_cookies",
     "cases": [
       "comment:submission"
     ]
@@ -519,7 +519,7 @@
     ]
   },
   "function:wp-includes/comment.php:wp_update_comment": {
-    "rust": "wprs_rest::comment_writes::update; src/comment_post.rs::{update_rest_comment, update_admin_comment}; src/cli/comment_write.rs (Comment_Command::update)",
+    "rust": "wprs_rest::comment_writes::update; crates/wprs/src/comment_post.rs::{update_rest_comment, update_admin_comment}; crates/wprs/src/cli/comment_write.rs (Comment_Command::update)",
     "cases": [
       "http:rest-comment-update-content",
       "cli:comment:update",
@@ -536,7 +536,7 @@
     ]
   },
   "function:wp-includes/comment.php:wp_update_comment_count_now": {
-    "rust": "wprs_rest::comment_deletes::update_comment_count_now; src/comment_post.rs::update_comment_count",
+    "rust": "wprs_rest::comment_deletes::update_comment_count_now; crates/wprs/src/comment_post.rs::update_comment_count",
     "cases": [
       "cli:comment:status",
       "http:rest-comment-delete-force",
@@ -544,7 +544,7 @@
     ]
   },
   "function:wp-includes/comment.php:xmlrpc_pingback_error": {
-    "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::xmlrpc_pingback_error",
+    "rust": "crates/wprs-admin/src/screens/final_small_files_functions_api.rs::xmlrpc_pingback_error",
     "cases": [
       "taxonomy-api:final-small-files-functions",
       "xmlrpc:core"
@@ -808,13 +808,13 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/comment.php:notify_moderator": {
-    "rust": "src/comment_notify.rs (comment_post)",
+    "rust": "crates/wprs/src/comment_notify.rs (comment_post)",
     "cases": [
       "comment:submission"
     ]
   },
   "hook:wp-includes/comment.php:notify_post_author": {
-    "rust": "src/comment_notify.rs (maybe_notify_postauthor)",
+    "rust": "crates/wprs/src/comment_notify.rs (maybe_notify_postauthor)",
     "cases": [
       "comment:submission",
       "admin:comment-moderation"
@@ -957,7 +957,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/comment.php:the_title": {
-    "rust": "src/admin/nav_menus.rs, wp-includes/wprs-rest/src/templates.rs (dispatches the_title)",
+    "rust": "crates/wprs/src/admin/nav_menus.rs, crates/wprs-rest/src/templates.rs (dispatches the_title)",
     "cases": [
       "admin:nav-menus:create-menu",
       "admin:nav-menus:save-existing-menu",
@@ -1117,7 +1117,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/comment.php:wp_update_comment_type_batch_size": {
-    "rust": "src/comment_maintenance.rs::batch_update_comment_type",
+    "rust": "crates/wprs/src/comment_maintenance.rs::batch_update_comment_type",
     "cases": [
       "theme:tags-comment-type"
     ],

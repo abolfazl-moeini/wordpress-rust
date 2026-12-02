@@ -1,6 +1,6 @@
 {
   "class:wp-includes/class-wp-recovery-mode-email-service.php:WP_Recovery_Mode_Email_Service": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_abilities_ai_editor_recovery_token_conn_http_list_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_abilities_ai_editor_recovery_token_conn_http_list_api.rs",
     "cases": [
       "taxonomy-api:core-abilities-ai-editor-recovery-token-conn-http-list",
       "theme:tags-core-classes-batch2"
@@ -32,7 +32,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-recovery-mode-email-service.php:WP_Recovery_Mode_Email_Service::__construct": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_abilities_ai_editor_recovery_token_conn_http_list_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_abilities_ai_editor_recovery_token_conn_http_list_api.rs",
     "cases": [
       "taxonomy-api:core-abilities-ai-editor-recovery-token-conn-http-list",
       "theme:tags-core-classes-batch2"
@@ -40,7 +40,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-recovery-mode-email-service.php:WP_Recovery_Mode_Email_Service::clear_rate_limit": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_abilities_ai_editor_recovery_token_conn_http_list_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_abilities_ai_editor_recovery_token_conn_http_list_api.rs",
     "cases": [
       "taxonomy-api:core-abilities-ai-editor-recovery-token-conn-http-list",
       "theme:tags-core-classes-batch2"
@@ -48,7 +48,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-recovery-mode-email-service.php:WP_Recovery_Mode_Email_Service::get_cause": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_abilities_ai_editor_recovery_token_conn_http_list_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_abilities_ai_editor_recovery_token_conn_http_list_api.rs",
     "cases": [
       "taxonomy-api:core-abilities-ai-editor-recovery-token-conn-http-list",
       "theme:tags-core-classes-batch2"
@@ -56,7 +56,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-recovery-mode-email-service.php:WP_Recovery_Mode_Email_Service::get_debug": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_abilities_ai_editor_recovery_token_conn_http_list_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_abilities_ai_editor_recovery_token_conn_http_list_api.rs",
     "cases": [
       "taxonomy-api:core-abilities-ai-editor-recovery-token-conn-http-list",
       "theme:tags-core-classes-batch2"
@@ -64,7 +64,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-recovery-mode-email-service.php:WP_Recovery_Mode_Email_Service::get_plugin": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_abilities_ai_editor_recovery_token_conn_http_list_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_abilities_ai_editor_recovery_token_conn_http_list_api.rs",
     "cases": [
       "taxonomy-api:core-abilities-ai-editor-recovery-token-conn-http-list",
       "theme:tags-core-classes-batch2"
@@ -72,7 +72,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-recovery-mode-email-service.php:WP_Recovery_Mode_Email_Service::get_recovery_mode_email_address": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_abilities_ai_editor_recovery_token_conn_http_list_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_abilities_ai_editor_recovery_token_conn_http_list_api.rs",
     "cases": [
       "taxonomy-api:core-abilities-ai-editor-recovery-token-conn-http-list",
       "theme:tags-core-classes-batch2"
@@ -80,7 +80,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-recovery-mode-email-service.php:WP_Recovery_Mode_Email_Service::maybe_send_recovery_mode_email": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_abilities_ai_editor_recovery_token_conn_http_list_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_abilities_ai_editor_recovery_token_conn_http_list_api.rs",
     "cases": [
       "taxonomy-api:core-abilities-ai-editor-recovery-token-conn-http-list",
       "theme:tags-core-classes-batch2"
@@ -88,7 +88,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-recovery-mode-email-service.php:WP_Recovery_Mode_Email_Service::send_recovery_mode_email": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_abilities_ai_editor_recovery_token_conn_http_list_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_abilities_ai_editor_recovery_token_conn_http_list_api.rs",
     "cases": [
       "taxonomy-api:core-abilities-ai-editor-recovery-token-conn-http-list",
       "theme:tags-core-classes-batch2"

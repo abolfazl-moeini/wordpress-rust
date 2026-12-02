@@ -1,6 +1,6 @@
 {
   "admin-entry:wp-admin/admin-functions.php:wp-admin/admin-functions.php": {
-    "rust": "src/admin/pre_admin.rs (guarded direct-access check); deprecated stub, direct access matches PHP",
+    "rust": "crates/wprs/src/admin/pre_admin.rs (guarded direct-access check); deprecated stub, direct access matches PHP",
     "cases": [
       "admin:core"
     ]

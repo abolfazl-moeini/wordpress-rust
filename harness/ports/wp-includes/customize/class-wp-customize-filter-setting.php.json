@@ -1,6 +1,6 @@
 {
   "class:wp-includes/customize/class-wp-customize-filter-setting.php:WP_Customize_Filter_Setting": {
-    "rust": "src/admin/customize.rs (register_controls active_theme setting)",
+    "rust": "crates/wprs/src/admin/customize.rs (register_controls active_theme setting)",
     "cases": [
       "admin:core",
       "admin:core-writes"

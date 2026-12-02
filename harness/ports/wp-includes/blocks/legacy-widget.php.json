@@ -1,6 +1,6 @@
 {
   "function:wp-includes/blocks/legacy-widget.php:handle_legacy_widget_preview_iframe": {
-    "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::handle_legacy_widget_preview_iframe",
+    "rust": "crates/wprs-admin/src/screens/final_small_files_functions_api.rs::handle_legacy_widget_preview_iframe",
     "cases": [
       "taxonomy-api:final-small-files-functions"
     ],

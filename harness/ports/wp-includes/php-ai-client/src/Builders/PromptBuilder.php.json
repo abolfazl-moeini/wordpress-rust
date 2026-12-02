@@ -84,7 +84,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Builders/PromptBuilder.php:WordPress\\AiClient\\Builders\\PromptBuilder::bindModelRequestOptions": {
-    "rust": "wp-admin/wprs-admin/src/screens/ai_client_core_api.rs",
+    "rust": "crates/wprs-admin/src/screens/ai_client_core_api.rs",
     "cases": [
       "suite:WordPress\\AiClient\\Builders\\PromptBuilder::generateResult",
       "taxonomy-api:ai-client-core"
@@ -92,7 +92,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Builders/PromptBuilder.php:WordPress\\AiClient\\Builders\\PromptBuilder::convertTextToSpeech": {
-    "rust": "wp-admin/wprs-admin/src/screens/ai_client_core_api.rs",
+    "rust": "crates/wprs-admin/src/screens/ai_client_core_api.rs",
     "cases": [
       "suite:WordPress\\AiClient\\Builders\\PromptBuilder::generateResult",
       "taxonomy-api:ai-client-core"
@@ -100,7 +100,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Builders/PromptBuilder.php:WordPress\\AiClient\\Builders\\PromptBuilder::convertTextToSpeechResult": {
-    "rust": "wp-admin/wprs-admin/src/screens/ai_client_core_api.rs",
+    "rust": "crates/wprs-admin/src/screens/ai_client_core_api.rs",
     "cases": [
       "suite:WordPress\\AiClient\\Builders\\PromptBuilder::generateResult",
       "taxonomy-api:ai-client-core"
@@ -108,7 +108,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Builders/PromptBuilder.php:WordPress\\AiClient\\Builders\\PromptBuilder::convertTextToSpeeches": {
-    "rust": "wp-admin/wprs-admin/src/screens/ai_client_core_api.rs",
+    "rust": "crates/wprs-admin/src/screens/ai_client_core_api.rs",
     "cases": [
       "suite:WordPress\\AiClient\\Builders\\PromptBuilder::generateResult",
       "taxonomy-api:ai-client-core"
@@ -130,7 +130,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Builders/PromptBuilder.php:WordPress\\AiClient\\Builders\\PromptBuilder::dispatchEvent": {
-    "rust": "wp-admin/wprs-admin/src/screens/ai_client_core_api.rs",
+    "rust": "crates/wprs-admin/src/screens/ai_client_core_api.rs",
     "cases": [
       "suite:WordPress\\AiClient\\Builders\\PromptBuilder::generateResult",
       "taxonomy-api:ai-client-core"
@@ -138,7 +138,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Builders/PromptBuilder.php:WordPress\\AiClient\\Builders\\PromptBuilder::executeModelGeneration": {
-    "rust": "wp-admin/wprs-admin/src/screens/ai_client_core_api.rs",
+    "rust": "crates/wprs-admin/src/screens/ai_client_core_api.rs",
     "cases": [
       "suite:WordPress\\AiClient\\Builders\\PromptBuilder::generateResult",
       "taxonomy-api:ai-client-core"
@@ -146,7 +146,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Builders/PromptBuilder.php:WordPress\\AiClient\\Builders\\PromptBuilder::generateImage": {
-    "rust": "wp-admin/wprs-admin/src/screens/ai_client_core_api.rs",
+    "rust": "crates/wprs-admin/src/screens/ai_client_core_api.rs",
     "cases": [
       "suite:WordPress\\AiClient\\Builders\\PromptBuilder::generateResult",
       "taxonomy-api:ai-client-core"
@@ -154,7 +154,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Builders/PromptBuilder.php:WordPress\\AiClient\\Builders\\PromptBuilder::generateImageResult": {
-    "rust": "wp-admin/wprs-admin/src/screens/ai_client_core_api.rs",
+    "rust": "crates/wprs-admin/src/screens/ai_client_core_api.rs",
     "cases": [
       "suite:WordPress\\AiClient\\Builders\\PromptBuilder::generateResult",
       "taxonomy-api:ai-client-core"
@@ -162,7 +162,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Builders/PromptBuilder.php:WordPress\\AiClient\\Builders\\PromptBuilder::generateImages": {
-    "rust": "wp-admin/wprs-admin/src/screens/ai_client_core_api.rs",
+    "rust": "crates/wprs-admin/src/screens/ai_client_core_api.rs",
     "cases": [
       "suite:WordPress\\AiClient\\Builders\\PromptBuilder::generateResult",
       "taxonomy-api:ai-client-core"
@@ -170,7 +170,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Builders/PromptBuilder.php:WordPress\\AiClient\\Builders\\PromptBuilder::generateMapFromCandidates": {
-    "rust": "wp-admin/wprs-admin/src/screens/ai_client_core_api.rs",
+    "rust": "crates/wprs-admin/src/screens/ai_client_core_api.rs",
     "cases": [
       "suite:WordPress\\AiClient\\Builders\\PromptBuilder::generateResult",
       "taxonomy-api:ai-client-core"
@@ -178,7 +178,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Builders/PromptBuilder.php:WordPress\\AiClient\\Builders\\PromptBuilder::generateResult": {
-    "rust": "wp-admin/wprs-admin/src/screens/ai_client_core_api.rs",
+    "rust": "crates/wprs-admin/src/screens/ai_client_core_api.rs",
     "cases": [
       "suite:WordPress\\AiClient\\Builders\\PromptBuilder::generateResult",
       "taxonomy-api:ai-client-core"
@@ -186,7 +186,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Builders/PromptBuilder.php:WordPress\\AiClient\\Builders\\PromptBuilder::generateSpeech": {
-    "rust": "wp-admin/wprs-admin/src/screens/ai_client_core_api.rs",
+    "rust": "crates/wprs-admin/src/screens/ai_client_core_api.rs",
     "cases": [
       "suite:WordPress\\AiClient\\Builders\\PromptBuilder::generateResult",
       "taxonomy-api:ai-client-core"
@@ -194,7 +194,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Builders/PromptBuilder.php:WordPress\\AiClient\\Builders\\PromptBuilder::generateSpeechResult": {
-    "rust": "wp-admin/wprs-admin/src/screens/ai_client_core_api.rs",
+    "rust": "crates/wprs-admin/src/screens/ai_client_core_api.rs",
     "cases": [
       "suite:WordPress\\AiClient\\Builders\\PromptBuilder::generateResult",
       "taxonomy-api:ai-client-core"
@@ -202,7 +202,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Builders/PromptBuilder.php:WordPress\\AiClient\\Builders\\PromptBuilder::generateSpeeches": {
-    "rust": "wp-admin/wprs-admin/src/screens/ai_client_core_api.rs",
+    "rust": "crates/wprs-admin/src/screens/ai_client_core_api.rs",
     "cases": [
       "suite:WordPress\\AiClient\\Builders\\PromptBuilder::generateResult",
       "taxonomy-api:ai-client-core"
@@ -210,7 +210,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Builders/PromptBuilder.php:WordPress\\AiClient\\Builders\\PromptBuilder::generateText": {
-    "rust": "wp-admin/wprs-admin/src/screens/ai_client_core_api.rs",
+    "rust": "crates/wprs-admin/src/screens/ai_client_core_api.rs",
     "cases": [
       "suite:WordPress\\AiClient\\Builders\\PromptBuilder::generateResult",
       "taxonomy-api:ai-client-core"
@@ -218,7 +218,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Builders/PromptBuilder.php:WordPress\\AiClient\\Builders\\PromptBuilder::generateTextResult": {
-    "rust": "wp-admin/wprs-admin/src/screens/ai_client_core_api.rs",
+    "rust": "crates/wprs-admin/src/screens/ai_client_core_api.rs",
     "cases": [
       "suite:WordPress\\AiClient\\Builders\\PromptBuilder::generateResult",
       "taxonomy-api:ai-client-core"
@@ -226,7 +226,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Builders/PromptBuilder.php:WordPress\\AiClient\\Builders\\PromptBuilder::generateTexts": {
-    "rust": "wp-admin/wprs-admin/src/screens/ai_client_core_api.rs",
+    "rust": "crates/wprs-admin/src/screens/ai_client_core_api.rs",
     "cases": [
       "suite:WordPress\\AiClient\\Builders\\PromptBuilder::generateResult",
       "taxonomy-api:ai-client-core"
@@ -234,7 +234,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Builders/PromptBuilder.php:WordPress\\AiClient\\Builders\\PromptBuilder::generateVideo": {
-    "rust": "wp-admin/wprs-admin/src/screens/ai_client_core_api.rs",
+    "rust": "crates/wprs-admin/src/screens/ai_client_core_api.rs",
     "cases": [
       "suite:WordPress\\AiClient\\Builders\\PromptBuilder::generateResult",
       "taxonomy-api:ai-client-core"
@@ -242,7 +242,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Builders/PromptBuilder.php:WordPress\\AiClient\\Builders\\PromptBuilder::generateVideoResult": {
-    "rust": "wp-admin/wprs-admin/src/screens/ai_client_core_api.rs",
+    "rust": "crates/wprs-admin/src/screens/ai_client_core_api.rs",
     "cases": [
       "suite:WordPress\\AiClient\\Builders\\PromptBuilder::generateResult",
       "taxonomy-api:ai-client-core"
@@ -250,7 +250,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Builders/PromptBuilder.php:WordPress\\AiClient\\Builders\\PromptBuilder::generateVideos": {
-    "rust": "wp-admin/wprs-admin/src/screens/ai_client_core_api.rs",
+    "rust": "crates/wprs-admin/src/screens/ai_client_core_api.rs",
     "cases": [
       "suite:WordPress\\AiClient\\Builders\\PromptBuilder::generateResult",
       "taxonomy-api:ai-client-core"
@@ -258,7 +258,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Builders/PromptBuilder.php:WordPress\\AiClient\\Builders\\PromptBuilder::getCandidateModelsMap": {
-    "rust": "wp-admin/wprs-admin/src/screens/ai_client_core_api.rs",
+    "rust": "crates/wprs-admin/src/screens/ai_client_core_api.rs",
     "cases": [
       "suite:WordPress\\AiClient\\Builders\\PromptBuilder::generateResult",
       "taxonomy-api:ai-client-core"
@@ -266,7 +266,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Builders/PromptBuilder.php:WordPress\\AiClient\\Builders\\PromptBuilder::getConfiguredModel": {
-    "rust": "wp-admin/wprs-admin/src/screens/ai_client_core_api.rs",
+    "rust": "crates/wprs-admin/src/screens/ai_client_core_api.rs",
     "cases": [
       "suite:WordPress\\AiClient\\Builders\\PromptBuilder::generateResult",
       "taxonomy-api:ai-client-core"
@@ -281,7 +281,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Builders/PromptBuilder.php:WordPress\\AiClient\\Builders\\PromptBuilder::inferCapabilityFromModelInterfaces": {
-    "rust": "wp-admin/wprs-admin/src/screens/ai_client_core_api.rs",
+    "rust": "crates/wprs-admin/src/screens/ai_client_core_api.rs",
     "cases": [
       "suite:WordPress\\AiClient\\Builders\\PromptBuilder::generateResult",
       "taxonomy-api:ai-client-core"
@@ -303,7 +303,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Builders/PromptBuilder.php:WordPress\\AiClient\\Builders\\PromptBuilder::isSupported": {
-    "rust": "wp-admin/wprs-admin/src/screens/ai_client_core_api.rs",
+    "rust": "crates/wprs-admin/src/screens/ai_client_core_api.rs",
     "cases": [
       "suite:WordPress\\AiClient\\Builders\\PromptBuilder::generateResult",
       "taxonomy-api:ai-client-core"
@@ -311,7 +311,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Builders/PromptBuilder.php:WordPress\\AiClient\\Builders\\PromptBuilder::isSupportedForEmbeddingGeneration": {
-    "rust": "wp-admin/wprs-admin/src/screens/ai_client_core_api.rs",
+    "rust": "crates/wprs-admin/src/screens/ai_client_core_api.rs",
     "cases": [
       "suite:WordPress\\AiClient\\Builders\\PromptBuilder::generateResult",
       "taxonomy-api:ai-client-core"
@@ -319,7 +319,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Builders/PromptBuilder.php:WordPress\\AiClient\\Builders\\PromptBuilder::isSupportedForImageGeneration": {
-    "rust": "wp-admin/wprs-admin/src/screens/ai_client_core_api.rs",
+    "rust": "crates/wprs-admin/src/screens/ai_client_core_api.rs",
     "cases": [
       "suite:WordPress\\AiClient\\Builders\\PromptBuilder::generateResult",
       "taxonomy-api:ai-client-core"
@@ -327,7 +327,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Builders/PromptBuilder.php:WordPress\\AiClient\\Builders\\PromptBuilder::isSupportedForMusicGeneration": {
-    "rust": "wp-admin/wprs-admin/src/screens/ai_client_core_api.rs",
+    "rust": "crates/wprs-admin/src/screens/ai_client_core_api.rs",
     "cases": [
       "suite:WordPress\\AiClient\\Builders\\PromptBuilder::generateResult",
       "taxonomy-api:ai-client-core"
@@ -335,7 +335,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Builders/PromptBuilder.php:WordPress\\AiClient\\Builders\\PromptBuilder::isSupportedForSpeechGeneration": {
-    "rust": "wp-admin/wprs-admin/src/screens/ai_client_core_api.rs",
+    "rust": "crates/wprs-admin/src/screens/ai_client_core_api.rs",
     "cases": [
       "suite:WordPress\\AiClient\\Builders\\PromptBuilder::generateResult",
       "taxonomy-api:ai-client-core"
@@ -343,7 +343,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Builders/PromptBuilder.php:WordPress\\AiClient\\Builders\\PromptBuilder::isSupportedForTextGeneration": {
-    "rust": "wp-admin/wprs-admin/src/screens/ai_client_core_api.rs",
+    "rust": "crates/wprs-admin/src/screens/ai_client_core_api.rs",
     "cases": [
       "suite:WordPress\\AiClient\\Builders\\PromptBuilder::generateResult",
       "taxonomy-api:ai-client-core"
@@ -351,7 +351,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Builders/PromptBuilder.php:WordPress\\AiClient\\Builders\\PromptBuilder::isSupportedForTextToSpeechConversion": {
-    "rust": "wp-admin/wprs-admin/src/screens/ai_client_core_api.rs",
+    "rust": "crates/wprs-admin/src/screens/ai_client_core_api.rs",
     "cases": [
       "suite:WordPress\\AiClient\\Builders\\PromptBuilder::generateResult",
       "taxonomy-api:ai-client-core"
@@ -359,7 +359,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Builders/PromptBuilder.php:WordPress\\AiClient\\Builders\\PromptBuilder::isSupportedForVideoGeneration": {
-    "rust": "wp-admin/wprs-admin/src/screens/ai_client_core_api.rs",
+    "rust": "crates/wprs-admin/src/screens/ai_client_core_api.rs",
     "cases": [
       "suite:WordPress\\AiClient\\Builders\\PromptBuilder::generateResult",
       "taxonomy-api:ai-client-core"

@@ -3,6 +3,6 @@
     "cases": [
       "admin:core"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/multisite_entries.rs (wp-admin/network/index.php single-site handler)"
+    "rust": "crates/wprs-admin/src/screens/multisite_entries.rs (wp-admin/network/index.php single-site handler)"
   }
 }

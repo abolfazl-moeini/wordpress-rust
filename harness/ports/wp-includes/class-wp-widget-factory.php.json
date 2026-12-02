@@ -1,6 +1,6 @@
 {
   "class:wp-includes/class-wp-widget-factory.php:WP_Widget_Factory": {
-    "rust": "wprs-theme::legacy_widget / src/admin/widgets_menus_ajax.rs",
+    "rust": "wprs-theme::legacy_widget / crates/wprs/src/admin/widgets_menus_ajax.rs",
     "cases": [
       "theme:dynamic-blocks",
       "admin:core-writes"

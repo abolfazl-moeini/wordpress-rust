@@ -47,7 +47,7 @@
       "http:ajax-no-action",
       "http:ajax-empty-action"
     ],
-    "rust": "src/main.rs admin_ajax (anonymous GET, unknown or empty action)"
+    "rust": "crates/wprs/src/main.rs admin_ajax (anonymous GET, unknown or empty action)"
   },
   "function:wp-includes/functions.php:_canonical_charset": {
     "cases": [
@@ -80,7 +80,7 @@
       "http:login-logout-no-nonce",
       "http:login-logout-bad-nonce"
     ],
-    "rust": "src/login.rs logout (string message, ltr)"
+    "rust": "crates/wprs/src/login.rs logout (string message, ltr)"
   },
   "function:wp-includes/functions.php:_delete_option_fresh_site": {
     "cases": [
@@ -270,7 +270,7 @@
       "taxonomy-api:user-fonts-dashboard-misc",
       "suite:_xmlrpc_wp_die_handler"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::_xmlrpc_wp_die_handler",
+    "rust": "crates/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::_xmlrpc_wp_die_handler",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/functions.php:add_magic_quotes": {
@@ -314,7 +314,7 @@
       "taxonomy-api:user-fonts-dashboard-misc",
       "theme:tags-core-classes-batch17"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::cache_javascript_headers",
+    "rust": "crates/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::cache_javascript_headers",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/functions.php:clean_dirsize_cache": {
@@ -352,7 +352,7 @@
       "taxonomy-api:user-fonts-dashboard-misc",
       "theme:tags-core-classes-batch17"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::dead_db",
+    "rust": "crates/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::dead_db",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/functions.php:do_enclose": {
@@ -360,7 +360,7 @@
       "taxonomy-api:user-fonts-dashboard-misc",
       "theme:tags-core-classes-batch17"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::do_enclose",
+    "rust": "crates/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::do_enclose",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/functions.php:do_favicon": {
@@ -368,7 +368,7 @@
       "taxonomy-api:user-fonts-dashboard-misc",
       "theme:tags-core-classes-batch17"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::do_favicon",
+    "rust": "crates/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::do_favicon",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/functions.php:do_feed": {
@@ -614,7 +614,7 @@
     "cases": [
       "site-editor:anonymous:heartbeat"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/admin_ajax.rs::nocache"
+    "rust": "crates/wprs-admin/src/screens/admin_ajax.rs::nocache"
   },
   "function:wp-includes/functions.php:number_format_i18n": {
     "cases": [
@@ -673,13 +673,13 @@
       "http:login-redirect-to",
       "http:login-unknown-action"
     ],
-    "rust": "src/login.rs serve"
+    "rust": "crates/wprs/src/login.rs serve"
   },
   "function:wp-includes/functions.php:send_nosniff_header": {
     "cases": [
       "site-editor:check"
     ],
-    "rust": "wprs_php::functions_php::send_nosniff_header, src/admin/ajax.rs",
+    "rust": "wprs_php::functions_php::send_nosniff_header, crates/wprs/src/admin/ajax.rs",
     "unverified": "The HTTP comparator omits the X-Content-Type-Options header."
   },
   "function:wp-includes/functions.php:size_format": {
@@ -722,7 +722,7 @@
       "taxonomy-api:user-fonts-dashboard-misc",
       "theme:tags-core-classes-batch17"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::wp",
+    "rust": "crates/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::wp",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/functions.php:wp_admin_headers": {
@@ -738,7 +738,7 @@
       "http:login-redirect-to",
       "http:login-unknown-action"
     ],
-    "rust": "src/login.rs serve"
+    "rust": "crates/wprs/src/login.rs serve"
   },
   "function:wp-includes/functions.php:wp_admin_notice": {
     "cases": [
@@ -847,7 +847,7 @@
     "cases": [
       "site-editor:administrator:heartbeat-no-nonce"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/admin_ajax.rs::die"
+    "rust": "crates/wprs-admin/src/screens/admin_ajax.rs::die"
   },
   "function:wp-includes/functions.php:wp_direct_php_update_button": {
     "cases": [
@@ -963,7 +963,7 @@
       "taxonomy-api:user-fonts-dashboard-misc",
       "theme:tags-core-classes-batch17"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::wp_get_http_headers",
+    "rust": "crates/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::wp_get_http_headers",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/functions.php:wp_get_image_mime": {
@@ -1148,7 +1148,7 @@
       "http:login-logout-no-nonce",
       "http:login-logout-bad-nonce"
     ],
-    "rust": "src/login.rs logout (log-out action)"
+    "rust": "crates/wprs/src/login.rs logout (log-out action)"
   },
   "function:wp-includes/functions.php:wp_nonce_field": {
     "cases": [
@@ -1175,7 +1175,7 @@
       "taxonomy-api:user-fonts-dashboard-misc",
       "theme:tags-core-classes-batch17"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::wp_ob_end_flush_all",
+    "rust": "crates/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::wp_ob_end_flush_all",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/functions.php:wp_original_referer_field": {
@@ -1223,38 +1223,38 @@
     "cases": [
       "admin:privacy-requests"
     ],
-    "rust": "src/admin/privacy_requests.rs (anonymize_ip, ajax_erase)"
+    "rust": "crates/wprs/src/admin/privacy_requests.rs (anonymize_ip, ajax_erase)"
   },
   "function:wp-includes/functions.php:wp_privacy_anonymize_ip": {
     "cases": [
       "admin:privacy-requests"
     ],
-    "rust": "src/admin/privacy_requests.rs (anonymize_ip)"
+    "rust": "crates/wprs/src/admin/privacy_requests.rs (anonymize_ip)"
   },
   "function:wp-includes/functions.php:wp_privacy_delete_old_export_files": {
     "cases": [
       "cron:wp-cron"
     ],
-    "rust": "wp-includes/wprs-rest/src/cron.rs (delete_old_export_files)"
+    "rust": "crates/wprs-rest/src/cron.rs (delete_old_export_files)"
   },
   "function:wp-includes/functions.php:wp_privacy_exports_dir": {
     "cases": [
       "admin:privacy-requests"
     ],
-    "rust": "src/admin/privacy_export.rs (generate_export_file)"
+    "rust": "crates/wprs/src/admin/privacy_export.rs (generate_export_file)"
   },
   "function:wp-includes/functions.php:wp_privacy_exports_url": {
     "cases": [
       "admin:privacy-requests"
     ],
-    "rust": "src/admin/privacy_export.rs (export_file_url)"
+    "rust": "crates/wprs/src/admin/privacy_export.rs (export_file_url)"
   },
   "function:wp-includes/functions.php:wp_privacy_personal_data_cleanup_requests": {
     "cases": [
       "admin:privacy-requests"
     ],
     "notes": "Personal data request cleanup",
-    "rust": "src/admin/privacy_requests.rs"
+    "rust": "crates/wprs/src/admin/privacy_requests.rs"
   },
   "function:wp-includes/functions.php:wp_raise_memory_limit": {
     "cases": [
@@ -1309,7 +1309,7 @@
       "taxonomy-api:user-fonts-dashboard-misc",
       "theme:tags-core-classes-batch17"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::wp_scheduled_delete",
+    "rust": "crates/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::wp_scheduled_delete",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/functions.php:wp_send_json": {
@@ -1337,7 +1337,7 @@
     "cases": [
       "admin:settings-writes"
     ],
-    "rust": "src/admin/options.rs::wp_site_admin_email_change_notification"
+    "rust": "crates/wprs/src/admin/options.rs::wp_site_admin_email_change_notification"
   },
   "function:wp-includes/functions.php:wp_suspend_cache_addition": {
     "cases": [
@@ -1366,7 +1366,7 @@
       "admin:settings",
       "admin:settings-writes"
     ],
-    "rust": "src/admin/general.rs::timezone_choice"
+    "rust": "crates/wprs/src/admin/general.rs::timezone_choice"
   },
   "function:wp-includes/functions.php:wp_timezone_override_offset": {
     "cases": [
@@ -1745,20 +1745,20 @@
     "cases": [
       "admin:settings-writes"
     ],
-    "rust": "src/admin/options.rs (wp_site_admin_email_change_notification)"
+    "rust": "crates/wprs/src/admin/options.rs (wp_site_admin_email_change_notification)"
   },
   "hook:wp-includes/functions.php:site_admin_email_change_email": {
     "cases": [
       "admin:settings-writes"
     ],
-    "rust": "src/admin/options.rs (wp_site_admin_email_change_notification)"
+    "rust": "crates/wprs/src/admin/options.rs (wp_site_admin_email_change_notification)"
   },
   "hook:wp-includes/functions.php:smilies": {
     "cases": [
       "suite:esc_html",
       "suite:sanitize_text_field"
     ],
-    "rust": "wp-includes/wprs-formatting/src/smilies.rs (dispatches smilies)"
+    "rust": "crates/wprs-formatting/src/smilies.rs (dispatches smilies)"
   },
   "hook:wp-includes/functions.php:status_header": {
     "cases": [
@@ -1827,7 +1827,7 @@
     "cases": [
       "query:main"
     ],
-    "rust": "wp-includes/wprs-query/src/date_query.rs (dispatches wp_checkdate)"
+    "rust": "crates/wprs-query/src/date_query.rs (dispatches wp_checkdate)"
   },
   "hook:wp-includes/functions.php:wp_date": {
     "cases": [
@@ -1923,25 +1923,25 @@
     "cases": [
       "admin:privacy-requests"
     ],
-    "rust": "src/admin/privacy_requests.rs (anonymize_ip, ajax_erase)"
+    "rust": "crates/wprs/src/admin/privacy_requests.rs (anonymize_ip, ajax_erase)"
   },
   "hook:wp-includes/functions.php:wp_privacy_export_expiration": {
     "cases": [
       "admin:privacy-requests"
     ],
-    "rust": "src/admin/privacy_export.rs"
+    "rust": "crates/wprs/src/admin/privacy_export.rs"
   },
   "hook:wp-includes/functions.php:wp_privacy_exports_dir": {
     "cases": [
       "admin:privacy-requests"
     ],
-    "rust": "src/admin/privacy_export.rs (generate_export_file)"
+    "rust": "crates/wprs/src/admin/privacy_export.rs (generate_export_file)"
   },
   "hook:wp-includes/functions.php:wp_privacy_exports_url": {
     "cases": [
       "admin:privacy-requests"
     ],
-    "rust": "src/admin/privacy_export.rs (export_file_url)"
+    "rust": "crates/wprs/src/admin/privacy_export.rs (export_file_url)"
   },
   "hook:wp-includes/functions.php:wp_trigger_error_always_run": {
     "cases": [

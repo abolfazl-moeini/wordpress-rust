@@ -1,62 +1,62 @@
 {
   "class:wp-admin/includes/class-theme-installer-skin.php:Theme_Installer_Skin": {
-    "rust": "src/admin/upgrader_skins_extra_api.rs::ThemeInstallerSkin",
+    "rust": "crates/wprs/src/admin/upgrader_skins_extra_api.rs::ThemeInstallerSkin",
     "cases": [
       "golden:Theme_Installer_Skin::__construct:0000"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/class-theme-installer-skin.php:install_theme_complete_actions": {
-    "rust": "src/admin/upgrader_skins_extra_api.rs::ThemeInstallerSkin::after",
+    "rust": "crates/wprs/src/admin/upgrader_skins_extra_api.rs::ThemeInstallerSkin::after",
     "cases": [
       "golden:Theme_Installer_Skin::__construct:0000"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/class-theme-installer-skin.php:install_theme_overwrite_actions": {
-    "rust": "src/admin/upgrader_skins_extra_api.rs::ThemeInstallerSkin::do_overwrite",
+    "rust": "crates/wprs/src/admin/upgrader_skins_extra_api.rs::ThemeInstallerSkin::do_overwrite",
     "cases": [
       "golden:Theme_Installer_Skin::__construct:0000"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/class-theme-installer-skin.php:install_theme_overwrite_comparison": {
-    "rust": "src/admin/upgrader_skins_extra_api.rs::ThemeInstallerSkin::do_overwrite",
+    "rust": "crates/wprs/src/admin/upgrader_skins_extra_api.rs::ThemeInstallerSkin::do_overwrite",
     "cases": [
       "golden:Theme_Installer_Skin::__construct:0000"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-theme-installer-skin.php:Theme_Installer_Skin::__construct": {
-    "rust": "src/admin/upgrader_skins_extra_api.rs::ThemeInstallerSkin::construct",
+    "rust": "crates/wprs/src/admin/upgrader_skins_extra_api.rs::ThemeInstallerSkin::construct",
     "cases": [
       "golden:Theme_Installer_Skin::__construct:0000"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-theme-installer-skin.php:Theme_Installer_Skin::after": {
-    "rust": "src/admin/upgrader_skins_extra_api.rs::ThemeInstallerSkin::after",
+    "rust": "crates/wprs/src/admin/upgrader_skins_extra_api.rs::ThemeInstallerSkin::after",
     "cases": [
       "golden:Theme_Installer_Skin::__construct:0000"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-theme-installer-skin.php:Theme_Installer_Skin::before": {
-    "rust": "src/admin/upgrader_skins_extra_api.rs::ThemeInstallerSkin::before",
+    "rust": "crates/wprs/src/admin/upgrader_skins_extra_api.rs::ThemeInstallerSkin::before",
     "cases": [
       "golden:Theme_Installer_Skin::__construct:0000"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-theme-installer-skin.php:Theme_Installer_Skin::do_overwrite": {
-    "rust": "src/admin/upgrader_skins_extra_api.rs::ThemeInstallerSkin::do_overwrite",
+    "rust": "crates/wprs/src/admin/upgrader_skins_extra_api.rs::ThemeInstallerSkin::do_overwrite",
     "cases": [
       "golden:Theme_Installer_Skin::__construct:0000"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-theme-installer-skin.php:Theme_Installer_Skin::hide_process_failed": {
-    "rust": "src/admin/upgrader_skins_extra_api.rs::ThemeInstallerSkin::hide_process_failed",
+    "rust": "crates/wprs/src/admin/upgrader_skins_extra_api.rs::ThemeInstallerSkin::hide_process_failed",
     "cases": [
       "golden:Theme_Installer_Skin::__construct:0000"
     ],

@@ -1,6 +1,6 @@
 {
   "function:wp-admin/includes/comment.php:comment_exists": {
-    "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::comment_exists",
+    "rust": "crates/wprs-admin/src/screens/final_small_files_functions_api.rs::comment_exists",
     "cases": [
       "taxonomy-api:final-small-files-functions",
       "upgrade-api:admin-extras"
@@ -21,7 +21,7 @@
     ]
   },
   "function:wp-admin/includes/comment.php:enqueue_comment_hotkeys_js": {
-    "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::enqueue_comment_hotkeys_js",
+    "rust": "crates/wprs-admin/src/screens/final_small_files_functions_api.rs::enqueue_comment_hotkeys_js",
     "cases": [
       "taxonomy-api:final-small-files-functions",
       "upgrade-api:admin-extras"
@@ -29,7 +29,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/comment.php:floated_admin_avatar": {
-    "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::floated_admin_avatar",
+    "rust": "crates/wprs-admin/src/screens/final_small_files_functions_api.rs::floated_admin_avatar",
     "cases": [
       "taxonomy-api:final-small-files-functions",
       "upgrade-api:admin-extras"
@@ -43,7 +43,7 @@
     ]
   },
   "function:wp-admin/includes/comment.php:get_pending_comments_num": {
-    "rust": "src/admin/comments_list.rs::pending_counts",
+    "rust": "crates/wprs/src/admin/comments_list.rs::pending_counts",
     "cases": [
       "admin:edit-comments",
       "admin:comment-moderation"

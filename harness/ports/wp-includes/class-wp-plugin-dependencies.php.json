@@ -1,6 +1,6 @@
 {
   "class:wp-includes/class-wp-plugin-dependencies.php:WP_Plugin_Dependencies": {
-    "rust": "src/admin/plugins.rs (WP_Plugin_Dependencies)",
+    "rust": "crates/wprs/src/admin/plugins.rs (WP_Plugin_Dependencies)",
     "cases": [
       "admin:core",
       "admin:core-writes"
@@ -15,7 +15,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-plugin-dependencies.php:WP_Plugin_Dependencies::check_for_circular_dependencies": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_adminbar_ability_recovery_deps_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_adminbar_ability_recovery_deps_api.rs",
     "cases": [
       "taxonomy-api:core-adminbar-ability-recovery-deps",
       "theme:tags-core-classes-batch6"
@@ -23,7 +23,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-plugin-dependencies.php:WP_Plugin_Dependencies::check_plugin_dependencies_during_ajax": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_adminbar_ability_recovery_deps_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_adminbar_ability_recovery_deps_api.rs",
     "cases": [
       "taxonomy-api:core-adminbar-ability-recovery-deps",
       "theme:tags-core-classes-batch6"
@@ -31,7 +31,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-plugin-dependencies.php:WP_Plugin_Dependencies::convert_to_slug": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_adminbar_ability_recovery_deps_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_adminbar_ability_recovery_deps_api.rs",
     "cases": [
       "taxonomy-api:core-adminbar-ability-recovery-deps",
       "theme:tags-core-classes-batch6"
@@ -39,7 +39,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-plugin-dependencies.php:WP_Plugin_Dependencies::display_admin_notice_for_circular_dependencies": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_adminbar_ability_recovery_deps_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_adminbar_ability_recovery_deps_api.rs",
     "cases": [
       "taxonomy-api:core-adminbar-ability-recovery-deps",
       "theme:tags-core-classes-batch6"
@@ -47,7 +47,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-plugin-dependencies.php:WP_Plugin_Dependencies::display_admin_notice_for_unmet_dependencies": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_adminbar_ability_recovery_deps_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_adminbar_ability_recovery_deps_api.rs",
     "cases": [
       "taxonomy-api:core-adminbar-ability-recovery-deps",
       "theme:tags-core-classes-batch6"
@@ -55,7 +55,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-plugin-dependencies.php:WP_Plugin_Dependencies::get_circular_dependencies": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_adminbar_ability_recovery_deps_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_adminbar_ability_recovery_deps_api.rs",
     "cases": [
       "taxonomy-api:core-adminbar-ability-recovery-deps",
       "theme:tags-core-classes-batch6"
@@ -63,7 +63,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-plugin-dependencies.php:WP_Plugin_Dependencies::get_dependencies": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_adminbar_ability_recovery_deps_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_adminbar_ability_recovery_deps_api.rs",
     "cases": [
       "taxonomy-api:core-adminbar-ability-recovery-deps",
       "theme:tags-core-classes-batch6"
@@ -71,7 +71,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-plugin-dependencies.php:WP_Plugin_Dependencies::get_dependency_api_data": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_adminbar_ability_recovery_deps_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_adminbar_ability_recovery_deps_api.rs",
     "cases": [
       "taxonomy-api:core-adminbar-ability-recovery-deps",
       "theme:tags-core-classes-batch6"
@@ -79,7 +79,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-plugin-dependencies.php:WP_Plugin_Dependencies::get_dependency_data": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_adminbar_ability_recovery_deps_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_adminbar_ability_recovery_deps_api.rs",
     "cases": [
       "taxonomy-api:core-adminbar-ability-recovery-deps",
       "theme:tags-core-classes-batch6"
@@ -87,7 +87,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-plugin-dependencies.php:WP_Plugin_Dependencies::get_dependency_filepath": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_adminbar_ability_recovery_deps_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_adminbar_ability_recovery_deps_api.rs",
     "cases": [
       "taxonomy-api:core-adminbar-ability-recovery-deps",
       "theme:tags-core-classes-batch6"
@@ -95,7 +95,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-plugin-dependencies.php:WP_Plugin_Dependencies::get_dependency_filepaths": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_adminbar_ability_recovery_deps_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_adminbar_ability_recovery_deps_api.rs",
     "cases": [
       "taxonomy-api:core-adminbar-ability-recovery-deps",
       "theme:tags-core-classes-batch6"
@@ -103,7 +103,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-plugin-dependencies.php:WP_Plugin_Dependencies::get_dependency_names": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_adminbar_ability_recovery_deps_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_adminbar_ability_recovery_deps_api.rs",
     "cases": [
       "taxonomy-api:core-adminbar-ability-recovery-deps",
       "theme:tags-core-classes-batch6"
@@ -111,7 +111,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-plugin-dependencies.php:WP_Plugin_Dependencies::get_dependent_filepath": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_adminbar_ability_recovery_deps_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_adminbar_ability_recovery_deps_api.rs",
     "cases": [
       "taxonomy-api:core-adminbar-ability-recovery-deps",
       "theme:tags-core-classes-batch6"
@@ -119,7 +119,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-plugin-dependencies.php:WP_Plugin_Dependencies::get_dependent_names": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_adminbar_ability_recovery_deps_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_adminbar_ability_recovery_deps_api.rs",
     "cases": [
       "taxonomy-api:core-adminbar-ability-recovery-deps",
       "theme:tags-core-classes-batch6"
@@ -127,7 +127,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-plugin-dependencies.php:WP_Plugin_Dependencies::get_dependents": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_adminbar_ability_recovery_deps_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_adminbar_ability_recovery_deps_api.rs",
     "cases": [
       "taxonomy-api:core-adminbar-ability-recovery-deps",
       "theme:tags-core-classes-batch6"
@@ -135,7 +135,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-plugin-dependencies.php:WP_Plugin_Dependencies::get_plugin_dirnames": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_adminbar_ability_recovery_deps_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_adminbar_ability_recovery_deps_api.rs",
     "cases": [
       "taxonomy-api:core-adminbar-ability-recovery-deps",
       "theme:tags-core-classes-batch6"
@@ -143,7 +143,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-plugin-dependencies.php:WP_Plugin_Dependencies::get_plugins": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_adminbar_ability_recovery_deps_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_adminbar_ability_recovery_deps_api.rs",
     "cases": [
       "taxonomy-api:core-adminbar-ability-recovery-deps",
       "theme:tags-core-classes-batch6"
@@ -151,7 +151,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-plugin-dependencies.php:WP_Plugin_Dependencies::has_active_dependents": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_adminbar_ability_recovery_deps_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_adminbar_ability_recovery_deps_api.rs",
     "cases": [
       "taxonomy-api:core-adminbar-ability-recovery-deps",
       "theme:tags-core-classes-batch6"
@@ -159,7 +159,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-plugin-dependencies.php:WP_Plugin_Dependencies::has_circular_dependency": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_adminbar_ability_recovery_deps_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_adminbar_ability_recovery_deps_api.rs",
     "cases": [
       "taxonomy-api:core-adminbar-ability-recovery-deps",
       "theme:tags-core-classes-batch6"
@@ -167,7 +167,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-plugin-dependencies.php:WP_Plugin_Dependencies::has_dependencies": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_adminbar_ability_recovery_deps_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_adminbar_ability_recovery_deps_api.rs",
     "cases": [
       "taxonomy-api:core-adminbar-ability-recovery-deps",
       "theme:tags-core-classes-batch6"
@@ -175,7 +175,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-plugin-dependencies.php:WP_Plugin_Dependencies::has_dependents": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_adminbar_ability_recovery_deps_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_adminbar_ability_recovery_deps_api.rs",
     "cases": [
       "taxonomy-api:core-adminbar-ability-recovery-deps",
       "theme:tags-core-classes-batch6"
@@ -183,7 +183,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-plugin-dependencies.php:WP_Plugin_Dependencies::has_unmet_dependencies": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_adminbar_ability_recovery_deps_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_adminbar_ability_recovery_deps_api.rs",
     "cases": [
       "taxonomy-api:core-adminbar-ability-recovery-deps",
       "theme:tags-core-classes-batch6"
@@ -191,14 +191,14 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-plugin-dependencies.php:WP_Plugin_Dependencies::initialize": {
-    "rust": "src/admin/plugins.rs::dependencies_initialize",
+    "rust": "crates/wprs/src/admin/plugins.rs::dependencies_initialize",
     "cases": [
       "admin:core",
       "admin:core-writes"
     ]
   },
   "method:wp-includes/class-wp-plugin-dependencies.php:WP_Plugin_Dependencies::read_dependencies_from_plugin_headers": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_adminbar_ability_recovery_deps_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_adminbar_ability_recovery_deps_api.rs",
     "cases": [
       "taxonomy-api:core-adminbar-ability-recovery-deps",
       "theme:tags-core-classes-batch6"
@@ -206,7 +206,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-plugin-dependencies.php:WP_Plugin_Dependencies::sanitize_dependency_slugs": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_adminbar_ability_recovery_deps_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_adminbar_ability_recovery_deps_api.rs",
     "cases": [
       "taxonomy-api:core-adminbar-ability-recovery-deps",
       "theme:tags-core-classes-batch6"

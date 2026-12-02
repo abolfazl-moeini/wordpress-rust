@@ -1,6 +1,6 @@
 {
   "function:wp-includes/block-supports/background.php:wp_register_background_support": {
-    "rust": "src/block_supports_helpers.rs",
+    "rust": "crates/wprs/src/block_supports_helpers.rs",
     "cases": [
       "suite:wp_register_alignment_support"
     ],

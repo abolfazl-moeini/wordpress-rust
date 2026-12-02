@@ -1,6 +1,6 @@
 {
   "class:wp-includes/php-ai-client/third-party/Psr/SimpleCache/CacheInterface.php:WordPress\\AiClientDependencies\\Psr\\SimpleCache\\CacheInterface": {
-    "rust": "wp-admin/wprs-admin/src/screens/psr_interfaces_api.rs",
+    "rust": "crates/wprs-admin/src/screens/psr_interfaces_api.rs",
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\MessageInterface::getHeaders",
       "taxonomy-api:psr-interfaces"
@@ -8,7 +8,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/third-party/Psr/SimpleCache/CacheInterface.php:WordPress\\AiClientDependencies\\Psr\\SimpleCache\\CacheInterface::clear": {
-    "rust": "wp-admin/wprs-admin/src/screens/psr_interfaces_api.rs",
+    "rust": "crates/wprs-admin/src/screens/psr_interfaces_api.rs",
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\MessageInterface::getHeaders",
       "taxonomy-api:psr-interfaces"
@@ -16,7 +16,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/third-party/Psr/SimpleCache/CacheInterface.php:WordPress\\AiClientDependencies\\Psr\\SimpleCache\\CacheInterface::delete": {
-    "rust": "wp-admin/wprs-admin/src/screens/psr_interfaces_api.rs",
+    "rust": "crates/wprs-admin/src/screens/psr_interfaces_api.rs",
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\MessageInterface::getHeaders",
       "taxonomy-api:psr-interfaces"
@@ -24,7 +24,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/third-party/Psr/SimpleCache/CacheInterface.php:WordPress\\AiClientDependencies\\Psr\\SimpleCache\\CacheInterface::deleteMultiple": {
-    "rust": "wp-admin/wprs-admin/src/screens/psr_interfaces_api.rs",
+    "rust": "crates/wprs-admin/src/screens/psr_interfaces_api.rs",
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\MessageInterface::getHeaders",
       "taxonomy-api:psr-interfaces"
@@ -32,7 +32,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/third-party/Psr/SimpleCache/CacheInterface.php:WordPress\\AiClientDependencies\\Psr\\SimpleCache\\CacheInterface::get": {
-    "rust": "wp-admin/wprs-admin/src/screens/psr_interfaces_api.rs",
+    "rust": "crates/wprs-admin/src/screens/psr_interfaces_api.rs",
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\MessageInterface::getHeaders",
       "taxonomy-api:psr-interfaces"
@@ -40,7 +40,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/third-party/Psr/SimpleCache/CacheInterface.php:WordPress\\AiClientDependencies\\Psr\\SimpleCache\\CacheInterface::getMultiple": {
-    "rust": "wp-admin/wprs-admin/src/screens/psr_interfaces_api.rs",
+    "rust": "crates/wprs-admin/src/screens/psr_interfaces_api.rs",
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\MessageInterface::getHeaders",
       "taxonomy-api:psr-interfaces"
@@ -48,7 +48,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/third-party/Psr/SimpleCache/CacheInterface.php:WordPress\\AiClientDependencies\\Psr\\SimpleCache\\CacheInterface::has": {
-    "rust": "wp-admin/wprs-admin/src/screens/psr_interfaces_api.rs",
+    "rust": "crates/wprs-admin/src/screens/psr_interfaces_api.rs",
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\MessageInterface::getHeaders",
       "taxonomy-api:psr-interfaces"
@@ -56,7 +56,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/third-party/Psr/SimpleCache/CacheInterface.php:WordPress\\AiClientDependencies\\Psr\\SimpleCache\\CacheInterface::set": {
-    "rust": "wp-admin/wprs-admin/src/screens/psr_interfaces_api.rs",
+    "rust": "crates/wprs-admin/src/screens/psr_interfaces_api.rs",
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\MessageInterface::getHeaders",
       "taxonomy-api:psr-interfaces"
@@ -64,7 +64,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/third-party/Psr/SimpleCache/CacheInterface.php:WordPress\\AiClientDependencies\\Psr\\SimpleCache\\CacheInterface::setMultiple": {
-    "rust": "wp-admin/wprs-admin/src/screens/psr_interfaces_api.rs",
+    "rust": "crates/wprs-admin/src/screens/psr_interfaces_api.rs",
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\MessageInterface::getHeaders",
       "taxonomy-api:psr-interfaces"

@@ -4,7 +4,7 @@
       "taxonomy-api:core-pointers-events-importer-cache-http-nav-phpass-hook",
       "upgrade-api:importer-update-core"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "function:wp-admin/includes/class-wp-importer.php:get_cli_args": {
@@ -12,7 +12,7 @@
       "taxonomy-api:final-small-files-functions",
       "upgrade-api:importer-update-core"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::get_cli_args",
+    "rust": "crates/wprs-admin/src/screens/final_small_files_functions_api.rs::get_cli_args",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-wp-importer.php:WP_Importer::bump_request_timeout": {
@@ -20,7 +20,7 @@
       "taxonomy-api:core-pointers-events-importer-cache-http-nav-phpass-hook",
       "upgrade-api:importer-update-core"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-admin/includes/class-wp-importer.php:WP_Importer::cmpr_strlen": {
@@ -28,7 +28,7 @@
       "taxonomy-api:core-pointers-events-importer-cache-http-nav-phpass-hook",
       "upgrade-api:importer-update-core"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-admin/includes/class-wp-importer.php:WP_Importer::count_imported_posts": {
@@ -36,7 +36,7 @@
       "taxonomy-api:core-pointers-events-importer-cache-http-nav-phpass-hook",
       "upgrade-api:importer-update-core"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-importer.php:WP_Importer::get_imported_comments": {
@@ -44,7 +44,7 @@
       "taxonomy-api:core-pointers-events-importer-cache-http-nav-phpass-hook",
       "upgrade-api:importer-update-core"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-importer.php:WP_Importer::get_imported_posts": {
@@ -52,7 +52,7 @@
       "taxonomy-api:core-pointers-events-importer-cache-http-nav-phpass-hook",
       "upgrade-api:importer-update-core"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-importer.php:WP_Importer::get_page": {
@@ -60,7 +60,7 @@
       "taxonomy-api:core-pointers-events-importer-cache-http-nav-phpass-hook",
       "upgrade-api:importer-update-core"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-importer.php:WP_Importer::is_user_over_quota": {
@@ -68,7 +68,7 @@
       "taxonomy-api:core-pointers-events-importer-cache-http-nav-phpass-hook",
       "upgrade-api:importer-update-core"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-importer.php:WP_Importer::min_whitespace": {
@@ -76,7 +76,7 @@
       "taxonomy-api:core-pointers-events-importer-cache-http-nav-phpass-hook",
       "upgrade-api:importer-update-core"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-admin/includes/class-wp-importer.php:WP_Importer::set_blog": {
@@ -84,7 +84,7 @@
       "taxonomy-api:core-pointers-events-importer-cache-http-nav-phpass-hook",
       "upgrade-api:importer-update-core"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-importer.php:WP_Importer::set_user": {
@@ -92,7 +92,7 @@
       "taxonomy-api:core-pointers-events-importer-cache-http-nav-phpass-hook",
       "upgrade-api:importer-update-core"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-importer.php:WP_Importer::stop_the_insanity": {
@@ -100,7 +100,7 @@
       "taxonomy-api:core-pointers-events-importer-cache-http-nav-phpass-hook",
       "upgrade-api:importer-update-core"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "unverified": "The cited PHP probe checks existence or other symbols."
   }
 }

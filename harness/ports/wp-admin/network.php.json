@@ -1,6 +1,6 @@
 {
   "admin-entry:wp-admin/network.php:wp-admin/network.php": {
-    "rust": "src/admin/misc.rs (network; setup_network capability check and single-site WP_ALLOW_MULTISITE wp_die)",
+    "rust": "crates/wprs/src/admin/misc.rs (network; setup_network capability check and single-site WP_ALLOW_MULTISITE wp_die)",
     "cases": [
       "admin:core"
     ]

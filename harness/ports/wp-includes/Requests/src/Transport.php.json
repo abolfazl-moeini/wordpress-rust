@@ -5,24 +5,24 @@
       "suite:WpOrg\\Requests\\Transport::request",
       "suite:WpOrg\\Requests\\Transport::request_multiple"
     ],
-    "rust": "wp-includes/wprs-http-client/src/requests/transport.rs"
+    "rust": "crates/wprs-http-client/src/requests/transport.rs"
   },
   "method:wp-includes/Requests/src/Transport.php:WpOrg\\Requests\\Transport::request": {
     "cases": [
       "suite:WpOrg\\Requests\\Transport::request"
     ],
-    "rust": "wp-includes/wprs-http-client/src/requests/transport.rs"
+    "rust": "crates/wprs-http-client/src/requests/transport.rs"
   },
   "method:wp-includes/Requests/src/Transport.php:WpOrg\\Requests\\Transport::request_multiple": {
     "cases": [
       "suite:WpOrg\\Requests\\Transport::request_multiple"
     ],
-    "rust": "wp-includes/wprs-http-client/src/requests/transport.rs"
+    "rust": "crates/wprs-http-client/src/requests/transport.rs"
   },
   "method:wp-includes/Requests/src/Transport.php:WpOrg\\Requests\\Transport::test": {
     "cases": [
       "suite:WpOrg\\Requests\\Transport::test"
     ],
-    "rust": "wp-includes/wprs-http-client/src/requests/transport.rs"
+    "rust": "crates/wprs-http-client/src/requests/transport.rs"
   }
 }

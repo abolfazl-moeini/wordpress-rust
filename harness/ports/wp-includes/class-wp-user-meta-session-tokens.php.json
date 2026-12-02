@@ -8,19 +8,19 @@
     ]
   },
   "method:wp-includes/class-wp-user-meta-session-tokens.php:WP_User_Meta_Session_Tokens::destroy_all_sessions": {
-    "rust": "wp-includes/wprs-auth/src/sessions.rs::destroy_all",
+    "rust": "crates/wprs-auth/src/sessions.rs::destroy_all",
     "cases": [
       "post-api:users"
     ]
   },
   "method:wp-includes/class-wp-user-meta-session-tokens.php:WP_User_Meta_Session_Tokens::destroy_other_sessions": {
-    "rust": "wp-includes/wprs-auth/src/sessions.rs::destroy_other_sessions",
+    "rust": "crates/wprs-auth/src/sessions.rs::destroy_other_sessions",
     "cases": [
       "post-api:users"
     ]
   },
   "method:wp-includes/class-wp-user-meta-session-tokens.php:WP_User_Meta_Session_Tokens::drop_sessions": {
-    "rust": "src/post_api_check.rs::call",
+    "rust": "crates/wprs/src/post_api_check.rs::call",
     "cases": [
       "post-api:users"
     ],
@@ -35,27 +35,27 @@
     ]
   },
   "method:wp-includes/class-wp-user-meta-session-tokens.php:WP_User_Meta_Session_Tokens::get_sessions": {
-    "rust": "wp-includes/wprs-auth/src/sessions.rs::get_sessions",
+    "rust": "crates/wprs-auth/src/sessions.rs::get_sessions",
     "cases": [
       "post-api:users"
     ]
   },
   "method:wp-includes/class-wp-user-meta-session-tokens.php:WP_User_Meta_Session_Tokens::prepare_session": {
-    "rust": "wp-includes/wprs-auth/src/sessions.rs::prepare_session",
+    "rust": "crates/wprs-auth/src/sessions.rs::prepare_session",
     "cases": [
       "post-api:users"
     ],
     "unverified": "wprs_auth::sessions::prepare_session is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wp-user-meta-session-tokens.php:WP_User_Meta_Session_Tokens::update_session": {
-    "rust": "wp-includes/wprs-auth/src/sessions.rs::create",
+    "rust": "crates/wprs-auth/src/sessions.rs::create",
     "cases": [
       "suite:auth",
       "admin:core-writes"
     ]
   },
   "method:wp-includes/class-wp-user-meta-session-tokens.php:WP_User_Meta_Session_Tokens::update_sessions": {
-    "rust": "wp-includes/wprs-auth/src/sessions.rs::update_sessions",
+    "rust": "crates/wprs-auth/src/sessions.rs::update_sessions",
     "cases": [
       "post-api:users"
     ]

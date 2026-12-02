@@ -1,41 +1,41 @@
 {
   "class:wp-admin/includes/class-wp-ajax-upgrader-skin.php:WP_Ajax_Upgrader_Skin": {
-    "rust": "src/admin/upgrader_skins_api.rs::WpAjaxUpgraderSkin",
+    "rust": "crates/wprs/src/admin/upgrader_skins_api.rs::WpAjaxUpgraderSkin",
     "cases": [
       "golden:Automatic_Upgrader_Skin::feedback:0000"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-wp-ajax-upgrader-skin.php:WP_Ajax_Upgrader_Skin::__construct": {
-    "rust": "src/admin/upgrader_skins_api.rs::WpAjaxUpgraderSkin::construct",
+    "rust": "crates/wprs/src/admin/upgrader_skins_api.rs::WpAjaxUpgraderSkin::construct",
     "cases": [
       "golden:Automatic_Upgrader_Skin::feedback:0000"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-wp-ajax-upgrader-skin.php:WP_Ajax_Upgrader_Skin::error": {
-    "rust": "src/admin/upgrader_skins_api.rs::WpAjaxUpgraderSkin::error",
+    "rust": "crates/wprs/src/admin/upgrader_skins_api.rs::WpAjaxUpgraderSkin::error",
     "cases": [
       "golden:Automatic_Upgrader_Skin::feedback:0000"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-wp-ajax-upgrader-skin.php:WP_Ajax_Upgrader_Skin::feedback": {
-    "rust": "src/admin/upgrader_skins_api.rs::WpAjaxUpgraderSkin::feedback",
+    "rust": "crates/wprs/src/admin/upgrader_skins_api.rs::WpAjaxUpgraderSkin::feedback",
     "cases": [
       "golden:Automatic_Upgrader_Skin::feedback:0000"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-wp-ajax-upgrader-skin.php:WP_Ajax_Upgrader_Skin::get_error_messages": {
-    "rust": "src/admin/upgrader_skins_api.rs::WpAjaxUpgraderSkin::get_error_messages",
+    "rust": "crates/wprs/src/admin/upgrader_skins_api.rs::WpAjaxUpgraderSkin::get_error_messages",
     "cases": [
       "golden:Automatic_Upgrader_Skin::feedback:0000"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-wp-ajax-upgrader-skin.php:WP_Ajax_Upgrader_Skin::get_errors": {
-    "rust": "src/admin/upgrader_skins_api.rs::WpAjaxUpgraderSkin::get_errors",
+    "rust": "crates/wprs/src/admin/upgrader_skins_api.rs::WpAjaxUpgraderSkin::get_errors",
     "cases": [
       "golden:Automatic_Upgrader_Skin::feedback:0000"
     ],

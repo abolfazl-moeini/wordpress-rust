@@ -87,14 +87,14 @@
     ]
   },
   "function:wp-includes/media.php:attachment_url_to_postid": {
-    "rust": "src/admin/post_ajax.rs::attachment_url_to_postid",
+    "rust": "crates/wprs/src/admin/post_ajax.rs::attachment_url_to_postid",
     "cases": [
       "admin:core-writes",
       "media:content-tags"
     ]
   },
   "function:wp-includes/media.php:gallery_shortcode": {
-    "rust": "wp-includes/wprs-theme/src/gallery_shortcode.rs::render",
+    "rust": "crates/wprs-theme/src/gallery_shortcode.rs::render",
     "cases": [
       "media:content-tags"
     ]
@@ -142,25 +142,25 @@
     ]
   },
   "function:wp-includes/media.php:get_post_galleries": {
-    "rust": "wp-includes/wprs-theme/src/gallery_shortcode.rs::get_post_galleries",
+    "rust": "crates/wprs-theme/src/gallery_shortcode.rs::get_post_galleries",
     "cases": [
       "media:content-tags"
     ]
   },
   "function:wp-includes/media.php:get_post_galleries_images": {
-    "rust": "wp-includes/wprs-theme/src/gallery_shortcode.rs::get_post_galleries_images",
+    "rust": "crates/wprs-theme/src/gallery_shortcode.rs::get_post_galleries_images",
     "cases": [
       "media:content-tags"
     ]
   },
   "function:wp-includes/media.php:get_post_gallery": {
-    "rust": "wp-includes/wprs-theme/src/gallery_shortcode.rs::get_post_gallery",
+    "rust": "crates/wprs-theme/src/gallery_shortcode.rs::get_post_gallery",
     "cases": [
       "media:content-tags"
     ]
   },
   "function:wp-includes/media.php:get_post_gallery_images": {
-    "rust": "wp-includes/wprs-theme/src/gallery_shortcode.rs::get_post_gallery_images",
+    "rust": "crates/wprs-theme/src/gallery_shortcode.rs::get_post_gallery_images",
     "cases": [
       "media:content-tags"
     ]
@@ -222,13 +222,13 @@
     ]
   },
   "function:wp-includes/media.php:img_caption_shortcode": {
-    "rust": "wp-includes/wprs-feeds/src/shortcodes.rs::img_caption_shortcode",
+    "rust": "crates/wprs-feeds/src/shortcodes.rs::img_caption_shortcode",
     "cases": [
       "media:content-tags"
     ]
   },
   "function:wp-includes/media.php:is_gd_image": {
-    "rust": "src/admin/media_ops.rs::is_gd_image",
+    "rust": "crates/wprs/src/admin/media_ops.rs::is_gd_image",
     "cases": [
       "taxonomy-api:media-ops"
     ],
@@ -259,13 +259,13 @@
     ]
   },
   "function:wp-includes/media.php:wp_add_crossorigin_attributes": {
-    "rust": "src/admin/cross_origin.rs::add_crossorigin_attributes",
+    "rust": "crates/wprs/src/admin/cross_origin.rs::add_crossorigin_attributes",
     "cases": [
       "media:content-tags"
     ]
   },
   "function:wp-includes/media.php:wp_audio_shortcode": {
-    "rust": "wp-includes/wprs-feeds/src/shortcodes.rs::wp_audio_shortcode",
+    "rust": "crates/wprs-feeds/src/shortcodes.rs::wp_audio_shortcode",
     "cases": [
       "media:content-tags"
     ]
@@ -297,7 +297,7 @@
     ]
   },
   "function:wp-includes/media.php:wp_enqueue_media": {
-    "rust": "src/admin/media_enqueue.rs::wp_enqueue_media",
+    "rust": "crates/wprs/src/admin/media_enqueue.rs::wp_enqueue_media",
     "cases": [
       "admin:screen:administrator:/wp-admin/upload.php",
       "media:upload"
@@ -379,7 +379,7 @@
     ]
   },
   "function:wp-includes/media.php:wp_get_chromium_major_version": {
-    "rust": "src/admin/cross_origin.rs::chromium_major_version",
+    "rust": "crates/wprs/src/admin/cross_origin.rs::chromium_major_version",
     "cases": [
       "media:content-tags"
     ]
@@ -481,7 +481,7 @@
     ]
   },
   "function:wp-includes/media.php:wp_imagecreatetruecolor": {
-    "rust": "src/admin/media_ops.rs::wp_imagecreatetruecolor",
+    "rust": "crates/wprs/src/admin/media_ops.rs::wp_imagecreatetruecolor",
     "cases": [
       "taxonomy-api:media-ops"
     ],
@@ -555,10 +555,10 @@
     "cases": [
       "admin:privacy-requests"
     ],
-    "rust": "src/admin/privacy_export.rs (media_exporter)"
+    "rust": "crates/wprs/src/admin/privacy_export.rs (media_exporter)"
   },
   "function:wp-includes/media.php:wp_mediaelement_fallback": {
-    "rust": "wp-includes/wprs-feeds/src/shortcodes.rs::wp_mediaelement_fallback",
+    "rust": "crates/wprs-feeds/src/shortcodes.rs::wp_mediaelement_fallback",
     "cases": [
       "media:content-tags"
     ]
@@ -570,52 +570,52 @@
     ]
   },
   "function:wp-includes/media.php:wp_playlist_scripts": {
-    "rust": "wp-includes/wprs-theme/src/playlist_shortcode.rs::wp_playlist_scripts",
+    "rust": "crates/wprs-theme/src/playlist_shortcode.rs::wp_playlist_scripts",
     "cases": [
       "media:content-tags"
     ]
   },
   "function:wp-includes/media.php:wp_playlist_shortcode": {
-    "rust": "wp-includes/wprs-theme/src/playlist_shortcode.rs::wp_playlist_shortcode",
+    "rust": "crates/wprs-theme/src/playlist_shortcode.rs::wp_playlist_shortcode",
     "cases": [
       "media:content-tags"
     ]
   },
   "function:wp-includes/media.php:wp_plupload_default_settings": {
-    "rust": "src/admin/media_enqueue.rs::plupload_default_settings",
+    "rust": "crates/wprs/src/admin/media_enqueue.rs::plupload_default_settings",
     "cases": [
       "admin:screen:administrator:/wp-admin/upload.php",
       "media:upload"
     ]
   },
   "function:wp-includes/media.php:wp_prepare_attachment_for_js": {
-    "rust": "src/admin/media_ajax.rs::prepare_attachment_for_js",
+    "rust": "crates/wprs/src/admin/media_ajax.rs::prepare_attachment_for_js",
     "cases": [
       "media:image-edit",
       "media:upload"
     ]
   },
   "function:wp-includes/media.php:wp_register_media_personal_data_exporter": {
-    "rust": "src/admin/privacy_export.rs (media_exporter)",
+    "rust": "crates/wprs/src/admin/privacy_export.rs (media_exporter)",
     "cases": [
       "admin:privacy-requests"
     ]
   },
   "function:wp-includes/media.php:wp_set_client_side_media_processing_flag": {
-    "rust": "src/admin/cross_origin.rs::set_client_side_media_processing_flag",
+    "rust": "crates/wprs/src/admin/cross_origin.rs::set_client_side_media_processing_flag",
     "cases": [
       "media:content-tags"
     ]
   },
   "function:wp-includes/media.php:wp_set_up_cross_origin_isolation": {
-    "rust": "src/admin/screens.rs::cross_origin_isolation",
+    "rust": "crates/wprs/src/admin/screens.rs::cross_origin_isolation",
     "cases": [
       "admin:core",
       "admin:settings"
     ]
   },
   "function:wp-includes/media.php:wp_show_heic_upload_error": {
-    "rust": "wp-includes/wprs-media/src/editor.rs::wp_show_heic_upload_error",
+    "rust": "crates/wprs-media/src/editor.rs::wp_show_heic_upload_error",
     "cases": [
       "media:content-tags"
     ]
@@ -628,7 +628,7 @@
     ]
   },
   "function:wp-includes/media.php:wp_start_cross_origin_isolation_output_buffer": {
-    "rust": "src/admin/cross_origin.rs::apply_cross_origin_isolation_output_buffer",
+    "rust": "crates/wprs/src/admin/cross_origin.rs::apply_cross_origin_isolation_output_buffer",
     "cases": [
       "media:content-tags"
     ],
@@ -639,11 +639,11 @@
       "admin:core-writes",
       "media:content-tags"
     ],
-    "rust": "wp-includes/wprs-theme/src/playlist_shortcode.rs::wp_underscore_playlist_templates",
+    "rust": "crates/wprs-theme/src/playlist_shortcode.rs::wp_underscore_playlist_templates",
     "unverified": "wprs_theme::playlist_shortcode::wp_underscore_playlist_templates is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/media.php:wp_video_shortcode": {
-    "rust": "wp-includes/wprs-feeds/src/shortcodes.rs::wp_video_shortcode",
+    "rust": "crates/wprs-feeds/src/shortcodes.rs::wp_video_shortcode",
     "cases": [
       "media:content-tags"
     ]
@@ -653,7 +653,7 @@
       "admin:core-writes",
       "media:content-tags"
     ],
-    "rust": "src/admin/cross_origin.rs::wpview_media_sandbox_styles",
+    "rust": "crates/wprs/src/admin/cross_origin.rs::wpview_media_sandbox_styles",
     "unverified": "wprs::admin::cross_origin::wpview_media_sandbox_styles is linked with the harness commands and absent from the app-only build."
   },
   "hook:wp-includes/media.php:attachment_url_to_postid": {
@@ -663,7 +663,7 @@
     ]
   },
   "hook:wp-includes/media.php:disable_captions": {
-    "rust": "src/admin/media_ops.rs::media_upload_type_url_form",
+    "rust": "crates/wprs/src/admin/media_ops.rs::media_upload_type_url_form",
     "cases": [
       "taxonomy-api:media-upload-hooks"
     ],
@@ -724,7 +724,7 @@
     ]
   },
   "hook:wp-includes/media.php:icon_dir": {
-    "rust": "src/admin/media_ops.rs::wp_get_attachment_image_src_icon",
+    "rust": "crates/wprs/src/admin/media_ops.rs::wp_get_attachment_image_src_icon",
     "cases": [
       "taxonomy-api:media-templates"
     ],
@@ -737,7 +737,7 @@
     ]
   },
   "hook:wp-includes/media.php:image_editor_output_format": {
-    "rust": "src/admin/media_ops.rs::wp_get_image_editor_output_format",
+    "rust": "crates/wprs/src/admin/media_ops.rs::wp_get_image_editor_output_format",
     "cases": [
       "taxonomy-api:media-templates"
     ],
@@ -756,7 +756,7 @@
     ]
   },
   "hook:wp-includes/media.php:image_size_names_choose": {
-    "rust": "src/admin/media_ajax.rs::prepare_attachment_for_js",
+    "rust": "crates/wprs/src/admin/media_ajax.rs::prepare_attachment_for_js",
     "cases": [
       "taxonomy-api:media-remaining"
     ]
@@ -780,7 +780,7 @@
     ]
   },
   "hook:wp-includes/media.php:jpeg_quality": {
-    "rust": "src/admin/media_ops.rs::wp_get_image_encode_quality",
+    "rust": "crates/wprs/src/admin/media_ops.rs::wp_get_image_encode_quality",
     "cases": [
       "taxonomy-api:media-templates"
     ],
@@ -799,63 +799,63 @@
     ]
   },
   "hook:wp-includes/media.php:media_library_infinite_scrolling": {
-    "rust": "src/admin/media_ops.rs::media_buttons",
+    "rust": "crates/wprs/src/admin/media_ops.rs::media_buttons",
     "cases": [
       "taxonomy-api:media-more"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/media.php:media_library_months_with_files": {
-    "rust": "src/admin/media_ops.rs::media_buttons",
+    "rust": "crates/wprs/src/admin/media_ops.rs::media_buttons",
     "cases": [
       "taxonomy-api:media-more"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/media.php:media_library_show_audio_playlist": {
-    "rust": "src/admin/media_ops.rs::media_buttons",
+    "rust": "crates/wprs/src/admin/media_ops.rs::media_buttons",
     "cases": [
       "taxonomy-api:media-more"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/media.php:media_library_show_video_playlist": {
-    "rust": "src/admin/media_ops.rs::media_buttons",
+    "rust": "crates/wprs/src/admin/media_ops.rs::media_buttons",
     "cases": [
       "taxonomy-api:media-more"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/media.php:media_upload_tabs": {
-    "rust": "src/admin/media_ops.rs::wp_enqueue_media_views_check",
+    "rust": "crates/wprs/src/admin/media_ops.rs::wp_enqueue_media_views_check",
     "cases": [
       "taxonomy-api:media-remaining"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/media.php:media_view_settings": {
-    "rust": "src/admin/media_ops.rs::wp_enqueue_media_views_check",
+    "rust": "crates/wprs/src/admin/media_ops.rs::wp_enqueue_media_views_check",
     "cases": [
       "taxonomy-api:media-remaining"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/media.php:media_view_strings": {
-    "rust": "src/admin/media_ops.rs::wp_enqueue_media_views_check",
+    "rust": "crates/wprs/src/admin/media_ops.rs::wp_enqueue_media_views_check",
     "cases": [
       "taxonomy-api:media-remaining"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/media.php:plupload_default_params": {
-    "rust": "src/admin/media_ops.rs::wp_plupload_default_settings",
+    "rust": "crates/wprs/src/admin/media_ops.rs::wp_plupload_default_settings",
     "cases": [
       "taxonomy-api:media-upload-hooks"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/media.php:plupload_default_settings": {
-    "rust": "src/admin/media_ops.rs::wp_plupload_default_settings",
+    "rust": "crates/wprs/src/admin/media_ops.rs::wp_plupload_default_settings",
     "cases": [
       "taxonomy-api:media-upload-hooks"
     ],
@@ -946,7 +946,7 @@
     ]
   },
   "hook:wp-includes/media.php:wp_client_side_media_processing_enabled": {
-    "rust": "src/admin/media_ops.rs::wp_is_client_side_media_processing_enabled",
+    "rust": "crates/wprs/src/admin/media_ops.rs::wp_is_client_side_media_processing_enabled",
     "cases": [
       "taxonomy-api:media-ops"
     ],
@@ -966,14 +966,14 @@
     ]
   },
   "hook:wp-includes/media.php:wp_editor_set_quality": {
-    "rust": "src/admin/media_ops.rs::wp_get_image_encode_quality",
+    "rust": "crates/wprs/src/admin/media_ops.rs::wp_get_image_encode_quality",
     "cases": [
       "taxonomy-api:media-templates"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/media.php:wp_enqueue_media": {
-    "rust": "src/admin/media_ops.rs::media_buttons",
+    "rust": "crates/wprs/src/admin/media_ops.rs::media_buttons",
     "cases": [
       "taxonomy-api:media-more"
     ],
@@ -1027,7 +1027,7 @@
     ]
   },
   "hook:wp-includes/media.php:wp_image_editors": {
-    "rust": "src/admin/media_ops.rs::wp_image_editor_choose",
+    "rust": "crates/wprs/src/admin/media_ops.rs::wp_image_editor_choose",
     "cases": [
       "taxonomy-api:media-ops"
     ],
@@ -1121,7 +1121,7 @@
     ]
   },
   "hook:wp-includes/media.php:wp_prepare_attachment_for_js": {
-    "rust": "src/admin/media_ajax.rs::prepare_attachment_for_js",
+    "rust": "crates/wprs/src/admin/media_ajax.rs::prepare_attachment_for_js",
     "cases": [
       "taxonomy-api:media-remaining"
     ]

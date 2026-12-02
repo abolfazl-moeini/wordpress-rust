@@ -1,6 +1,6 @@
 {
   "class:wp-includes/ID3/getid3.php:getID3": {
-    "rust": "wp-admin/wprs-admin/src/screens/getid3_modules_api.rs",
+    "rust": "crates/wprs-admin/src/screens/getid3_modules_api.rs",
     "cases": [
       "suite:getID3::analyze",
       "taxonomy-api:getid3-modules"
@@ -37,7 +37,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/ID3/getid3.php:getID3::CalculateCompressionRatioAudio": {
-    "rust": "wp-admin/wprs-admin/src/screens/getid3_modules_api.rs",
+    "rust": "crates/wprs-admin/src/screens/getid3_modules_api.rs",
     "cases": [
       "suite:getID3::analyze",
       "taxonomy-api:getid3-modules"
@@ -45,7 +45,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/ID3/getid3.php:getID3::CalculateCompressionRatioVideo": {
-    "rust": "wp-admin/wprs-admin/src/screens/getid3_modules_api.rs",
+    "rust": "crates/wprs-admin/src/screens/getid3_modules_api.rs",
     "cases": [
       "suite:getID3::analyze",
       "taxonomy-api:getid3-modules"
@@ -53,7 +53,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/ID3/getid3.php:getID3::CalculateReplayGain": {
-    "rust": "wp-admin/wprs-admin/src/screens/getid3_modules_api.rs",
+    "rust": "crates/wprs-admin/src/screens/getid3_modules_api.rs",
     "cases": [
       "suite:getID3::analyze",
       "taxonomy-api:getid3-modules"
@@ -61,7 +61,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/ID3/getid3.php:getID3::ChannelsBitratePlaytimeCalculations": {
-    "rust": "wp-admin/wprs-admin/src/screens/getid3_modules_api.rs",
+    "rust": "crates/wprs-admin/src/screens/getid3_modules_api.rs",
     "cases": [
       "suite:getID3::analyze",
       "taxonomy-api:getid3-modules"
@@ -69,7 +69,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/ID3/getid3.php:getID3::CharConvert": {
-    "rust": "wp-admin/wprs-admin/src/screens/getid3_modules_api.rs",
+    "rust": "crates/wprs-admin/src/screens/getid3_modules_api.rs",
     "cases": [
       "suite:getID3::analyze",
       "taxonomy-api:getid3-modules"
@@ -77,7 +77,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/ID3/getid3.php:getID3::CleanUp": {
-    "rust": "wp-admin/wprs-admin/src/screens/getid3_modules_api.rs",
+    "rust": "crates/wprs-admin/src/screens/getid3_modules_api.rs",
     "cases": [
       "suite:getID3::analyze",
       "taxonomy-api:getid3-modules"
@@ -85,7 +85,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/ID3/getid3.php:getID3::CopyTagsToComments": {
-    "rust": "wp-admin/wprs-admin/src/screens/getid3_modules_api.rs",
+    "rust": "crates/wprs-admin/src/screens/getid3_modules_api.rs",
     "cases": [
       "suite:getID3::analyze",
       "taxonomy-api:getid3-modules"
@@ -107,7 +107,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/ID3/getid3.php:getID3::HandleAllTags": {
-    "rust": "wp-admin/wprs-admin/src/screens/getid3_modules_api.rs",
+    "rust": "crates/wprs-admin/src/screens/getid3_modules_api.rs",
     "cases": [
       "suite:getID3::analyze",
       "taxonomy-api:getid3-modules"
@@ -115,7 +115,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/ID3/getid3.php:getID3::ProcessAudioStreams": {
-    "rust": "wp-admin/wprs-admin/src/screens/getid3_modules_api.rs",
+    "rust": "crates/wprs-admin/src/screens/getid3_modules_api.rs",
     "cases": [
       "suite:getID3::analyze",
       "taxonomy-api:getid3-modules"
@@ -123,7 +123,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/ID3/getid3.php:getID3::__construct": {
-    "rust": "wp-admin/wprs-admin/src/screens/getid3_modules_api.rs",
+    "rust": "crates/wprs-admin/src/screens/getid3_modules_api.rs",
     "cases": [
       "suite:getID3::analyze",
       "taxonomy-api:getid3-modules"
@@ -131,7 +131,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/ID3/getid3.php:getID3::analyze": {
-    "rust": "wp-admin/wprs-admin/src/screens/getid3_modules_api.rs",
+    "rust": "crates/wprs-admin/src/screens/getid3_modules_api.rs",
     "cases": [
       "suite:getID3::analyze",
       "taxonomy-api:getid3-modules"
@@ -139,7 +139,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/ID3/getid3.php:getID3::error": {
-    "rust": "wp-admin/wprs-admin/src/screens/getid3_modules_api.rs",
+    "rust": "crates/wprs-admin/src/screens/getid3_modules_api.rs",
     "cases": [
       "suite:getID3::analyze",
       "taxonomy-api:getid3-modules"
@@ -147,7 +147,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/ID3/getid3.php:getID3::fread_buffer_size": {
-    "rust": "wp-admin/wprs-admin/src/screens/getid3_modules_api.rs",
+    "rust": "crates/wprs-admin/src/screens/getid3_modules_api.rs",
     "cases": [
       "suite:getID3::analyze",
       "taxonomy-api:getid3-modules"
@@ -155,7 +155,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/ID3/getid3.php:getID3::getHashdata": {
-    "rust": "wp-admin/wprs-admin/src/screens/getid3_modules_api.rs",
+    "rust": "crates/wprs-admin/src/screens/getid3_modules_api.rs",
     "cases": [
       "suite:getID3::analyze",
       "taxonomy-api:getid3-modules"
@@ -163,7 +163,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/ID3/getid3.php:getID3::getid3_tempnam": {
-    "rust": "wp-admin/wprs-admin/src/screens/getid3_modules_api.rs",
+    "rust": "crates/wprs-admin/src/screens/getid3_modules_api.rs",
     "cases": [
       "suite:getID3::analyze",
       "taxonomy-api:getid3-modules"
@@ -171,7 +171,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/ID3/getid3.php:getID3::include_module": {
-    "rust": "wp-admin/wprs-admin/src/screens/getid3_modules_api.rs",
+    "rust": "crates/wprs-admin/src/screens/getid3_modules_api.rs",
     "cases": [
       "suite:getID3::analyze",
       "taxonomy-api:getid3-modules"
@@ -179,7 +179,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/ID3/getid3.php:getID3::is_writable": {
-    "rust": "wp-admin/wprs-admin/src/screens/getid3_modules_api.rs",
+    "rust": "crates/wprs-admin/src/screens/getid3_modules_api.rs",
     "cases": [
       "suite:getID3::analyze",
       "taxonomy-api:getid3-modules"
@@ -187,7 +187,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/ID3/getid3.php:getID3::openfile": {
-    "rust": "wp-admin/wprs-admin/src/screens/getid3_modules_api.rs",
+    "rust": "crates/wprs-admin/src/screens/getid3_modules_api.rs",
     "cases": [
       "suite:getID3::analyze",
       "taxonomy-api:getid3-modules"
@@ -195,7 +195,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/ID3/getid3.php:getID3::setOption": {
-    "rust": "wp-admin/wprs-admin/src/screens/getid3_modules_api.rs",
+    "rust": "crates/wprs-admin/src/screens/getid3_modules_api.rs",
     "cases": [
       "suite:getID3::analyze",
       "taxonomy-api:getid3-modules"
@@ -203,7 +203,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/ID3/getid3.php:getID3::version": {
-    "rust": "wp-admin/wprs-admin/src/screens/getid3_modules_api.rs",
+    "rust": "crates/wprs-admin/src/screens/getid3_modules_api.rs",
     "cases": [
       "suite:getID3::analyze",
       "taxonomy-api:getid3-modules"
@@ -211,7 +211,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/ID3/getid3.php:getID3::warning": {
-    "rust": "wp-admin/wprs-admin/src/screens/getid3_modules_api.rs",
+    "rust": "crates/wprs-admin/src/screens/getid3_modules_api.rs",
     "cases": [
       "suite:getID3::analyze",
       "taxonomy-api:getid3-modules"

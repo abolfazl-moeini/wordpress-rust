@@ -1,6 +1,6 @@
 {
   "class:wp-includes/php-ai-client/third-party/Http/Discovery/Exception/DiscoveryFailedException.php:WordPress\\AiClientDependencies\\Http\\Discovery\\Exception\\DiscoveryFailedException": {
-    "rust": "wp-admin/wprs-admin/src/screens/http_discovery_api.rs",
+    "rust": "crates/wprs-admin/src/screens/http_discovery_api.rs",
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::setStrategies",
       "taxonomy-api:http-discovery"
@@ -8,7 +8,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/third-party/Http/Discovery/Exception/DiscoveryFailedException.php:WordPress\\AiClientDependencies\\Http\\Discovery\\Exception\\DiscoveryFailedException::__construct": {
-    "rust": "wp-admin/wprs-admin/src/screens/http_discovery_api.rs",
+    "rust": "crates/wprs-admin/src/screens/http_discovery_api.rs",
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::setStrategies",
       "taxonomy-api:http-discovery"
@@ -16,7 +16,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/third-party/Http/Discovery/Exception/DiscoveryFailedException.php:WordPress\\AiClientDependencies\\Http\\Discovery\\Exception\\DiscoveryFailedException::create": {
-    "rust": "wp-admin/wprs-admin/src/screens/http_discovery_api.rs",
+    "rust": "crates/wprs-admin/src/screens/http_discovery_api.rs",
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::setStrategies",
       "taxonomy-api:http-discovery"
@@ -24,7 +24,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/third-party/Http/Discovery/Exception/DiscoveryFailedException.php:WordPress\\AiClientDependencies\\Http\\Discovery\\Exception\\DiscoveryFailedException::getExceptions": {
-    "rust": "wp-admin/wprs-admin/src/screens/http_discovery_api.rs",
+    "rust": "crates/wprs-admin/src/screens/http_discovery_api.rs",
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::setStrategies",
       "taxonomy-api:http-discovery"

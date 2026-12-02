@@ -1,6 +1,6 @@
 {
   "class:wp-includes/pluggable-deprecated.php:wp_atom_server": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs",
     "cases": [
       "taxonomy-api:core-final-remaining-classes-hooks",
       "theme:tags-core-classes-batch7"
@@ -8,7 +8,7 @@
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "function:wp-includes/pluggable-deprecated.php:get_currentuserinfo": {
-    "rust": "wp-admin/wprs-admin/src/screens/pluggable_schema_misc_api.rs::get_currentuserinfo",
+    "rust": "crates/wprs-admin/src/screens/pluggable_schema_misc_api.rs::get_currentuserinfo",
     "cases": [
       "taxonomy-api:pluggable-schema-misc",
       "theme:tags-core-classes-batch16"
@@ -16,7 +16,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/pluggable-deprecated.php:get_user_by_email": {
-    "rust": "wp-admin/wprs-admin/src/screens/pluggable_schema_misc_api.rs::get_user_by_email",
+    "rust": "crates/wprs-admin/src/screens/pluggable_schema_misc_api.rs::get_user_by_email",
     "cases": [
       "taxonomy-api:pluggable-schema-misc",
       "theme:tags-core-classes-batch16"
@@ -24,7 +24,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/pluggable-deprecated.php:get_userdatabylogin": {
-    "rust": "wp-admin/wprs-admin/src/screens/pluggable_schema_misc_api.rs::get_userdatabylogin",
+    "rust": "crates/wprs-admin/src/screens/pluggable_schema_misc_api.rs::get_userdatabylogin",
     "cases": [
       "taxonomy-api:pluggable-schema-misc",
       "theme:tags-core-classes-batch16"
@@ -32,7 +32,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/pluggable-deprecated.php:set_current_user": {
-    "rust": "wp-admin/wprs-admin/src/screens/pluggable_schema_misc_api.rs::set_current_user",
+    "rust": "crates/wprs-admin/src/screens/pluggable_schema_misc_api.rs::set_current_user",
     "cases": [
       "taxonomy-api:pluggable-schema-misc",
       "theme:tags-core-classes-batch16"
@@ -40,7 +40,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/pluggable-deprecated.php:wp_clearcookie": {
-    "rust": "wp-admin/wprs-admin/src/screens/pluggable_schema_misc_api.rs::wp_clearcookie",
+    "rust": "crates/wprs-admin/src/screens/pluggable_schema_misc_api.rs::wp_clearcookie",
     "cases": [
       "taxonomy-api:pluggable-schema-misc",
       "theme:tags-core-classes-batch16"
@@ -48,7 +48,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/pluggable-deprecated.php:wp_get_cookie_login": {
-    "rust": "wp-admin/wprs-admin/src/screens/pluggable_schema_misc_api.rs::wp_get_cookie_login",
+    "rust": "crates/wprs-admin/src/screens/pluggable_schema_misc_api.rs::wp_get_cookie_login",
     "cases": [
       "taxonomy-api:pluggable-schema-misc",
       "theme:tags-core-classes-batch16"
@@ -56,7 +56,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/pluggable-deprecated.php:wp_login": {
-    "rust": "wp-admin/wprs-admin/src/screens/pluggable_schema_misc_api.rs::wp_login",
+    "rust": "crates/wprs-admin/src/screens/pluggable_schema_misc_api.rs::wp_login",
     "cases": [
       "taxonomy-api:pluggable-schema-misc",
       "theme:tags-core-classes-batch16"
@@ -64,7 +64,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/pluggable-deprecated.php:wp_setcookie": {
-    "rust": "wp-admin/wprs-admin/src/screens/pluggable_schema_misc_api.rs::wp_setcookie",
+    "rust": "crates/wprs-admin/src/screens/pluggable_schema_misc_api.rs::wp_setcookie",
     "cases": [
       "taxonomy-api:pluggable-schema-misc",
       "theme:tags-core-classes-batch16"
@@ -72,7 +72,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/pluggable-deprecated.php:wp_atom_server::__call": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs",
     "cases": [
       "taxonomy-api:core-final-remaining-classes-hooks",
       "theme:tags-core-classes-batch7"
@@ -80,7 +80,7 @@
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/pluggable-deprecated.php:wp_atom_server::__callStatic": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs",
     "cases": [
       "taxonomy-api:core-final-remaining-classes-hooks",
       "theme:tags-core-classes-batch7"

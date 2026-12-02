@@ -1,6 +1,6 @@
 {
   "function:wp-admin/includes/translation-install.php:translations_api": {
-    "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::translations_api",
+    "rust": "crates/wprs-admin/src/screens/final_small_files_functions_api.rs::translations_api",
     "cases": [
       "taxonomy-api:final-small-files-functions",
       "upgrade-api:community-credits"
@@ -8,14 +8,14 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/translation-install.php:wp_can_install_language_pack": {
-    "rust": "src/admin/profile.rs::can_install_translations",
+    "rust": "crates/wprs/src/admin/profile.rs::can_install_translations",
     "cases": [
       "admin:users",
       "admin:user-writes"
     ]
   },
   "function:wp-admin/includes/translation-install.php:wp_download_language_pack": {
-    "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::wp_download_language_pack",
+    "rust": "crates/wprs-admin/src/screens/final_small_files_functions_api.rs::wp_download_language_pack",
     "cases": [
       "taxonomy-api:final-small-files-functions",
       "upgrade-api:community-credits"
@@ -23,7 +23,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/translation-install.php:wp_get_available_translations": {
-    "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::wp_get_available_translations",
+    "rust": "crates/wprs-admin/src/screens/final_small_files_functions_api.rs::wp_get_available_translations",
     "cases": [
       "taxonomy-api:final-small-files-functions",
       "upgrade-api:community-credits"
@@ -31,7 +31,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/translation-install.php:wp_install_language_form": {
-    "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::wp_install_language_form",
+    "rust": "crates/wprs-admin/src/screens/final_small_files_functions_api.rs::wp_install_language_form",
     "cases": [
       "taxonomy-api:final-small-files-functions",
       "upgrade-api:community-credits"

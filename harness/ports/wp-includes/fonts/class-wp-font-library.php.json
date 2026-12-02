@@ -1,46 +1,46 @@
 {
   "class:wp-includes/fonts/class-wp-font-library.php:WP_Font_Library": {
-    "rust": "src/fonts.rs (FontLibrary)",
+    "rust": "crates/wprs/src/fonts.rs (FontLibrary)",
     "cases": [
       "suite:WP_Font_Library::register_font_collection"
     ]
   },
   "method:wp-includes/fonts/class-wp-font-library.php:WP_Font_Library::get_font_collection": {
-    "rust": "src/fonts.rs::FontLibrary::get_font_collection",
+    "rust": "crates/wprs/src/fonts.rs::FontLibrary::get_font_collection",
     "cases": [
       "suite:WP_Font_Library::register_font_collection"
     ],
     "unverified": "wprs::fonts::FontLibrary::get_font_collection is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/fonts/class-wp-font-library.php:WP_Font_Library::get_font_collections": {
-    "rust": "src/fonts.rs::FontLibrary::get_font_collections",
+    "rust": "crates/wprs/src/fonts.rs::FontLibrary::get_font_collections",
     "cases": [
       "suite:WP_Font_Library::register_font_collection"
     ],
     "unverified": "wprs::fonts::FontLibrary::get_font_collections is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/fonts/class-wp-font-library.php:WP_Font_Library::get_instance": {
-    "rust": "src/fonts.rs::FontLibrary::get_instance",
+    "rust": "crates/wprs/src/fonts.rs::FontLibrary::get_instance",
     "cases": [
       "suite:WP_Font_Library::register_font_collection"
     ],
     "unverified": "wprs::fonts::FontLibrary::get_instance is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/fonts/class-wp-font-library.php:WP_Font_Library::is_collection_registered": {
-    "rust": "src/fonts.rs::FontLibrary::is_collection_registered",
+    "rust": "crates/wprs/src/fonts.rs::FontLibrary::is_collection_registered",
     "cases": [
       "suite:WP_Font_Library::register_font_collection"
     ],
     "unverified": "wprs::fonts::FontLibrary::is_collection_registered is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/fonts/class-wp-font-library.php:WP_Font_Library::register_font_collection": {
-    "rust": "src/fonts.rs::FontLibrary::register_font_collection",
+    "rust": "crates/wprs/src/fonts.rs::FontLibrary::register_font_collection",
     "cases": [
       "suite:WP_Font_Library::register_font_collection"
     ]
   },
   "method:wp-includes/fonts/class-wp-font-library.php:WP_Font_Library::unregister_font_collection": {
-    "rust": "src/fonts.rs::FontLibrary::unregister_font_collection",
+    "rust": "crates/wprs/src/fonts.rs::FontLibrary::unregister_font_collection",
     "cases": [
       "suite:WP_Font_Library::register_font_collection"
     ],

@@ -1,6 +1,6 @@
 {
   "function:wp-includes/block-patterns.php:_load_remote_block_patterns": {
-    "rust": "wp-admin/wprs-admin/src/screens/signup_ajax_rss_install_api.rs::_load_remote_block_patterns",
+    "rust": "crates/wprs-admin/src/screens/signup_ajax_rss_install_api.rs::_load_remote_block_patterns",
     "cases": [
       "taxonomy-api:signup-ajax-rss-install",
       "theme:tags-core-classes-batch17"
@@ -8,7 +8,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/block-patterns.php:_load_remote_featured_patterns": {
-    "rust": "wp-admin/wprs-admin/src/screens/signup_ajax_rss_install_api.rs::_load_remote_featured_patterns",
+    "rust": "crates/wprs-admin/src/screens/signup_ajax_rss_install_api.rs::_load_remote_featured_patterns",
     "cases": [
       "taxonomy-api:signup-ajax-rss-install",
       "theme:tags-core-classes-batch17"
@@ -16,7 +16,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/block-patterns.php:_register_core_block_patterns_and_categories": {
-    "rust": "wp-admin/wprs-admin/src/screens/signup_ajax_rss_install_api.rs::_register_core_block_patterns_and_categories",
+    "rust": "crates/wprs-admin/src/screens/signup_ajax_rss_install_api.rs::_register_core_block_patterns_and_categories",
     "cases": [
       "taxonomy-api:signup-ajax-rss-install",
       "theme:tags-core-classes-batch17"
@@ -24,7 +24,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/block-patterns.php:_register_remote_theme_patterns": {
-    "rust": "wp-admin/wprs-admin/src/screens/signup_ajax_rss_install_api.rs::_register_remote_theme_patterns",
+    "rust": "crates/wprs-admin/src/screens/signup_ajax_rss_install_api.rs::_register_remote_theme_patterns",
     "cases": [
       "taxonomy-api:signup-ajax-rss-install",
       "theme:tags-core-classes-batch17"
@@ -32,7 +32,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/block-patterns.php:_register_theme_block_patterns": {
-    "rust": "wp-admin/wprs-admin/src/screens/signup_ajax_rss_install_api.rs::_register_theme_block_patterns",
+    "rust": "crates/wprs-admin/src/screens/signup_ajax_rss_install_api.rs::_register_theme_block_patterns",
     "cases": [
       "taxonomy-api:signup-ajax-rss-install",
       "theme:tags-core-classes-batch17"

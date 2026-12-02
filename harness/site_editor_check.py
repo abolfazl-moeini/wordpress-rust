@@ -902,7 +902,7 @@ class Form(dict):
     file part."""
 
 
-FONTS = 'wp-content/themes/twentytwentythree/assets/fonts/'
+FONTS = 'assets/wp-content/themes/twentytwentythree/assets/fonts/'
 WOFF2 = ('DMSans-Regular.woff2', FONTS + 'dm-sans/DMSans-Regular.woff2', 'font/woff2')
 TTF = ('Inter.ttf', FONTS + 'inter/Inter-VariableFont_slnt,wght.ttf', 'font/ttf')
 

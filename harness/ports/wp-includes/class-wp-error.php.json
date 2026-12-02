@@ -15,7 +15,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-error.php:WP_Error::__construct": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",
     "cases": [
       "taxonomy-api:core-snoopy-lists-viewcfg-error-health",
       "theme:tags-core-classes-batch6"
@@ -23,7 +23,7 @@
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/class-wp-error.php:WP_Error::add": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",
     "cases": [
       "taxonomy-api:core-snoopy-lists-viewcfg-error-health",
       "theme:tags-core-classes-batch6"
@@ -31,7 +31,7 @@
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/class-wp-error.php:WP_Error::add_data": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",
     "cases": [
       "taxonomy-api:core-snoopy-lists-viewcfg-error-health",
       "theme:tags-core-classes-batch6"
@@ -39,7 +39,7 @@
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/class-wp-error.php:WP_Error::copy_errors": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",
     "cases": [
       "taxonomy-api:core-snoopy-lists-viewcfg-error-health",
       "theme:tags-core-classes-batch6"
@@ -47,7 +47,7 @@
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/class-wp-error.php:WP_Error::export_to": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",
     "cases": [
       "taxonomy-api:core-snoopy-lists-viewcfg-error-health",
       "theme:tags-core-classes-batch6"
@@ -55,7 +55,7 @@
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/class-wp-error.php:WP_Error::get_all_error_data": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",
     "cases": [
       "taxonomy-api:core-snoopy-lists-viewcfg-error-health",
       "theme:tags-core-classes-batch6"
@@ -63,7 +63,7 @@
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/class-wp-error.php:WP_Error::get_error_code": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",
     "cases": [
       "taxonomy-api:core-snoopy-lists-viewcfg-error-health",
       "theme:tags-core-classes-batch6"
@@ -71,7 +71,7 @@
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/class-wp-error.php:WP_Error::get_error_codes": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",
     "cases": [
       "taxonomy-api:core-snoopy-lists-viewcfg-error-health",
       "theme:tags-core-classes-batch6"
@@ -79,7 +79,7 @@
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/class-wp-error.php:WP_Error::get_error_data": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",
     "cases": [
       "taxonomy-api:core-snoopy-lists-viewcfg-error-health",
       "theme:tags-core-classes-batch6"
@@ -87,7 +87,7 @@
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/class-wp-error.php:WP_Error::get_error_message": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",
     "cases": [
       "taxonomy-api:core-snoopy-lists-viewcfg-error-health",
       "theme:tags-core-classes-batch6"
@@ -95,7 +95,7 @@
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/class-wp-error.php:WP_Error::get_error_messages": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",
     "cases": [
       "taxonomy-api:core-snoopy-lists-viewcfg-error-health",
       "theme:tags-core-classes-batch6"
@@ -103,7 +103,7 @@
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/class-wp-error.php:WP_Error::has_errors": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",
     "cases": [
       "taxonomy-api:core-snoopy-lists-viewcfg-error-health",
       "theme:tags-core-classes-batch6"
@@ -111,7 +111,7 @@
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/class-wp-error.php:WP_Error::merge_from": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",
     "cases": [
       "taxonomy-api:core-snoopy-lists-viewcfg-error-health",
       "theme:tags-core-classes-batch6"
@@ -119,7 +119,7 @@
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/class-wp-error.php:WP_Error::remove": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",
     "cases": [
       "taxonomy-api:core-snoopy-lists-viewcfg-error-health",
       "theme:tags-core-classes-batch6"

@@ -1,6 +1,6 @@
 {
   "function:wp-trackback.php:trackback_response": {
-    "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::trackback_response",
+    "rust": "crates/wprs-admin/src/screens/final_small_files_functions_api.rs::trackback_response",
     "cases": [
       "taxonomy-api:final-small-files-functions",
       "xmlrpc:core"

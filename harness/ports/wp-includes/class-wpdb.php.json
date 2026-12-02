@@ -89,7 +89,7 @@
     "unverified": "wprs_php::wpdb::quote_identifier is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wpdb.php:wpdb::_insert_replace_helper": {
-    "rust": "src/wpdb_db.rs::Wpdb::insert_replace",
+    "rust": "crates/wprs/src/wpdb_db.rs::Wpdb::insert_replace",
     "cases": [
       "theme-api:wpdb"
     ],
@@ -140,7 +140,7 @@
     "unverified": "wprs_model::wpdb_api::Wpdb::check_database_version is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wpdb.php:wpdb::check_safe_collation": {
-    "rust": "src/wpdb_db.rs::Wpdb::check_safe_collation",
+    "rust": "crates/wprs/src/wpdb_db.rs::Wpdb::check_safe_collation",
     "cases": [
       "theme-api:wpdb"
     ],
@@ -173,7 +173,7 @@
     "unverified": "wprs_model::wpdb_api::Wpdb::db_version is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wpdb.php:wpdb::delete": {
-    "rust": "src/wpdb_db.rs::Wpdb::delete",
+    "rust": "crates/wprs/src/wpdb_db.rs::Wpdb::delete",
     "cases": [
       "theme-api:wpdb"
     ],
@@ -204,7 +204,7 @@
     ]
   },
   "method:wp-includes/class-wpdb.php:wpdb::flush": {
-    "rust": "src/wpdb_db.rs::Wpdb::flush",
+    "rust": "crates/wprs/src/wpdb_db.rs::Wpdb::flush",
     "cases": [
       "theme-api:wpdb"
     ],
@@ -232,14 +232,14 @@
     "unverified": "wprs_model::wpdb_api::Wpdb::get_charset_collate is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wpdb.php:wpdb::get_col": {
-    "rust": "src/wpdb_db.rs::Wpdb::get_col",
+    "rust": "crates/wprs/src/wpdb_db.rs::Wpdb::get_col",
     "cases": [
       "theme-api:wpdb"
     ],
     "unverified": "wprs::wpdb_db::Wpdb::get_col is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wpdb.php:wpdb::get_col_charset": {
-    "rust": "src/wpdb_db.rs::Wpdb::get_col_charset",
+    "rust": "crates/wprs/src/wpdb_db.rs::Wpdb::get_col_charset",
     "cases": [
       "theme-api:wpdb"
     ],
@@ -252,28 +252,28 @@
     ]
   },
   "method:wp-includes/class-wpdb.php:wpdb::get_col_length": {
-    "rust": "src/wpdb_db.rs::Wpdb::get_col_length",
+    "rust": "crates/wprs/src/wpdb_db.rs::Wpdb::get_col_length",
     "cases": [
       "theme-api:wpdb"
     ],
     "unverified": "wprs::wpdb_db::Wpdb::get_col_length is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wpdb.php:wpdb::get_results": {
-    "rust": "src/wpdb_db.rs::Wpdb::get_results",
+    "rust": "crates/wprs/src/wpdb_db.rs::Wpdb::get_results",
     "cases": [
       "theme-api:wpdb"
     ],
     "unverified": "wprs::wpdb_db::Wpdb::get_results is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wpdb.php:wpdb::get_row": {
-    "rust": "src/wpdb_db.rs::Wpdb::get_row",
+    "rust": "crates/wprs/src/wpdb_db.rs::Wpdb::get_row",
     "cases": [
       "theme-api:wpdb"
     ],
     "unverified": "wprs::wpdb_db::Wpdb::get_row is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wpdb.php:wpdb::get_table_charset": {
-    "rust": "src/wpdb_db.rs::Wpdb::get_table_charset",
+    "rust": "crates/wprs/src/wpdb_db.rs::Wpdb::get_table_charset",
     "cases": [
       "theme-api:wpdb"
     ],
@@ -286,7 +286,7 @@
     ]
   },
   "method:wp-includes/class-wpdb.php:wpdb::get_var": {
-    "rust": "src/wpdb_db.rs::Wpdb::get_var",
+    "rust": "crates/wprs/src/wpdb_db.rs::Wpdb::get_var",
     "cases": [
       "theme-api:wpdb"
     ],
@@ -314,7 +314,7 @@
     "unverified": "wprs_model::wpdb_api::Wpdb::init_charset is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wpdb.php:wpdb::insert": {
-    "rust": "src/wpdb_db.rs::Wpdb::insert",
+    "rust": "crates/wprs/src/wpdb_db.rs::Wpdb::insert",
     "cases": [
       "theme-api:wpdb"
     ],
@@ -359,35 +359,35 @@
     "unverified": "wprs_model::wpdb_api::Wpdb::print_error is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wpdb.php:wpdb::process_field_charsets": {
-    "rust": "src/wpdb_db.rs::Wpdb::process_fields",
+    "rust": "crates/wprs/src/wpdb_db.rs::Wpdb::process_fields",
     "cases": [
       "theme-api:wpdb"
     ],
     "unverified": "wprs::wpdb_db::Wpdb::process_fields is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wpdb.php:wpdb::process_field_formats": {
-    "rust": "src/wpdb_db.rs::Wpdb::process_fields",
+    "rust": "crates/wprs/src/wpdb_db.rs::Wpdb::process_fields",
     "cases": [
       "theme-api:wpdb"
     ],
     "unverified": "wprs::wpdb_db::Wpdb::process_fields is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wpdb.php:wpdb::process_field_lengths": {
-    "rust": "src/wpdb_db.rs::Wpdb::process_fields",
+    "rust": "crates/wprs/src/wpdb_db.rs::Wpdb::process_fields",
     "cases": [
       "theme-api:wpdb"
     ],
     "unverified": "wprs::wpdb_db::Wpdb::process_fields is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wpdb.php:wpdb::process_fields": {
-    "rust": "src/wpdb_db.rs::Wpdb::process_fields",
+    "rust": "crates/wprs/src/wpdb_db.rs::Wpdb::process_fields",
     "cases": [
       "theme-api:wpdb"
     ],
     "unverified": "wprs::wpdb_db::Wpdb::process_fields is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wpdb.php:wpdb::query": {
-    "rust": "src/wpdb_db.rs::Wpdb::query",
+    "rust": "crates/wprs/src/wpdb_db.rs::Wpdb::query",
     "cases": [
       "theme-api:wpdb"
     ],
@@ -406,7 +406,7 @@
     ]
   },
   "method:wp-includes/class-wpdb.php:wpdb::replace": {
-    "rust": "src/wpdb_db.rs::Wpdb::replace",
+    "rust": "crates/wprs/src/wpdb_db.rs::Wpdb::replace",
     "cases": [
       "theme-api:wpdb"
     ],
@@ -452,21 +452,21 @@
     "unverified": "wprs_model::wpdb_api::Wpdb::show_errors is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wpdb.php:wpdb::strip_invalid_text": {
-    "rust": "src/wpdb_db.rs::Wpdb::strip_invalid_text",
+    "rust": "crates/wprs/src/wpdb_db.rs::Wpdb::strip_invalid_text",
     "cases": [
       "theme-api:wpdb"
     ],
     "unverified": "wprs::wpdb_db::Wpdb::strip_invalid_text is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wpdb.php:wpdb::strip_invalid_text_for_column": {
-    "rust": "src/wpdb_db.rs::Wpdb::strip_invalid_text_for_column",
+    "rust": "crates/wprs/src/wpdb_db.rs::Wpdb::strip_invalid_text_for_column",
     "cases": [
       "theme-api:wpdb"
     ],
     "unverified": "wprs::wpdb_db::Wpdb::strip_invalid_text_for_column is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wpdb.php:wpdb::strip_invalid_text_from_query": {
-    "rust": "src/wpdb_db.rs::Wpdb::strip_invalid_text_from_query",
+    "rust": "crates/wprs/src/wpdb_db.rs::Wpdb::strip_invalid_text_from_query",
     "cases": [
       "theme-api:wpdb"
     ],
@@ -507,7 +507,7 @@
     "unverified": "wprs_model::wpdb_api::Wpdb::timer_stop is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wpdb.php:wpdb::update": {
-    "rust": "src/wpdb_db.rs::Wpdb::update",
+    "rust": "crates/wprs/src/wpdb_db.rs::Wpdb::update",
     "cases": [
       "theme-api:wpdb"
     ],

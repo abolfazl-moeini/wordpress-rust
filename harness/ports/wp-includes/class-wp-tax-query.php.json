@@ -42,13 +42,13 @@
     ]
   },
   "method:wp-includes/class-wp-tax-query.php:WP_Tax_Query::get_sql_for_query": {
-    "rust": "wp-includes/wprs-query/src/tax_query.rs::sql_for_query",
+    "rust": "crates/wprs-query/src/tax_query.rs::sql_for_query",
     "cases": [
       "query:main"
     ]
   },
   "method:wp-includes/class-wp-tax-query.php:WP_Tax_Query::is_first_order_clause": {
-    "rust": "wp-includes/wprs-query/src/tax_query.rs::is_first_order",
+    "rust": "crates/wprs-query/src/tax_query.rs::is_first_order",
     "cases": [
       "query:main"
     ]
@@ -60,7 +60,7 @@
     ]
   },
   "method:wp-includes/class-wp-tax-query.php:WP_Tax_Query::sanitize_relation": {
-    "rust": "wp-includes/wprs-query/src/tax_query.rs::sanitize_relation",
+    "rust": "crates/wprs-query/src/tax_query.rs::sanitize_relation",
     "cases": [
       "query:main"
     ]

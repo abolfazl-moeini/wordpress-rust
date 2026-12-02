@@ -3,6 +3,6 @@
     "cases": [
       "admin:core"
     ],
-    "rust": "src/admin/pre_admin.rs"
+    "rust": "crates/wprs/src/admin/pre_admin.rs"
   }
 }

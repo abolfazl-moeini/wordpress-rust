@@ -27,7 +27,7 @@
     ]
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-block-directory-controller.php:WP_REST_Block_Directory_Controller::find_plugin_for_slug": {
-    "rust": "wp-admin/wprs-admin/src/screens/rest_remaining_controllers_api.rs",
+    "rust": "crates/wprs-admin/src/screens/rest_remaining_controllers_api.rs",
     "cases": [
       "taxonomy-api:rest-remaining-controllers"
     ],
@@ -47,7 +47,7 @@
     ]
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-block-directory-controller.php:WP_REST_Block_Directory_Controller::get_item_schema": {
-    "rust": "wp-admin/wprs-admin/src/screens/rest_remaining_controllers_api.rs",
+    "rust": "crates/wprs-admin/src/screens/rest_remaining_controllers_api.rs",
     "cases": [
       "taxonomy-api:rest-remaining-controllers"
     ],
@@ -80,14 +80,14 @@
     ]
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-block-directory-controller.php:WP_REST_Block_Directory_Controller::prepare_item_for_response": {
-    "rust": "wp-admin/wprs-admin/src/screens/rest_remaining_controllers_api.rs",
+    "rust": "crates/wprs-admin/src/screens/rest_remaining_controllers_api.rs",
     "cases": [
       "taxonomy-api:rest-remaining-controllers"
     ],
     "unverified": "The PHP probe checks controller class existence and compares no controller behavior. The cited Rust implementation also has no production caller."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-block-directory-controller.php:WP_REST_Block_Directory_Controller::prepare_links": {
-    "rust": "wp-admin/wprs-admin/src/screens/rest_remaining_controllers_api.rs",
+    "rust": "crates/wprs-admin/src/screens/rest_remaining_controllers_api.rs",
     "cases": [
       "taxonomy-api:rest-remaining-controllers"
     ],

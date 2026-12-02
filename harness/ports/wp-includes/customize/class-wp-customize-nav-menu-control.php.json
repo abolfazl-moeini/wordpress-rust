@@ -1,13 +1,13 @@
 {
   "class:wp-includes/customize/class-wp-customize-nav-menu-control.php:WP_Customize_Nav_Menu_Control": {
-    "rust": "src/admin/templates/customize_templates.html (tmpl-customize-control-nav_menu-content)",
+    "rust": "crates/wprs/src/admin/templates/customize_templates.html (tmpl-customize-control-nav_menu-content)",
     "cases": [
       "admin:core",
       "admin:core-writes"
     ]
   },
   "method:wp-includes/customize/class-wp-customize-nav-menu-control.php:WP_Customize_Nav_Menu_Control::content_template": {
-    "rust": "src/admin/templates/customize_templates.html (tmpl-customize-control-nav_menu-content)",
+    "rust": "crates/wprs/src/admin/templates/customize_templates.html (tmpl-customize-control-nav_menu-content)",
     "cases": [
       "admin:core",
       "admin:core-writes"
@@ -22,7 +22,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/customize/class-wp-customize-nav-menu-control.php:WP_Customize_Nav_Menu_Control::render_content": {
-    "rust": "src/admin/templates/customize_templates.html (tmpl-customize-control-nav_menu-content)",
+    "rust": "crates/wprs/src/admin/templates/customize_templates.html (tmpl-customize-control-nav_menu-content)",
     "cases": [
       "admin:core",
       "admin:core-writes"

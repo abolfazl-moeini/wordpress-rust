@@ -1,27 +1,27 @@
 {
   "class:wp-includes/widgets/class-wp-widget-media-gallery.php:WP_Widget_Media_Gallery": {
-    "rust": "src/admin/media_hooks_widgets.rs",
+    "rust": "crates/wprs/src/admin/media_hooks_widgets.rs",
     "cases": [
       "taxonomy-api:media-widgets-sub"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/widgets/class-wp-widget-media-gallery.php:dynamic: \"widget_{$this->id_base}_instance_schema\"": {
-    "rust": "src/admin/media_hooks_widgets.rs",
+    "rust": "crates/wprs/src/admin/media_hooks_widgets.rs",
     "cases": [
       "taxonomy-api:media-widgets-sub"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/widgets/class-wp-widget-media-gallery.php:WP_Widget_Media_Gallery::__construct": {
-    "rust": "src/media_widget_helpers.rs::construct_media_widget",
+    "rust": "crates/wprs/src/media_widget_helpers.rs::construct_media_widget",
     "cases": [
       "suite:WP_Widget_Media::__construct"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/widgets/class-wp-widget-media-gallery.php:WP_Widget_Media_Gallery::enqueue_admin_scripts": {
-    "rust": "src/admin/media_hooks_widgets.rs",
+    "rust": "crates/wprs/src/admin/media_hooks_widgets.rs",
     "cases": [
       "taxonomy-api:media-widgets-sub"
     ],
@@ -43,14 +43,14 @@
     ]
   },
   "method:wp-includes/widgets/class-wp-widget-media-gallery.php:WP_Widget_Media_Gallery::render_control_template_scripts": {
-    "rust": "src/media_widget_templates.rs::gallery_control_template",
+    "rust": "crates/wprs/src/media_widget_templates.rs::gallery_control_template",
     "cases": [
       "suite:WP_Widget_Media::render_control_template_scripts"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/widgets/class-wp-widget-media-gallery.php:WP_Widget_Media_Gallery::render_media": {
-    "rust": "src/admin/media_hooks_widgets.rs",
+    "rust": "crates/wprs/src/admin/media_hooks_widgets.rs",
     "cases": [
       "taxonomy-api:media-widgets-sub"
     ],

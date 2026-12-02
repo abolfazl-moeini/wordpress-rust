@@ -4,13 +4,13 @@
       "admin:core",
       "admin:core-writes"
     ],
-    "rust": "src/admin/site_health.rs::info_tab"
+    "rust": "crates/wprs/src/admin/site_health.rs::info_tab"
   },
   "hook:wp-admin/includes/class-wp-debug-data.php:debug_information": {
     "cases": [
       "admin:core"
     ],
-    "rust": "src/admin/site_health.rs (debug_info_sections)"
+    "rust": "crates/wprs/src/admin/site_health.rs (debug_info_sections)"
   },
   "hook:wp-admin/includes/class-wp-debug-data.php:plugin_auto_update_debug_string": {
     "cases": [
@@ -33,111 +33,111 @@
       "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity",
       "upgrade-api:menu-debug-data"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs",
     "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-debug-data.php:WP_Debug_Data::debug_data": {
     "cases": [
       "admin:core"
     ],
-    "rust": "src/admin/site_health.rs::info_tab"
+    "rust": "crates/wprs/src/admin/site_health.rs::info_tab"
   },
   "method:wp-admin/includes/class-wp-debug-data.php:WP_Debug_Data::format": {
     "cases": [
       "admin:core",
       "admin:core-writes"
     ],
-    "rust": "src/admin/site_health.rs::clipboard"
+    "rust": "crates/wprs/src/admin/site_health.rs::clipboard"
   },
   "method:wp-admin/includes/class-wp-debug-data.php:WP_Debug_Data::get_database_size": {
     "cases": [
       "admin:core-writes"
     ],
-    "rust": "src/admin/site_health.rs::directory_sizes"
+    "rust": "crates/wprs/src/admin/site_health.rs::directory_sizes"
   },
   "method:wp-admin/includes/class-wp-debug-data.php:WP_Debug_Data::get_mysql_var": {
     "cases": [
       "admin:core"
     ],
-    "rust": "src/admin/site_health.rs::single_column"
+    "rust": "crates/wprs/src/admin/site_health.rs::single_column"
   },
   "method:wp-admin/includes/class-wp-debug-data.php:WP_Debug_Data::get_sizes": {
     "cases": [
       "admin:core",
       "admin:core-writes"
     ],
-    "rust": "src/admin/site_health.rs::directory_sizes"
+    "rust": "crates/wprs/src/admin/site_health.rs::directory_sizes"
   },
   "method:wp-admin/includes/class-wp-debug-data.php:WP_Debug_Data::get_wp_active_theme": {
     "cases": [
       "admin:core"
     ],
-    "rust": "src/admin/site_health.rs::wp_themes"
+    "rust": "crates/wprs/src/admin/site_health.rs::wp_themes"
   },
   "method:wp-admin/includes/class-wp-debug-data.php:WP_Debug_Data::get_wp_constants": {
     "cases": [
       "admin:core"
     ],
-    "rust": "src/admin/site_health.rs::wp_constants"
+    "rust": "crates/wprs/src/admin/site_health.rs::wp_constants"
   },
   "method:wp-admin/includes/class-wp-debug-data.php:WP_Debug_Data::get_wp_core": {
     "cases": [
       "admin:core"
     ],
-    "rust": "src/admin/site_health.rs::wp_core"
+    "rust": "crates/wprs/src/admin/site_health.rs::wp_core"
   },
   "method:wp-admin/includes/class-wp-debug-data.php:WP_Debug_Data::get_wp_database": {
     "cases": [
       "admin:core"
     ],
-    "rust": "src/admin/site_health.rs::wp_database"
+    "rust": "crates/wprs/src/admin/site_health.rs::wp_database"
   },
   "method:wp-admin/includes/class-wp-debug-data.php:WP_Debug_Data::get_wp_dropins": {
     "cases": [
       "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity",
       "upgrade-api:menu-debug-data"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs",
     "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-debug-data.php:WP_Debug_Data::get_wp_filesystem": {
     "cases": [
       "admin:core"
     ],
-    "rust": "src/admin/site_health.rs::wp_filesystem"
+    "rust": "crates/wprs/src/admin/site_health.rs::wp_filesystem"
   },
   "method:wp-admin/includes/class-wp-debug-data.php:WP_Debug_Data::get_wp_media": {
     "cases": [
       "admin:core"
     ],
-    "rust": "src/admin/site_health.rs::wp_media"
+    "rust": "crates/wprs/src/admin/site_health.rs::wp_media"
   },
   "method:wp-admin/includes/class-wp-debug-data.php:WP_Debug_Data::get_wp_mu_plugins": {
     "cases": [
       "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity",
       "upgrade-api:menu-debug-data"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs",
     "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-debug-data.php:WP_Debug_Data::get_wp_parent_theme": {
     "cases": [
       "admin:core"
     ],
-    "rust": "src/admin/site_health.rs::wp_themes"
+    "rust": "crates/wprs/src/admin/site_health.rs::wp_themes"
   },
   "method:wp-admin/includes/class-wp-debug-data.php:WP_Debug_Data::get_wp_paths_sizes": {
     "cases": [
       "admin:core"
     ],
-    "rust": "src/admin/site_health.rs::wp_paths_sizes"
+    "rust": "crates/wprs/src/admin/site_health.rs::wp_paths_sizes"
   },
   "method:wp-admin/includes/class-wp-debug-data.php:WP_Debug_Data::get_wp_plugins_active": {
     "cases": [
       "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity",
       "upgrade-api:menu-debug-data"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs",
     "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-debug-data.php:WP_Debug_Data::get_wp_plugins_inactive": {
@@ -145,7 +145,7 @@
       "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity",
       "upgrade-api:menu-debug-data"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs",
     "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-debug-data.php:WP_Debug_Data::get_wp_plugins_raw_data": {
@@ -153,19 +153,19 @@
       "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity",
       "upgrade-api:menu-debug-data"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs",
     "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-debug-data.php:WP_Debug_Data::get_wp_server": {
     "cases": [
       "admin:core"
     ],
-    "rust": "src/admin/site_health.rs::wp_server"
+    "rust": "crates/wprs/src/admin/site_health.rs::wp_server"
   },
   "method:wp-admin/includes/class-wp-debug-data.php:WP_Debug_Data::get_wp_themes_inactive": {
     "cases": [
       "admin:core"
     ],
-    "rust": "src/admin/site_health.rs::wp_themes"
+    "rust": "crates/wprs/src/admin/site_health.rs::wp_themes"
   }
 }

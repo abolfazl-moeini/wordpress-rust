@@ -1,6 +1,6 @@
 {
   "admin-entry:wp-admin/site-health.php:wp-admin/site-health.php": {
-    "rust": "src/admin/site_health.rs::serve",
+    "rust": "crates/wprs/src/admin/site_health.rs::serve",
     "cases": [
       "admin:core",
       "admin:core-writes"
@@ -10,12 +10,12 @@
     "cases": [
       "admin:core"
     ],
-    "rust": "src/admin/site_health.rs (serve)"
+    "rust": "crates/wprs/src/admin/site_health.rs (serve)"
   },
   "hook:wp-admin/site-health.php:site_health_tab_content": {
     "cases": [
       "admin:core"
     ],
-    "rust": "src/admin/site_health.rs (serve)"
+    "rust": "crates/wprs/src/admin/site_health.rs (serve)"
   }
 }

@@ -70,7 +70,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-settings.php:wp_loaded": {
-    "rust": "wp-includes/wprs-formatting/src/protocols.rs (dispatches wp_loaded)",
+    "rust": "crates/wprs-formatting/src/protocols.rs (dispatches wp_loaded)",
     "cases": [
       "suite:wp_allowed_protocols"
     ]

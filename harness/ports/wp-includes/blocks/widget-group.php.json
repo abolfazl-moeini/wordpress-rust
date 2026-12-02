@@ -1,12 +1,12 @@
 {
   "function:wp-includes/blocks/widget-group.php:discard_sidebar_being_rendered": {
-    "rust": "src/block_states_editor.rs",
+    "rust": "crates/wprs/src/block_states_editor.rs",
     "cases": [
       "suite:wp_normalize_state_preset_vars"
     ]
   },
   "function:wp-includes/blocks/widget-group.php:note_sidebar_being_rendered": {
-    "rust": "src/block_states_editor.rs",
+    "rust": "crates/wprs/src/block_states_editor.rs",
     "cases": [
       "suite:wp_normalize_state_preset_vars"
     ]

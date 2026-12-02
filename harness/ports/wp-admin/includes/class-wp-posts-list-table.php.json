@@ -1,162 +1,162 @@
 {
   "class:wp-admin/includes/class-wp-posts-list-table.php:WP_Posts_List_Table": {
-    "rust": "src/admin/edit.rs (WP_Posts_List_Table)",
+    "rust": "crates/wprs/src/admin/edit.rs (WP_Posts_List_Table)",
     "cases": [
       "admin:screen:administrator:/wp-admin/edit.php"
     ]
   },
   "hook:wp-admin/includes/class-wp-posts-list-table.php:bulk_edit_custom_box": {
-    "rust": "src/admin/posts_list_table_api.rs::WpPostsListTable::inline_edit",
+    "rust": "crates/wprs/src/admin/posts_list_table_api.rs::WpPostsListTable::inline_edit",
     "cases": [
       "golden:WP_Posts_List_Table::column_title:0000"
     ]
   },
   "hook:wp-admin/includes/class-wp-posts-list-table.php:default_page_template_title": {
-    "rust": "src/admin/posts_list_table_api.rs::WpPostsListTable::inline_edit",
+    "rust": "crates/wprs/src/admin/posts_list_table_api.rs::WpPostsListTable::inline_edit",
     "cases": [
       "golden:WP_Posts_List_Table::column_title:0000"
     ]
   },
   "hook:wp-admin/includes/class-wp-posts-list-table.php:disable_categories_dropdown": {
-    "rust": "src/admin/posts_list_table_api.rs::WpPostsListTable::categories_dropdown",
+    "rust": "crates/wprs/src/admin/posts_list_table_api.rs::WpPostsListTable::categories_dropdown",
     "cases": [
       "golden:WP_Posts_List_Table::extra_tablenav:0000"
     ]
   },
   "hook:wp-admin/includes/class-wp-posts-list-table.php:disable_formats_dropdown": {
-    "rust": "src/admin/posts_list_table_api.rs::WpPostsListTable::formats_dropdown",
+    "rust": "crates/wprs/src/admin/posts_list_table_api.rs::WpPostsListTable::formats_dropdown",
     "cases": [
       "golden:WP_Posts_List_Table::extra_tablenav:0000"
     ]
   },
   "hook:wp-admin/includes/class-wp-posts-list-table.php:dynamic: \"manage_taxonomies_for_{$post_type}_columns\"": {
-    "rust": "src/admin/posts_list_table_api.rs::WpPostsListTable::get_columns",
+    "rust": "crates/wprs/src/admin/posts_list_table_api.rs::WpPostsListTable::get_columns",
     "cases": [
       "golden:WP_Posts_List_Table::__construct:0000"
     ]
   },
   "hook:wp-admin/includes/class-wp-posts-list-table.php:dynamic: \"manage_{$post->post_type}_posts_custom_column\"": {
-    "rust": "src/admin/posts_list_table_api.rs::WpPostsListTable::column_default",
+    "rust": "crates/wprs/src/admin/posts_list_table_api.rs::WpPostsListTable::column_default",
     "cases": [
       "golden:WP_Posts_List_Table::column_title:0000"
     ]
   },
   "hook:wp-admin/includes/class-wp-posts-list-table.php:dynamic: \"manage_{$post_type}_posts_columns\"": {
-    "rust": "src/admin/posts_list_table_api.rs::WpPostsListTable::get_columns",
+    "rust": "crates/wprs/src/admin/posts_list_table_api.rs::WpPostsListTable::get_columns",
     "cases": [
       "golden:WP_Posts_List_Table::__construct:0000"
     ]
   },
   "hook:wp-admin/includes/class-wp-posts-list-table.php:edit_posts_per_page": {
-    "rust": "src/admin/posts_list_table_api.rs::WpPostsListTable::prepare_items",
+    "rust": "crates/wprs/src/admin/posts_list_table_api.rs::WpPostsListTable::prepare_items",
     "cases": [
       "golden:WP_Posts_List_Table::__construct:0000"
     ]
   },
   "hook:wp-admin/includes/class-wp-posts-list-table.php:manage_pages_columns": {
-    "rust": "src/admin/posts_list_table_api.rs::WpPostsListTable::get_columns",
+    "rust": "crates/wprs/src/admin/posts_list_table_api.rs::WpPostsListTable::get_columns",
     "cases": [
       "golden:WP_Posts_List_Table::__construct:0000"
     ]
   },
   "hook:wp-admin/includes/class-wp-posts-list-table.php:manage_pages_custom_column": {
-    "rust": "src/admin/posts_list_table_api.rs::WpPostsListTable::column_default",
+    "rust": "crates/wprs/src/admin/posts_list_table_api.rs::WpPostsListTable::column_default",
     "cases": [
       "golden:WP_Posts_List_Table::column_title:0000"
     ]
   },
   "hook:wp-admin/includes/class-wp-posts-list-table.php:manage_posts_columns": {
-    "rust": "src/admin/posts_list_table_api.rs::WpPostsListTable::get_columns",
+    "rust": "crates/wprs/src/admin/posts_list_table_api.rs::WpPostsListTable::get_columns",
     "cases": [
       "golden:WP_Posts_List_Table::__construct:0000"
     ]
   },
   "hook:wp-admin/includes/class-wp-posts-list-table.php:manage_posts_custom_column": {
-    "rust": "src/admin/posts_list_table_api.rs::WpPostsListTable::column_default",
+    "rust": "crates/wprs/src/admin/posts_list_table_api.rs::WpPostsListTable::column_default",
     "cases": [
       "golden:WP_Posts_List_Table::column_title:0000"
     ]
   },
   "hook:wp-admin/includes/class-wp-posts-list-table.php:manage_posts_extra_tablenav": {
-    "rust": "src/admin/posts_list_table_api.rs::WpPostsListTable::extra_tablenav",
+    "rust": "crates/wprs/src/admin/posts_list_table_api.rs::WpPostsListTable::extra_tablenav",
     "cases": [
       "golden:WP_Posts_List_Table::extra_tablenav:0000"
     ]
   },
   "hook:wp-admin/includes/class-wp-posts-list-table.php:page_row_actions": {
-    "rust": "src/admin/posts_list_table_api.rs::WpPostsListTable::handle_row_actions",
+    "rust": "crates/wprs/src/admin/posts_list_table_api.rs::WpPostsListTable::handle_row_actions",
     "cases": [
       "golden:WP_Posts_List_Table::column_title:0000"
     ]
   },
   "hook:wp-admin/includes/class-wp-posts-list-table.php:post_column_taxonomy_links": {
-    "rust": "src/admin/posts_list_table_api.rs::WpPostsListTable::column_default",
+    "rust": "crates/wprs/src/admin/posts_list_table_api.rs::WpPostsListTable::column_default",
     "cases": [
       "golden:WP_Posts_List_Table::column_title:0000"
     ]
   },
   "hook:wp-admin/includes/class-wp-posts-list-table.php:post_date_column_status": {
-    "rust": "src/admin/posts_list_table_api.rs::WpPostsListTable::column_date",
+    "rust": "crates/wprs/src/admin/posts_list_table_api.rs::WpPostsListTable::column_date",
     "cases": [
       "golden:WP_Posts_List_Table::column_title:0000"
     ]
   },
   "hook:wp-admin/includes/class-wp-posts-list-table.php:post_date_column_time": {
-    "rust": "src/admin/posts_list_table_api.rs::WpPostsListTable::column_date",
+    "rust": "crates/wprs/src/admin/posts_list_table_api.rs::WpPostsListTable::column_date",
     "cases": [
       "golden:WP_Posts_List_Table::column_title:0000"
     ]
   },
   "hook:wp-admin/includes/class-wp-posts-list-table.php:post_row_actions": {
-    "rust": "src/admin/posts_list_table_api.rs::WpPostsListTable::handle_row_actions",
+    "rust": "crates/wprs/src/admin/posts_list_table_api.rs::WpPostsListTable::handle_row_actions",
     "cases": [
       "golden:WP_Posts_List_Table::column_title:0000"
     ]
   },
   "hook:wp-admin/includes/class-wp-posts-list-table.php:quick_edit_custom_box": {
-    "rust": "src/admin/posts_list_table_api.rs::WpPostsListTable::inline_edit",
+    "rust": "crates/wprs/src/admin/posts_list_table_api.rs::WpPostsListTable::inline_edit",
     "cases": [
       "golden:WP_Posts_List_Table::column_title:0000"
     ]
   },
   "hook:wp-admin/includes/class-wp-posts-list-table.php:quick_edit_dropdown_authors_args": {
-    "rust": "src/admin/posts_list_table_api.rs::WpPostsListTable::inline_edit",
+    "rust": "crates/wprs/src/admin/posts_list_table_api.rs::WpPostsListTable::inline_edit",
     "cases": [
       "golden:WP_Posts_List_Table::column_title:0000"
     ]
   },
   "hook:wp-admin/includes/class-wp-posts-list-table.php:quick_edit_dropdown_pages_args": {
-    "rust": "src/admin/posts_list_table_api.rs::WpPostsListTable::inline_edit",
+    "rust": "crates/wprs/src/admin/posts_list_table_api.rs::WpPostsListTable::inline_edit",
     "cases": [
       "golden:WP_Posts_List_Table::column_title:0000"
     ]
   },
   "hook:wp-admin/includes/class-wp-posts-list-table.php:quick_edit_enabled_for_post_type": {
-    "rust": "src/admin/posts_list_table_api.rs::WpPostsListTable::handle_row_actions",
+    "rust": "crates/wprs/src/admin/posts_list_table_api.rs::WpPostsListTable::handle_row_actions",
     "cases": [
       "golden:WP_Posts_List_Table::column_title:0000"
     ]
   },
   "hook:wp-admin/includes/class-wp-posts-list-table.php:quick_edit_show_taxonomy": {
-    "rust": "src/admin/posts_list_table_api.rs::WpPostsListTable::inline_edit",
+    "rust": "crates/wprs/src/admin/posts_list_table_api.rs::WpPostsListTable::inline_edit",
     "cases": [
       "golden:WP_Posts_List_Table::column_title:0000"
     ]
   },
   "hook:wp-admin/includes/class-wp-posts-list-table.php:quick_edit_statuses": {
-    "rust": "src/admin/posts_list_table_api.rs::WpPostsListTable::inline_edit",
+    "rust": "crates/wprs/src/admin/posts_list_table_api.rs::WpPostsListTable::inline_edit",
     "cases": [
       "golden:WP_Posts_List_Table::column_title:0000"
     ]
   },
   "hook:wp-admin/includes/class-wp-posts-list-table.php:restrict_manage_posts": {
-    "rust": "src/admin/posts_list_table_api.rs::WpPostsListTable::extra_tablenav",
+    "rust": "crates/wprs/src/admin/posts_list_table_api.rs::WpPostsListTable::extra_tablenav",
     "cases": [
       "golden:WP_Posts_List_Table::extra_tablenav:0000"
     ]
   },
   "hook:wp-admin/includes/class-wp-posts-list-table.php:the_title": {
-    "rust": "src/admin/nav_menus.rs, wp-includes/wprs-rest/src/templates.rs (dispatches the_title)",
+    "rust": "crates/wprs/src/admin/nav_menus.rs, crates/wprs-rest/src/templates.rs (dispatches the_title)",
     "cases": [
       "admin:nav-menus:create-menu",
       "admin:nav-menus:save-existing-menu",
@@ -167,223 +167,223 @@
     ]
   },
   "hook:wp-admin/includes/class-wp-posts-list-table.php:wp_list_table_show_post_checkbox": {
-    "rust": "src/admin/posts_list_table_api.rs::WpPostsListTable::column_cb",
+    "rust": "crates/wprs/src/admin/posts_list_table_api.rs::WpPostsListTable::column_cb",
     "cases": [
       "golden:WP_Posts_List_Table::column_title:0000"
     ]
   },
   "method:wp-admin/includes/class-wp-posts-list-table.php:WP_Posts_List_Table::__construct": {
-    "rust": "src/admin/posts_list_table_api.rs::WpPostsListTable::construct",
+    "rust": "crates/wprs/src/admin/posts_list_table_api.rs::WpPostsListTable::construct",
     "cases": [
       "golden:WP_Posts_List_Table::__construct:0000"
     ],
     "unverified": "wprs::admin::posts_list_table_api::WpPostsListTable::construct is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-admin/includes/class-wp-posts-list-table.php:WP_Posts_List_Table::_column_title": {
-    "rust": "src/admin/posts_list_table_api.rs::WpPostsListTable::_column_title",
+    "rust": "crates/wprs/src/admin/posts_list_table_api.rs::WpPostsListTable::_column_title",
     "cases": [
       "golden:WP_Posts_List_Table::column_title:0000"
     ]
   },
   "method:wp-admin/includes/class-wp-posts-list-table.php:WP_Posts_List_Table::_display_rows": {
-    "rust": "src/admin/posts_list_table_api.rs::WpPostsListTable::_display_rows",
+    "rust": "crates/wprs/src/admin/posts_list_table_api.rs::WpPostsListTable::_display_rows",
     "cases": [
       "golden:WP_Posts_List_Table::extra_tablenav:0000"
     ]
   },
   "method:wp-admin/includes/class-wp-posts-list-table.php:WP_Posts_List_Table::_display_rows_hierarchical": {
-    "rust": "src/admin/posts_list_table_api.rs::WpPostsListTable::_display_rows_hierarchical",
+    "rust": "crates/wprs/src/admin/posts_list_table_api.rs::WpPostsListTable::_display_rows_hierarchical",
     "cases": [
       "golden:WP_Posts_List_Table::extra_tablenav:0000"
     ]
   },
   "method:wp-admin/includes/class-wp-posts-list-table.php:WP_Posts_List_Table::_page_rows": {
-    "rust": "src/admin/posts_list_table_api.rs::WpPostsListTable::_page_rows",
+    "rust": "crates/wprs/src/admin/posts_list_table_api.rs::WpPostsListTable::_page_rows",
     "cases": [
       "golden:WP_Posts_List_Table::extra_tablenav:0000"
     ],
     "unverified": "wprs::admin::posts_list_table_api::WpPostsListTable::_page_rows is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-admin/includes/class-wp-posts-list-table.php:WP_Posts_List_Table::ajax_user_can": {
-    "rust": "src/admin/posts_list_table_api.rs::WpPostsListTable::ajax_user_can",
+    "rust": "crates/wprs/src/admin/posts_list_table_api.rs::WpPostsListTable::ajax_user_can",
     "cases": [
       "golden:WP_Posts_List_Table::__construct:0000"
     ],
     "unverified": "wprs::admin::posts_list_table_api::WpPostsListTable::ajax_user_can is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-admin/includes/class-wp-posts-list-table.php:WP_Posts_List_Table::categories_dropdown": {
-    "rust": "src/admin/posts_list_table_api.rs::WpPostsListTable::categories_dropdown",
+    "rust": "crates/wprs/src/admin/posts_list_table_api.rs::WpPostsListTable::categories_dropdown",
     "cases": [
       "golden:WP_Posts_List_Table::extra_tablenav:0000"
     ]
   },
   "method:wp-admin/includes/class-wp-posts-list-table.php:WP_Posts_List_Table::column_author": {
-    "rust": "src/admin/posts_list_table_api.rs::WpPostsListTable::column_author",
+    "rust": "crates/wprs/src/admin/posts_list_table_api.rs::WpPostsListTable::column_author",
     "cases": [
       "golden:WP_Posts_List_Table::column_title:0000"
     ]
   },
   "method:wp-admin/includes/class-wp-posts-list-table.php:WP_Posts_List_Table::column_cb": {
-    "rust": "src/admin/posts_list_table_api.rs::WpPostsListTable::column_cb",
+    "rust": "crates/wprs/src/admin/posts_list_table_api.rs::WpPostsListTable::column_cb",
     "cases": [
       "golden:WP_Posts_List_Table::column_title:0000"
     ]
   },
   "method:wp-admin/includes/class-wp-posts-list-table.php:WP_Posts_List_Table::column_comments": {
-    "rust": "src/admin/posts_list_table_api.rs::WpPostsListTable::column_comments",
+    "rust": "crates/wprs/src/admin/posts_list_table_api.rs::WpPostsListTable::column_comments",
     "cases": [
       "golden:WP_Posts_List_Table::column_title:0000"
     ]
   },
   "method:wp-admin/includes/class-wp-posts-list-table.php:WP_Posts_List_Table::column_date": {
-    "rust": "src/admin/posts_list_table_api.rs::WpPostsListTable::column_date",
+    "rust": "crates/wprs/src/admin/posts_list_table_api.rs::WpPostsListTable::column_date",
     "cases": [
       "golden:WP_Posts_List_Table::column_title:0000"
     ]
   },
   "method:wp-admin/includes/class-wp-posts-list-table.php:WP_Posts_List_Table::column_default": {
-    "rust": "src/admin/posts_list_table_api.rs::WpPostsListTable::column_default",
+    "rust": "crates/wprs/src/admin/posts_list_table_api.rs::WpPostsListTable::column_default",
     "cases": [
       "golden:WP_Posts_List_Table::column_title:0000"
     ]
   },
   "method:wp-admin/includes/class-wp-posts-list-table.php:WP_Posts_List_Table::column_title": {
-    "rust": "src/admin/posts_list_table_api.rs::WpPostsListTable::column_title",
+    "rust": "crates/wprs/src/admin/posts_list_table_api.rs::WpPostsListTable::column_title",
     "cases": [
       "golden:WP_Posts_List_Table::column_title:0000"
     ]
   },
   "method:wp-admin/includes/class-wp-posts-list-table.php:WP_Posts_List_Table::current_action": {
-    "rust": "src/admin/posts_list_table_api.rs::WpPostsListTable::current_action",
+    "rust": "crates/wprs/src/admin/posts_list_table_api.rs::WpPostsListTable::current_action",
     "cases": [
       "golden:WP_Posts_List_Table::__construct:0000"
     ],
     "unverified": "wprs::admin::posts_list_table_api::WpPostsListTable::current_action is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-admin/includes/class-wp-posts-list-table.php:WP_Posts_List_Table::display_rows": {
-    "rust": "src/admin/posts_list_table_api.rs::WpPostsListTable::display_rows",
+    "rust": "crates/wprs/src/admin/posts_list_table_api.rs::WpPostsListTable::display_rows",
     "cases": [
       "golden:WP_Posts_List_Table::extra_tablenav:0000"
     ]
   },
   "method:wp-admin/includes/class-wp-posts-list-table.php:WP_Posts_List_Table::extra_tablenav": {
-    "rust": "src/admin/posts_list_table_api.rs::WpPostsListTable::extra_tablenav",
+    "rust": "crates/wprs/src/admin/posts_list_table_api.rs::WpPostsListTable::extra_tablenav",
     "cases": [
       "golden:WP_Posts_List_Table::extra_tablenav:0000"
     ]
   },
   "method:wp-admin/includes/class-wp-posts-list-table.php:WP_Posts_List_Table::formats_dropdown": {
-    "rust": "src/admin/posts_list_table_api.rs::WpPostsListTable::formats_dropdown",
+    "rust": "crates/wprs/src/admin/posts_list_table_api.rs::WpPostsListTable::formats_dropdown",
     "cases": [
       "golden:WP_Posts_List_Table::extra_tablenav:0000"
     ]
   },
   "method:wp-admin/includes/class-wp-posts-list-table.php:WP_Posts_List_Table::get_bulk_actions": {
-    "rust": "src/admin/posts_list_table_api.rs::WpPostsListTable::get_bulk_actions",
+    "rust": "crates/wprs/src/admin/posts_list_table_api.rs::WpPostsListTable::get_bulk_actions",
     "cases": [
       "golden:WP_Posts_List_Table::__construct:0000"
     ],
     "unverified": "wprs::admin::posts_list_table_api::WpPostsListTable::get_bulk_actions is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-admin/includes/class-wp-posts-list-table.php:WP_Posts_List_Table::get_columns": {
-    "rust": "src/admin/posts_list_table_api.rs::WpPostsListTable::get_columns",
+    "rust": "crates/wprs/src/admin/posts_list_table_api.rs::WpPostsListTable::get_columns",
     "cases": [
       "golden:WP_Posts_List_Table::__construct:0000"
     ]
   },
   "method:wp-admin/includes/class-wp-posts-list-table.php:WP_Posts_List_Table::get_default_primary_column_name": {
-    "rust": "src/admin/posts_list_table_api.rs::WpPostsListTable::get_default_primary_column_name",
+    "rust": "crates/wprs/src/admin/posts_list_table_api.rs::WpPostsListTable::get_default_primary_column_name",
     "cases": [
       "golden:WP_Posts_List_Table::__construct:0000"
     ],
     "unverified": "wprs::admin::posts_list_table_api::WpPostsListTable::get_default_primary_column_name is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-admin/includes/class-wp-posts-list-table.php:WP_Posts_List_Table::get_edit_link": {
-    "rust": "src/admin/posts_list_table_api.rs::WpPostsListTable::get_edit_link",
+    "rust": "crates/wprs/src/admin/posts_list_table_api.rs::WpPostsListTable::get_edit_link",
     "cases": [
       "golden:WP_Posts_List_Table::__construct:0000"
     ]
   },
   "method:wp-admin/includes/class-wp-posts-list-table.php:WP_Posts_List_Table::get_no_title_excerpt": {
-    "rust": "src/admin/posts_list_table_api.rs::WpPostsListTable::get_no_title_excerpt",
+    "rust": "crates/wprs/src/admin/posts_list_table_api.rs::WpPostsListTable::get_no_title_excerpt",
     "cases": [
       "golden:WP_Posts_List_Table::column_title:0000"
     ]
   },
   "method:wp-admin/includes/class-wp-posts-list-table.php:WP_Posts_List_Table::get_primary_column_aria_label": {
-    "rust": "src/admin/posts_list_table_api.rs::WpPostsListTable::get_primary_column_aria_label",
+    "rust": "crates/wprs/src/admin/posts_list_table_api.rs::WpPostsListTable::get_primary_column_aria_label",
     "cases": [
       "golden:WP_Posts_List_Table::column_title:0000"
     ],
     "unverified": "wprs::admin::posts_list_table_api::WpPostsListTable::get_primary_column_aria_label is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-admin/includes/class-wp-posts-list-table.php:WP_Posts_List_Table::get_sortable_columns": {
-    "rust": "src/admin/posts_list_table_api.rs::WpPostsListTable::get_sortable_columns",
+    "rust": "crates/wprs/src/admin/posts_list_table_api.rs::WpPostsListTable::get_sortable_columns",
     "cases": [
       "golden:WP_Posts_List_Table::__construct:0000"
     ],
     "unverified": "wprs::admin::posts_list_table_api::WpPostsListTable::get_sortable_columns is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-admin/includes/class-wp-posts-list-table.php:WP_Posts_List_Table::get_table_classes": {
-    "rust": "src/admin/posts_list_table_api.rs::WpPostsListTable::get_table_classes",
+    "rust": "crates/wprs/src/admin/posts_list_table_api.rs::WpPostsListTable::get_table_classes",
     "cases": [
       "golden:WP_Posts_List_Table::__construct:0000"
     ]
   },
   "method:wp-admin/includes/class-wp-posts-list-table.php:WP_Posts_List_Table::get_views": {
-    "rust": "src/admin/posts_list_table_api.rs::WpPostsListTable::get_views",
+    "rust": "crates/wprs/src/admin/posts_list_table_api.rs::WpPostsListTable::get_views",
     "cases": [
       "golden:WP_Posts_List_Table::__construct:0000"
     ]
   },
   "method:wp-admin/includes/class-wp-posts-list-table.php:WP_Posts_List_Table::handle_row_actions": {
-    "rust": "src/admin/posts_list_table_api.rs::WpPostsListTable::handle_row_actions",
+    "rust": "crates/wprs/src/admin/posts_list_table_api.rs::WpPostsListTable::handle_row_actions",
     "cases": [
       "golden:WP_Posts_List_Table::column_title:0000"
     ]
   },
   "method:wp-admin/includes/class-wp-posts-list-table.php:WP_Posts_List_Table::has_items": {
-    "rust": "src/admin/posts_list_table_api.rs::WpPostsListTable::has_items",
+    "rust": "crates/wprs/src/admin/posts_list_table_api.rs::WpPostsListTable::has_items",
     "cases": [
       "golden:WP_Posts_List_Table::__construct:0000"
     ],
     "unverified": "wprs::admin::posts_list_table_api::WpPostsListTable::has_items is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-admin/includes/class-wp-posts-list-table.php:WP_Posts_List_Table::inline_edit": {
-    "rust": "src/admin/edit.rs::inline_edit",
+    "rust": "crates/wprs/src/admin/edit.rs::inline_edit",
     "cases": [
       "admin:screen:administrator:/wp-admin/edit.php"
     ]
   },
   "method:wp-admin/includes/class-wp-posts-list-table.php:WP_Posts_List_Table::is_base_request": {
-    "rust": "src/admin/posts_list_table_api.rs::WpPostsListTable::is_base_request",
+    "rust": "crates/wprs/src/admin/posts_list_table_api.rs::WpPostsListTable::is_base_request",
     "cases": [
       "golden:WP_Posts_List_Table::__construct:0000"
     ],
     "unverified": "wprs::admin::posts_list_table_api::WpPostsListTable::is_base_request is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-admin/includes/class-wp-posts-list-table.php:WP_Posts_List_Table::no_items": {
-    "rust": "src/admin/posts_list_table_api.rs::WpPostsListTable::no_items",
+    "rust": "crates/wprs/src/admin/posts_list_table_api.rs::WpPostsListTable::no_items",
     "cases": [
       "golden:WP_Posts_List_Table::__construct:0000"
     ],
     "unverified": "wprs::admin::posts_list_table_api::WpPostsListTable::no_items is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-admin/includes/class-wp-posts-list-table.php:WP_Posts_List_Table::prepare_items": {
-    "rust": "src/admin/posts_list_table_api.rs::WpPostsListTable::prepare_items",
+    "rust": "crates/wprs/src/admin/posts_list_table_api.rs::WpPostsListTable::prepare_items",
     "cases": [
       "golden:WP_Posts_List_Table::__construct:0000"
     ]
   },
   "method:wp-admin/includes/class-wp-posts-list-table.php:WP_Posts_List_Table::set_hierarchical_display": {
-    "rust": "src/admin/posts_list_table_api.rs::WpPostsListTable::set_hierarchical_display",
+    "rust": "crates/wprs/src/admin/posts_list_table_api.rs::WpPostsListTable::set_hierarchical_display",
     "cases": [
       "golden:WP_Posts_List_Table::__construct:0000"
     ],
     "unverified": "wprs::admin::posts_list_table_api::WpPostsListTable::set_hierarchical_display is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-admin/includes/class-wp-posts-list-table.php:WP_Posts_List_Table::single_row": {
-    "rust": "src/admin/edit.rs::row",
+    "rust": "crates/wprs/src/admin/edit.rs::row",
     "cases": [
       "admin:screen:administrator:/wp-admin/edit.php"
     ]

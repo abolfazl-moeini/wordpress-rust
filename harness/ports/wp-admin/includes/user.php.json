@@ -4,7 +4,7 @@
       "taxonomy-api:user-fonts-dashboard-misc",
       "upgrade-api:user-admin"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::add_user",
+    "rust": "crates/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::add_user",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/user.php:admin_created_user_email": {
@@ -12,7 +12,7 @@
       "taxonomy-api:user-fonts-dashboard-misc",
       "upgrade-api:user-admin"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::admin_created_user_email",
+    "rust": "crates/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::admin_created_user_email",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/user.php:default_password_nag": {
@@ -20,7 +20,7 @@
       "taxonomy-api:user-fonts-dashboard-misc",
       "upgrade-api:user-admin"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::default_password_nag",
+    "rust": "crates/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::default_password_nag",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/user.php:default_password_nag_edit_user": {
@@ -28,14 +28,14 @@
       "taxonomy-api:user-fonts-dashboard-misc",
       "upgrade-api:user-admin"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::default_password_nag_edit_user",
+    "rust": "crates/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::default_password_nag_edit_user",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/user.php:default_password_nag_handler": {
     "cases": [
       "site-editor:check"
     ],
-    "rust": "src/admin/ajax.rs::default_password_nag",
+    "rust": "crates/wprs/src/admin/ajax.rs::default_password_nag",
     "unverified": "The cited case does not exist and the heartbeat fixture does not exercise the nag state change."
   },
   "function:wp-admin/includes/user.php:edit_user": {
@@ -43,21 +43,21 @@
       "admin:users",
       "admin:user-writes"
     ],
-    "rust": "src/admin/user_edit.rs::edit_user"
+    "rust": "crates/wprs/src/admin/user_edit.rs::edit_user"
   },
   "function:wp-admin/includes/user.php:get_editable_roles": {
     "cases": [
       "admin:users",
       "admin:user-writes"
     ],
-    "rust": "src/admin/users.rs::editable_roles"
+    "rust": "crates/wprs/src/admin/users.rs::editable_roles"
   },
   "function:wp-admin/includes/user.php:get_user_to_edit": {
     "cases": [
       "taxonomy-api:user-fonts-dashboard-misc",
       "upgrade-api:user-admin"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::get_user_to_edit",
+    "rust": "crates/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::get_user_to_edit",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/user.php:get_users_drafts": {
@@ -65,7 +65,7 @@
       "taxonomy-api:user-fonts-dashboard-misc",
       "upgrade-api:user-admin"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::get_users_drafts",
+    "rust": "crates/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::get_users_drafts",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/user.php:use_ssl_preference": {
@@ -73,7 +73,7 @@
       "taxonomy-api:user-fonts-dashboard-misc",
       "upgrade-api:user-admin"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::use_ssl_preference",
+    "rust": "crates/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::use_ssl_preference",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/user.php:wp_delete_user": {
@@ -81,7 +81,7 @@
       "taxonomy-api:user-fonts-dashboard-misc",
       "upgrade-api:user-admin"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::wp_delete_user",
+    "rust": "crates/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::wp_delete_user",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/user.php:wp_is_authorize_application_password_request_valid": {
@@ -101,7 +101,7 @@
       "taxonomy-api:user-fonts-dashboard-misc",
       "upgrade-api:user-admin"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::wp_revoke_user",
+    "rust": "crates/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::wp_revoke_user",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/user.php:check_passwords": {
@@ -161,7 +161,7 @@
       "http:rest-users",
       "rest:user-create:preferences"
     ],
-    "rust": "wp-includes/wprs-model/src/user.rs, wp-includes/wprs-rest/src/users_create.rs (dispatches illegal_user_logins)"
+    "rust": "crates/wprs-model/src/user.rs, crates/wprs-rest/src/users_create.rs (dispatches illegal_user_logins)"
   },
   "hook:wp-admin/includes/user.php:post_types_to_delete_with_user": {
     "cases": [

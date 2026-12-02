@@ -1,6 +1,6 @@
 {
   "class:wp-includes/blocks/navigation.php:WP_Navigation_Block_Renderer": {
-    "rust": "wp-includes/wprs-theme/src/navigation.rs (WP_Navigation_Block_Renderer)",
+    "rust": "crates/wprs-theme/src/navigation.rs (WP_Navigation_Block_Renderer)",
     "cases": [
       "theme:dynamic-blocks",
       "site-editor:administrator:navigation-never-ref",
@@ -29,7 +29,7 @@
     ]
   },
   "function:wp-includes/blocks/navigation.php:block_core_navigation_block_contains_core_navigation": {
-    "rust": "src/block_states_editor.rs",
+    "rust": "crates/wprs/src/block_states_editor.rs",
     "cases": [
       "suite:wp_normalize_state_preset_vars"
     ]
@@ -61,21 +61,21 @@
     ]
   },
   "function:wp-includes/blocks/navigation.php:block_core_navigation_from_block_get_post_ids": {
-    "rust": "src/block_helpers.rs::block_core_navigation_from_block_get_post_ids",
+    "rust": "crates/wprs/src/block_helpers.rs::block_core_navigation_from_block_get_post_ids",
     "cases": [
       "suite:block_core_navigation_get_post_ids"
     ],
     "unverified": "wprs::block_helpers::block_core_navigation_from_block_get_post_ids is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/blocks/navigation.php:block_core_navigation_get_classic_menu_fallback": {
-    "rust": "wp-admin/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::block_core_navigation_get_classic_menu_fallback",
+    "rust": "crates/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::block_core_navigation_get_classic_menu_fallback",
     "cases": [
       "taxonomy-api:blocks-view-https-speculative"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/blocks/navigation.php:block_core_navigation_get_classic_menu_fallback_blocks": {
-    "rust": "wp-admin/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::block_core_navigation_get_classic_menu_fallback_blocks",
+    "rust": "crates/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::block_core_navigation_get_classic_menu_fallback_blocks",
     "cases": [
       "taxonomy-api:blocks-view-https-speculative"
     ],
@@ -89,7 +89,7 @@
     ]
   },
   "function:wp-includes/blocks/navigation.php:block_core_navigation_get_inner_blocks_from_unstable_location": {
-    "rust": "wp-admin/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::block_core_navigation_get_inner_blocks_from_unstable_location",
+    "rust": "crates/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::block_core_navigation_get_inner_blocks_from_unstable_location",
     "cases": [
       "taxonomy-api:blocks-view-https-speculative"
     ],
@@ -102,21 +102,21 @@
     ]
   },
   "function:wp-includes/blocks/navigation.php:block_core_navigation_get_menu_items_at_location": {
-    "rust": "wp-admin/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::block_core_navigation_get_menu_items_at_location",
+    "rust": "crates/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::block_core_navigation_get_menu_items_at_location",
     "cases": [
       "taxonomy-api:blocks-view-https-speculative"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/blocks/navigation.php:block_core_navigation_get_most_recently_published_navigation": {
-    "rust": "wp-admin/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::block_core_navigation_get_most_recently_published_navigation",
+    "rust": "crates/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::block_core_navigation_get_most_recently_published_navigation",
     "cases": [
       "taxonomy-api:blocks-view-https-speculative"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/blocks/navigation.php:block_core_navigation_get_post_ids": {
-    "rust": "src/block_helpers.rs::block_core_navigation_get_post_ids",
+    "rust": "crates/wprs/src/block_helpers.rs::block_core_navigation_get_post_ids",
     "cases": [
       "suite:block_core_navigation_get_post_ids"
     ],
@@ -131,7 +131,7 @@
     ]
   },
   "function:wp-includes/blocks/navigation.php:block_core_navigation_maybe_use_classic_menu_fallback": {
-    "rust": "wp-admin/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::block_core_navigation_maybe_use_classic_menu_fallback",
+    "rust": "crates/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::block_core_navigation_maybe_use_classic_menu_fallback",
     "cases": [
       "taxonomy-api:blocks-view-https-speculative"
     ],
@@ -144,7 +144,7 @@
     ]
   },
   "function:wp-includes/blocks/navigation.php:block_core_navigation_parse_blocks_from_menu_items": {
-    "rust": "src/block_helpers.rs::classic_menu_to_blocks",
+    "rust": "crates/wprs/src/block_helpers.rs::classic_menu_to_blocks",
     "cases": [
       "suite:block_core_navigation_parse_blocks_from_menu_items"
     ]
@@ -156,7 +156,7 @@
     ]
   },
   "function:wp-includes/blocks/navigation.php:block_core_navigation_sort_menu_items_by_parent_id": {
-    "rust": "src/core_block_helpers.rs",
+    "rust": "crates/wprs/src/core_block_helpers.rs",
     "cases": [
       "suite:styles_for_block_core_search"
     ],

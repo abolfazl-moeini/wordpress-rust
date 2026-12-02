@@ -8,14 +8,14 @@
     ]
   },
   "hook:wp-includes/class-wp-image-editor-gd.php:image_make_intermediate_size": {
-    "rust": "src/admin/media_hooks_widgets.rs",
+    "rust": "crates/wprs/src/admin/media_hooks_widgets.rs",
     "cases": [
       "taxonomy-api:image-editor-widgets"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/class-wp-image-editor-gd.php:image_save_progressive": {
-    "rust": "src/admin/media_hooks_widgets.rs",
+    "rust": "crates/wprs/src/admin/media_hooks_widgets.rs",
     "cases": [
       "taxonomy-api:image-editor-widgets"
     ],

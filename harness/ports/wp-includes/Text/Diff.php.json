@@ -3,11 +3,11 @@
     "cases": [
       "taxonomy-api:text-diff"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/text_diff_api.rs",
+    "rust": "crates/wprs-admin/src/screens/text_diff_api.rs",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "class:wp-includes/Text/Diff.php:Text_Diff_Op": {
-    "rust": "wp-admin/wprs-admin/src/screens/text_diff_api.rs",
+    "rust": "crates/wprs-admin/src/screens/text_diff_api.rs",
     "cases": [
       "theme:tags-core-classes-batch8",
       "taxonomy-api:text-diff"
@@ -15,7 +15,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "class:wp-includes/Text/Diff.php:Text_Diff_Op_add": {
-    "rust": "wp-admin/wprs-admin/src/screens/text_diff_api.rs",
+    "rust": "crates/wprs-admin/src/screens/text_diff_api.rs",
     "cases": [
       "theme:tags-core-classes-batch8",
       "taxonomy-api:text-diff"
@@ -23,7 +23,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "class:wp-includes/Text/Diff.php:Text_Diff_Op_change": {
-    "rust": "wp-admin/wprs-admin/src/screens/text_diff_api.rs",
+    "rust": "crates/wprs-admin/src/screens/text_diff_api.rs",
     "cases": [
       "theme:tags-core-classes-batch8",
       "taxonomy-api:text-diff"
@@ -31,7 +31,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "class:wp-includes/Text/Diff.php:Text_Diff_Op_copy": {
-    "rust": "wp-admin/wprs-admin/src/screens/text_diff_api.rs",
+    "rust": "crates/wprs-admin/src/screens/text_diff_api.rs",
     "cases": [
       "theme:tags-core-classes-batch8",
       "taxonomy-api:text-diff"
@@ -39,7 +39,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "class:wp-includes/Text/Diff.php:Text_Diff_Op_delete": {
-    "rust": "wp-admin/wprs-admin/src/screens/text_diff_api.rs",
+    "rust": "crates/wprs-admin/src/screens/text_diff_api.rs",
     "cases": [
       "theme:tags-core-classes-batch8",
       "taxonomy-api:text-diff"
@@ -47,7 +47,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "class:wp-includes/Text/Diff.php:Text_MappedDiff": {
-    "rust": "wp-admin/wprs-admin/src/screens/text_diff_api.rs",
+    "rust": "crates/wprs-admin/src/screens/text_diff_api.rs",
     "cases": [
       "theme:tags-core-classes-batch8",
       "taxonomy-api:text-diff"
@@ -55,7 +55,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/Text/Diff.php:Text_Diff::Text_Diff": {
-    "rust": "wp-admin/wprs-admin/src/screens/text_diff_api.rs",
+    "rust": "crates/wprs-admin/src/screens/text_diff_api.rs",
     "cases": [
       "theme:tags-core-classes-batch8",
       "taxonomy-api:text-diff"
@@ -63,7 +63,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/Text/Diff.php:Text_Diff::__construct": {
-    "rust": "wp-admin/wprs-admin/src/screens/text_diff_api.rs",
+    "rust": "crates/wprs-admin/src/screens/text_diff_api.rs",
     "cases": [
       "theme:tags-core-classes-batch8",
       "taxonomy-api:text-diff"
@@ -71,7 +71,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/Text/Diff.php:Text_Diff::_check": {
-    "rust": "wp-admin/wprs-admin/src/screens/text_diff_api.rs",
+    "rust": "crates/wprs-admin/src/screens/text_diff_api.rs",
     "cases": [
       "theme:tags-core-classes-batch8",
       "taxonomy-api:text-diff"
@@ -79,7 +79,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/Text/Diff.php:Text_Diff::_getTempDir": {
-    "rust": "wp-admin/wprs-admin/src/screens/text_diff_api.rs",
+    "rust": "crates/wprs-admin/src/screens/text_diff_api.rs",
     "cases": [
       "theme:tags-core-classes-batch8",
       "taxonomy-api:text-diff"
@@ -87,7 +87,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/Text/Diff.php:Text_Diff::countAddedLines": {
-    "rust": "wp-admin/wprs-admin/src/screens/text_diff_api.rs",
+    "rust": "crates/wprs-admin/src/screens/text_diff_api.rs",
     "cases": [
       "theme:tags-core-classes-batch8",
       "taxonomy-api:text-diff"
@@ -95,7 +95,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/Text/Diff.php:Text_Diff::countDeletedLines": {
-    "rust": "wp-admin/wprs-admin/src/screens/text_diff_api.rs",
+    "rust": "crates/wprs-admin/src/screens/text_diff_api.rs",
     "cases": [
       "theme:tags-core-classes-batch8",
       "taxonomy-api:text-diff"
@@ -103,7 +103,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/Text/Diff.php:Text_Diff::getDiff": {
-    "rust": "wp-admin/wprs-admin/src/screens/text_diff_api.rs",
+    "rust": "crates/wprs-admin/src/screens/text_diff_api.rs",
     "cases": [
       "theme:tags-core-classes-batch8",
       "taxonomy-api:text-diff"
@@ -111,7 +111,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/Text/Diff.php:Text_Diff::getFinal": {
-    "rust": "wp-admin/wprs-admin/src/screens/text_diff_api.rs",
+    "rust": "crates/wprs-admin/src/screens/text_diff_api.rs",
     "cases": [
       "theme:tags-core-classes-batch8",
       "taxonomy-api:text-diff"
@@ -119,7 +119,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/Text/Diff.php:Text_Diff::getOriginal": {
-    "rust": "wp-admin/wprs-admin/src/screens/text_diff_api.rs",
+    "rust": "crates/wprs-admin/src/screens/text_diff_api.rs",
     "cases": [
       "theme:tags-core-classes-batch8",
       "taxonomy-api:text-diff"
@@ -127,7 +127,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/Text/Diff.php:Text_Diff::isEmpty": {
-    "rust": "wp-admin/wprs-admin/src/screens/text_diff_api.rs",
+    "rust": "crates/wprs-admin/src/screens/text_diff_api.rs",
     "cases": [
       "theme:tags-core-classes-batch8",
       "taxonomy-api:text-diff"
@@ -135,7 +135,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/Text/Diff.php:Text_Diff::lcs": {
-    "rust": "wp-admin/wprs-admin/src/screens/text_diff_api.rs",
+    "rust": "crates/wprs-admin/src/screens/text_diff_api.rs",
     "cases": [
       "theme:tags-core-classes-batch8",
       "taxonomy-api:text-diff"
@@ -143,7 +143,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/Text/Diff.php:Text_Diff::reverse": {
-    "rust": "wp-admin/wprs-admin/src/screens/text_diff_api.rs",
+    "rust": "crates/wprs-admin/src/screens/text_diff_api.rs",
     "cases": [
       "theme:tags-core-classes-batch8",
       "taxonomy-api:text-diff"
@@ -151,7 +151,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/Text/Diff.php:Text_Diff::trimNewlines": {
-    "rust": "wp-admin/wprs-admin/src/screens/text_diff_api.rs",
+    "rust": "crates/wprs-admin/src/screens/text_diff_api.rs",
     "cases": [
       "theme:tags-core-classes-batch8",
       "taxonomy-api:text-diff"
@@ -159,7 +159,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/Text/Diff.php:Text_Diff_Op::nfinal": {
-    "rust": "wp-admin/wprs-admin/src/screens/text_diff_api.rs",
+    "rust": "crates/wprs-admin/src/screens/text_diff_api.rs",
     "cases": [
       "theme:tags-core-classes-batch8",
       "taxonomy-api:text-diff"
@@ -167,7 +167,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/Text/Diff.php:Text_Diff_Op::norig": {
-    "rust": "wp-admin/wprs-admin/src/screens/text_diff_api.rs",
+    "rust": "crates/wprs-admin/src/screens/text_diff_api.rs",
     "cases": [
       "theme:tags-core-classes-batch8",
       "taxonomy-api:text-diff"
@@ -175,7 +175,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/Text/Diff.php:Text_Diff_Op::reverse": {
-    "rust": "wp-admin/wprs-admin/src/screens/text_diff_api.rs",
+    "rust": "crates/wprs-admin/src/screens/text_diff_api.rs",
     "cases": [
       "theme:tags-core-classes-batch8",
       "taxonomy-api:text-diff"
@@ -183,7 +183,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/Text/Diff.php:Text_Diff_Op_add::Text_Diff_Op_add": {
-    "rust": "wp-admin/wprs-admin/src/screens/text_diff_api.rs",
+    "rust": "crates/wprs-admin/src/screens/text_diff_api.rs",
     "cases": [
       "theme:tags-core-classes-batch8",
       "taxonomy-api:text-diff"
@@ -191,7 +191,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/Text/Diff.php:Text_Diff_Op_add::__construct": {
-    "rust": "wp-admin/wprs-admin/src/screens/text_diff_api.rs",
+    "rust": "crates/wprs-admin/src/screens/text_diff_api.rs",
     "cases": [
       "theme:tags-core-classes-batch8",
       "taxonomy-api:text-diff"
@@ -199,7 +199,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/Text/Diff.php:Text_Diff_Op_add::reverse": {
-    "rust": "wp-admin/wprs-admin/src/screens/text_diff_api.rs",
+    "rust": "crates/wprs-admin/src/screens/text_diff_api.rs",
     "cases": [
       "theme:tags-core-classes-batch8",
       "taxonomy-api:text-diff"
@@ -207,7 +207,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/Text/Diff.php:Text_Diff_Op_change::Text_Diff_Op_change": {
-    "rust": "wp-admin/wprs-admin/src/screens/text_diff_api.rs",
+    "rust": "crates/wprs-admin/src/screens/text_diff_api.rs",
     "cases": [
       "theme:tags-core-classes-batch8",
       "taxonomy-api:text-diff"
@@ -215,7 +215,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/Text/Diff.php:Text_Diff_Op_change::__construct": {
-    "rust": "wp-admin/wprs-admin/src/screens/text_diff_api.rs",
+    "rust": "crates/wprs-admin/src/screens/text_diff_api.rs",
     "cases": [
       "theme:tags-core-classes-batch8",
       "taxonomy-api:text-diff"
@@ -223,7 +223,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/Text/Diff.php:Text_Diff_Op_change::reverse": {
-    "rust": "wp-admin/wprs-admin/src/screens/text_diff_api.rs",
+    "rust": "crates/wprs-admin/src/screens/text_diff_api.rs",
     "cases": [
       "theme:tags-core-classes-batch8",
       "taxonomy-api:text-diff"
@@ -231,7 +231,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/Text/Diff.php:Text_Diff_Op_copy::Text_Diff_Op_copy": {
-    "rust": "wp-admin/wprs-admin/src/screens/text_diff_api.rs",
+    "rust": "crates/wprs-admin/src/screens/text_diff_api.rs",
     "cases": [
       "theme:tags-core-classes-batch8",
       "taxonomy-api:text-diff"
@@ -239,7 +239,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/Text/Diff.php:Text_Diff_Op_copy::__construct": {
-    "rust": "wp-admin/wprs-admin/src/screens/text_diff_api.rs",
+    "rust": "crates/wprs-admin/src/screens/text_diff_api.rs",
     "cases": [
       "theme:tags-core-classes-batch8",
       "taxonomy-api:text-diff"
@@ -247,7 +247,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/Text/Diff.php:Text_Diff_Op_copy::reverse": {
-    "rust": "wp-admin/wprs-admin/src/screens/text_diff_api.rs",
+    "rust": "crates/wprs-admin/src/screens/text_diff_api.rs",
     "cases": [
       "theme:tags-core-classes-batch8",
       "taxonomy-api:text-diff"
@@ -255,7 +255,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/Text/Diff.php:Text_Diff_Op_delete::Text_Diff_Op_delete": {
-    "rust": "wp-admin/wprs-admin/src/screens/text_diff_api.rs",
+    "rust": "crates/wprs-admin/src/screens/text_diff_api.rs",
     "cases": [
       "theme:tags-core-classes-batch8",
       "taxonomy-api:text-diff"
@@ -263,7 +263,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/Text/Diff.php:Text_Diff_Op_delete::__construct": {
-    "rust": "wp-admin/wprs-admin/src/screens/text_diff_api.rs",
+    "rust": "crates/wprs-admin/src/screens/text_diff_api.rs",
     "cases": [
       "theme:tags-core-classes-batch8",
       "taxonomy-api:text-diff"
@@ -271,7 +271,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/Text/Diff.php:Text_Diff_Op_delete::reverse": {
-    "rust": "wp-admin/wprs-admin/src/screens/text_diff_api.rs",
+    "rust": "crates/wprs-admin/src/screens/text_diff_api.rs",
     "cases": [
       "theme:tags-core-classes-batch8",
       "taxonomy-api:text-diff"
@@ -279,7 +279,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/Text/Diff.php:Text_MappedDiff::Text_MappedDiff": {
-    "rust": "wp-admin/wprs-admin/src/screens/text_diff_api.rs",
+    "rust": "crates/wprs-admin/src/screens/text_diff_api.rs",
     "cases": [
       "theme:tags-core-classes-batch8",
       "taxonomy-api:text-diff"
@@ -287,7 +287,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/Text/Diff.php:Text_MappedDiff::__construct": {
-    "rust": "wp-admin/wprs-admin/src/screens/text_diff_api.rs",
+    "rust": "crates/wprs-admin/src/screens/text_diff_api.rs",
     "cases": [
       "theme:tags-core-classes-batch8",
       "taxonomy-api:text-diff"

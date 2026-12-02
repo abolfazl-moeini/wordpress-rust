@@ -27,13 +27,13 @@
     "cases": [
       "taxonomy-api:embed-functions"
     ],
-    "rust": "src/embed_helpers.rs::with_oembed_object"
+    "rust": "crates/wprs/src/embed_helpers.rs::with_oembed_object"
   },
   "function:wp-includes/embed.php:enqueue_embed_scripts": {
     "cases": [
       "suite:print_embed_sharing_button"
     ],
-    "rust": "src/embed_template.rs::enqueue_embed_scripts"
+    "rust": "crates/wprs/src/embed_template.rs::enqueue_embed_scripts"
   },
   "function:wp-includes/embed.php:get_oembed_endpoint_url": {
     "cases": [
@@ -67,7 +67,7 @@
     "cases": [
       "http:home"
     ],
-    "rust": "wp-includes/wprs-theme/src/page.rs::post_embed_html_for"
+    "rust": "crates/wprs-theme/src/page.rs::post_embed_html_for"
   },
   "function:wp-includes/embed.php:get_post_embed_url": {
     "cases": [
@@ -79,7 +79,7 @@
     "cases": [
       "suite:print_embed_sharing_button"
     ],
-    "rust": "src/embed_template.rs::print_embed_comments_button"
+    "rust": "crates/wprs/src/embed_template.rs::print_embed_comments_button"
   },
   "function:wp-includes/embed.php:print_embed_scripts": {
     "cases": [
@@ -91,83 +91,83 @@
     "cases": [
       "suite:print_embed_sharing_button"
     ],
-    "rust": "src/embed_template.rs::print_embed_sharing_button",
+    "rust": "crates/wprs/src/embed_template.rs::print_embed_sharing_button",
     "unverified": "wprs::embed_template::print_embed_sharing_button is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/embed.php:print_embed_sharing_dialog": {
     "cases": [
       "taxonomy-api:embed-functions"
     ],
-    "rust": "src/embed_template.rs::print_embed_sharing_dialog"
+    "rust": "crates/wprs/src/embed_template.rs::print_embed_sharing_dialog"
   },
   "function:wp-includes/embed.php:the_embed_site_title": {
     "cases": [
       "suite:print_embed_sharing_button"
     ],
-    "rust": "src/embed_template.rs::the_embed_site_title"
+    "rust": "crates/wprs/src/embed_template.rs::the_embed_site_title"
   },
   "function:wp-includes/embed.php:the_excerpt_embed": {
     "cases": [
       "suite:print_embed_sharing_button"
     ],
-    "rust": "src/embed_template.rs::the_excerpt_embed"
+    "rust": "crates/wprs/src/embed_template.rs::the_excerpt_embed"
   },
   "function:wp-includes/embed.php:wp_embed_defaults": {
     "cases": [
       "suite:wp_embed_defaults"
     ],
-    "rust": "src/embed_helpers.rs::wp_embed_defaults"
+    "rust": "crates/wprs/src/embed_helpers.rs::wp_embed_defaults"
   },
   "function:wp-includes/embed.php:wp_embed_excerpt_attachment": {
     "cases": [
       "taxonomy-api:embed-functions"
     ],
-    "rust": "src/embed_template.rs::wp_embed_excerpt_attachment",
+    "rust": "crates/wprs/src/embed_template.rs::wp_embed_excerpt_attachment",
     "unverified": "wprs::embed_template::wp_embed_excerpt_attachment is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/embed.php:wp_embed_excerpt_more": {
     "cases": [
       "suite:print_embed_sharing_button"
     ],
-    "rust": "src/embed_template.rs::wp_embed_excerpt_more"
+    "rust": "crates/wprs/src/embed_template.rs::wp_embed_excerpt_more"
   },
   "function:wp-includes/embed.php:wp_embed_handler_audio": {
     "cases": [
       "suite:WP_Embed::get_embed_handler_html"
     ],
-    "rust": "src/embed_helpers.rs::wp_embed_handler_audio"
+    "rust": "crates/wprs/src/embed_helpers.rs::wp_embed_handler_audio"
   },
   "function:wp-includes/embed.php:wp_embed_handler_video": {
     "cases": [
       "suite:WP_Embed::get_embed_handler_html"
     ],
-    "rust": "src/embed_helpers.rs::wp_embed_handler_video"
+    "rust": "crates/wprs/src/embed_helpers.rs::wp_embed_handler_video"
   },
   "function:wp-includes/embed.php:wp_embed_handler_youtube": {
     "cases": [
       "taxonomy-api:embed-functions"
     ],
-    "rust": "src/embed_helpers.rs::wp_embed_handler_youtube",
+    "rust": "crates/wprs/src/embed_helpers.rs::wp_embed_handler_youtube",
     "unverified": "wprs::embed_helpers::wp_embed_handler_youtube is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/embed.php:wp_embed_register_handler": {
     "cases": [
       "suite:WP_Embed::get_embed_handler_html"
     ],
-    "rust": "src/embed_helpers.rs::WpEmbed::register_handler"
+    "rust": "crates/wprs/src/embed_helpers.rs::WpEmbed::register_handler"
   },
   "function:wp-includes/embed.php:wp_embed_unregister_handler": {
     "cases": [
       "suite:WP_Embed::get_embed_handler_html"
     ],
-    "rust": "src/embed_helpers.rs::WpEmbed::unregister_handler",
+    "rust": "crates/wprs/src/embed_helpers.rs::WpEmbed::unregister_handler",
     "unverified": "wprs::embed_helpers::WpEmbed::unregister_handler is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/embed.php:wp_enqueue_embed_styles": {
     "cases": [
       "taxonomy-api:embed-functions"
     ],
-    "rust": "src/embed_template.rs::wp_enqueue_embed_styles",
+    "rust": "crates/wprs/src/embed_template.rs::wp_enqueue_embed_styles",
     "unverified": "wprs::embed_template::wp_enqueue_embed_styles is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/embed.php:wp_filter_oembed_iframe_title_attribute": {
@@ -200,7 +200,7 @@
     "cases": [
       "taxonomy-api:embed-functions"
     ],
-    "rust": "src/embed_helpers.rs::wp_maybe_load_embeds"
+    "rust": "crates/wprs/src/embed_helpers.rs::wp_maybe_load_embeds"
   },
   "function:wp-includes/embed.php:wp_oembed_add_discovery_links": {
     "cases": [
@@ -213,7 +213,7 @@
     "cases": [
       "suite:print_embed_sharing_button"
     ],
-    "rust": "src/embed_template.rs::wp_oembed_add_host_js"
+    "rust": "crates/wprs/src/embed_template.rs::wp_oembed_add_host_js"
   },
   "function:wp-includes/embed.php:wp_oembed_add_provider": {
     "cases": [
@@ -244,7 +244,7 @@
     "cases": [
       "taxonomy-api:embed-functions"
     ],
-    "rust": "src/embed_helpers.rs::wp_oembed_register_route",
+    "rust": "crates/wprs/src/embed_helpers.rs::wp_oembed_register_route",
     "unverified": "wprs::embed_helpers::wp_oembed_register_route is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/embed.php:wp_oembed_remove_provider": {
@@ -258,7 +258,7 @@
     "cases": [
       "suite:wp_embed_defaults"
     ],
-    "rust": "src/embed_helpers.rs::wp_embed_defaults"
+    "rust": "crates/wprs/src/embed_helpers.rs::wp_embed_defaults"
   },
   "hook:wp-includes/embed.php:embed_html": {
     "cases": [
@@ -270,19 +270,19 @@
     "cases": [
       "suite:print_embed_sharing_button"
     ],
-    "rust": "src/embed_template.rs::the_embed_site_title"
+    "rust": "crates/wprs/src/embed_template.rs::the_embed_site_title"
   },
   "hook:wp-includes/embed.php:enqueue_embed_scripts": {
     "cases": [
       "suite:print_embed_sharing_button"
     ],
-    "rust": "src/embed_template.rs::enqueue_embed_scripts"
+    "rust": "crates/wprs/src/embed_template.rs::enqueue_embed_scripts"
   },
   "hook:wp-includes/embed.php:load_default_embeds": {
     "cases": [
       "taxonomy-api:embed-functions"
     ],
-    "rust": "src/embed_helpers.rs::wp_maybe_load_embeds"
+    "rust": "crates/wprs/src/embed_helpers.rs::wp_maybe_load_embeds"
   },
   "hook:wp-includes/embed.php:oembed_discovery_links": {
     "cases": [
@@ -330,37 +330,37 @@
     "cases": [
       "suite:print_embed_sharing_button"
     ],
-    "rust": "src/embed_template.rs::the_excerpt_embed"
+    "rust": "crates/wprs/src/embed_template.rs::the_excerpt_embed"
   },
   "hook:wp-includes/embed.php:wp_audio_embed_handler": {
     "cases": [
       "taxonomy-api:embed-functions"
     ],
-    "rust": "src/embed_helpers.rs::wp_maybe_load_embeds"
+    "rust": "crates/wprs/src/embed_helpers.rs::wp_maybe_load_embeds"
   },
   "hook:wp-includes/embed.php:wp_embed_handler_audio": {
     "cases": [
       "suite:WP_Embed::get_embed_handler_html"
     ],
-    "rust": "src/embed_helpers.rs::wp_embed_handler_audio"
+    "rust": "crates/wprs/src/embed_helpers.rs::wp_embed_handler_audio"
   },
   "hook:wp-includes/embed.php:wp_embed_handler_video": {
     "cases": [
       "suite:WP_Embed::get_embed_handler_html"
     ],
-    "rust": "src/embed_helpers.rs::wp_embed_handler_video"
+    "rust": "crates/wprs/src/embed_helpers.rs::wp_embed_handler_video"
   },
   "hook:wp-includes/embed.php:wp_embed_handler_youtube": {
     "cases": [
       "taxonomy-api:embed-functions"
     ],
-    "rust": "src/embed_helpers.rs::wp_embed_handler_youtube",
+    "rust": "crates/wprs/src/embed_helpers.rs::wp_embed_handler_youtube",
     "unverified": "wprs::embed_helpers::wp_embed_handler_youtube is linked with the harness commands and absent from the app-only build."
   },
   "hook:wp-includes/embed.php:wp_video_embed_handler": {
     "cases": [
       "taxonomy-api:embed-functions"
     ],
-    "rust": "src/embed_helpers.rs::wp_maybe_load_embeds"
+    "rust": "crates/wprs/src/embed_helpers.rs::wp_maybe_load_embeds"
   }
 }

@@ -8,7 +8,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/connectors.php:_wp_connectors_get_connector_script_module_data": {
-    "rust": "src/admin/boot_pages.rs (connectors_script_module_data for default built-in connectors)",
+    "rust": "crates/wprs/src/admin/boot_pages.rs (connectors_script_module_data for default built-in connectors)",
     "cases": [
       "admin:core"
     ]
@@ -30,7 +30,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/connectors.php:_wp_connectors_mask_api_key": {
-    "rust": "src/admin/options.rs (mask_api_key)",
+    "rust": "crates/wprs/src/admin/options.rs (mask_api_key)",
     "cases": [
       "admin:settings"
     ]

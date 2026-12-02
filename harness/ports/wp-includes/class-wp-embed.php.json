@@ -10,43 +10,43 @@
     "cases": [
       "taxonomy-api:oembed-classes"
     ],
-    "rust": "src/embed_helpers.rs::WpEmbed::cache_oembed"
+    "rust": "crates/wprs/src/embed_helpers.rs::WpEmbed::cache_oembed"
   },
   "hook:wp-includes/class-wp-embed.php:embed_handler_html": {
     "cases": [
       "suite:WP_Embed::get_embed_handler_html"
     ],
-    "rust": "src/embed_helpers.rs::WpEmbed::get_embed_handler_html"
+    "rust": "crates/wprs/src/embed_helpers.rs::WpEmbed::get_embed_handler_html"
   },
   "hook:wp-includes/class-wp-embed.php:embed_maybe_make_link": {
     "cases": [
       "suite:WP_Embed::get_embed_handler_html"
     ],
-    "rust": "src/embed_helpers.rs::WpEmbed::maybe_make_link"
+    "rust": "crates/wprs/src/embed_helpers.rs::WpEmbed::maybe_make_link"
   },
   "hook:wp-includes/class-wp-embed.php:embed_oembed_discover": {
     "cases": [
       "taxonomy-api:oembed-classes"
     ],
-    "rust": "src/embed_helpers.rs::WpEmbed::shortcode"
+    "rust": "crates/wprs/src/embed_helpers.rs::WpEmbed::shortcode"
   },
   "hook:wp-includes/class-wp-embed.php:embed_oembed_html": {
     "cases": [
       "taxonomy-api:oembed-classes"
     ],
-    "rust": "src/embed_helpers.rs::WpEmbed::shortcode"
+    "rust": "crates/wprs/src/embed_helpers.rs::WpEmbed::shortcode"
   },
   "hook:wp-includes/class-wp-embed.php:oembed_ttl": {
     "cases": [
       "taxonomy-api:oembed-classes"
     ],
-    "rust": "src/embed_helpers.rs::WpEmbed::shortcode"
+    "rust": "crates/wprs/src/embed_helpers.rs::WpEmbed::shortcode"
   },
   "method:wp-includes/class-wp-embed.php:WP_Embed::__construct": {
     "cases": [
       "taxonomy-api:oembed-classes"
     ],
-    "rust": "src/embed_helpers.rs::WpEmbed::construct",
+    "rust": "crates/wprs/src/embed_helpers.rs::WpEmbed::construct",
     "unverified": "wprs::embed_helpers::WpEmbed::construct is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wp-embed.php:WP_Embed::autoembed": {
@@ -74,45 +74,45 @@
     "cases": [
       "taxonomy-api:oembed-classes"
     ],
-    "rust": "src/embed_helpers.rs::WpEmbed::delete_oembed_caches",
+    "rust": "crates/wprs/src/embed_helpers.rs::WpEmbed::delete_oembed_caches",
     "unverified": "wprs::embed_helpers::WpEmbed::delete_oembed_caches is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wp-embed.php:WP_Embed::find_oembed_post_id": {
     "cases": [
       "taxonomy-api:oembed-classes"
     ],
-    "rust": "src/embed_helpers.rs::WpEmbed::find_oembed_post_id"
+    "rust": "crates/wprs/src/embed_helpers.rs::WpEmbed::find_oembed_post_id"
   },
   "method:wp-includes/class-wp-embed.php:WP_Embed::get_embed_handler_html": {
     "cases": [
       "suite:WP_Embed::get_embed_handler_html"
     ],
-    "rust": "src/embed_helpers.rs::WpEmbed::get_embed_handler_html"
+    "rust": "crates/wprs/src/embed_helpers.rs::WpEmbed::get_embed_handler_html"
   },
   "method:wp-includes/class-wp-embed.php:WP_Embed::maybe_make_link": {
     "cases": [
       "suite:WP_Embed::get_embed_handler_html"
     ],
-    "rust": "src/embed_helpers.rs::WpEmbed::maybe_make_link"
+    "rust": "crates/wprs/src/embed_helpers.rs::WpEmbed::maybe_make_link"
   },
   "method:wp-includes/class-wp-embed.php:WP_Embed::maybe_run_ajax_cache": {
     "cases": [
       "taxonomy-api:oembed-classes"
     ],
-    "rust": "src/embed_helpers.rs::WpEmbed::maybe_run_ajax_cache",
+    "rust": "crates/wprs/src/embed_helpers.rs::WpEmbed::maybe_run_ajax_cache",
     "unverified": "wprs::embed_helpers::WpEmbed::maybe_run_ajax_cache is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wp-embed.php:WP_Embed::register_handler": {
     "cases": [
       "suite:WP_Embed::get_embed_handler_html"
     ],
-    "rust": "src/embed_helpers.rs::WpEmbed::register_handler"
+    "rust": "crates/wprs/src/embed_helpers.rs::WpEmbed::register_handler"
   },
   "method:wp-includes/class-wp-embed.php:WP_Embed::run_shortcode": {
     "cases": [
       "taxonomy-api:oembed-classes"
     ],
-    "rust": "src/embed_helpers.rs::WpEmbed::run_shortcode"
+    "rust": "crates/wprs/src/embed_helpers.rs::WpEmbed::run_shortcode"
   },
   "method:wp-includes/class-wp-embed.php:WP_Embed::shortcode": {
     "cases": [
@@ -125,7 +125,7 @@
     "cases": [
       "suite:WP_Embed::get_embed_handler_html"
     ],
-    "rust": "src/embed_helpers.rs::WpEmbed::unregister_handler",
+    "rust": "crates/wprs/src/embed_helpers.rs::WpEmbed::unregister_handler",
     "unverified": "wprs::embed_helpers::WpEmbed::unregister_handler is linked with the harness commands and absent from the app-only build."
   }
 }

@@ -66,7 +66,7 @@
     ]
   },
   "function:wp-includes/global-styles-and-settings.php:wp_theme_has_theme_json": {
-    "rust": "wp-includes/wprs-blocks/src/render.rs::theme_has_theme_json",
+    "rust": "crates/wprs-blocks/src/render.rs::theme_has_theme_json",
     "cases": [
       "suite:do_blocks",
       "theme:global-helpers"

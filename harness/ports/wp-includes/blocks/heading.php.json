@@ -1,6 +1,6 @@
 {
   "function:wp-includes/blocks/heading.php:block_core_heading_render": {
-    "rust": "src/block_helpers.rs::block_core_heading_render",
+    "rust": "crates/wprs/src/block_helpers.rs::block_core_heading_render",
     "cases": [
       "suite:block_core_heading_render"
     ],

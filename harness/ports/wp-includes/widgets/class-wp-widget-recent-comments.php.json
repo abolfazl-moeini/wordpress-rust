@@ -1,6 +1,6 @@
 {
   "class:wp-includes/widgets/class-wp-widget-recent-comments.php:WP_Widget_Recent_Comments": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs",
     "cases": [
       "taxonomy-api:core-final-remaining-classes-hooks",
       "theme:tags-core-classes-batch4"
@@ -47,7 +47,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/widgets/class-wp-widget-recent-comments.php:WP_Widget_Recent_Comments::flush_widget_cache": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs",
     "cases": [
       "taxonomy-api:core-final-remaining-classes-hooks",
       "theme:tags-core-classes-batch4"
@@ -61,7 +61,7 @@
     ]
   },
   "method:wp-includes/widgets/class-wp-widget-recent-comments.php:WP_Widget_Recent_Comments::recent_comments_style": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs",
     "cases": [
       "taxonomy-api:core-final-remaining-classes-hooks",
       "theme:tags-core-classes-batch4"

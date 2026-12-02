@@ -13,126 +13,126 @@
     ]
   },
   "hook:wp-includes/rest-api/endpoints/class-wp-rest-terms-controller.php:dynamic: \"rest_after_insert_{$this->taxonomy}\"": {
-    "rust": "wp-includes/wprs-rest/src/taxonomy_controllers.rs",
+    "rust": "crates/wprs-rest/src/taxonomy_controllers.rs",
     "cases": [
       "taxonomy-api:rest-taxonomies-terms"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/rest-api/endpoints/class-wp-rest-terms-controller.php:dynamic: \"rest_delete_{$this->taxonomy}\"": {
-    "rust": "wp-includes/wprs-rest/src/taxonomy_controllers.rs",
+    "rust": "crates/wprs-rest/src/taxonomy_controllers.rs",
     "cases": [
       "taxonomy-api:rest-taxonomies-terms"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/rest-api/endpoints/class-wp-rest-terms-controller.php:dynamic: \"rest_insert_{$this->taxonomy}\"": {
-    "rust": "wp-includes/wprs-rest/src/taxonomy_controllers.rs",
+    "rust": "crates/wprs-rest/src/taxonomy_controllers.rs",
     "cases": [
       "taxonomy-api:rest-taxonomies-terms"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/rest-api/endpoints/class-wp-rest-terms-controller.php:dynamic: \"rest_pre_insert_{$this->taxonomy}\"": {
-    "rust": "wp-includes/wprs-rest/src/taxonomy_controllers.rs",
+    "rust": "crates/wprs-rest/src/taxonomy_controllers.rs",
     "cases": [
       "taxonomy-api:rest-taxonomies-terms"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/rest-api/endpoints/class-wp-rest-terms-controller.php:dynamic: \"rest_prepare_{$this->taxonomy}\"": {
-    "rust": "wp-includes/wprs-rest/src/taxonomy_controllers.rs",
+    "rust": "crates/wprs-rest/src/taxonomy_controllers.rs",
     "cases": [
       "taxonomy-api:rest-taxonomies-terms"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/rest-api/endpoints/class-wp-rest-terms-controller.php:dynamic: \"rest_{$this->taxonomy}_collection_params\"": {
-    "rust": "wp-includes/wprs-rest/src/taxonomy_controllers.rs",
+    "rust": "crates/wprs-rest/src/taxonomy_controllers.rs",
     "cases": [
       "taxonomy-api:rest-taxonomies-terms"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/rest-api/endpoints/class-wp-rest-terms-controller.php:dynamic: \"rest_{$this->taxonomy}_query\"": {
-    "rust": "wp-includes/wprs-rest/src/taxonomy_controllers.rs",
+    "rust": "crates/wprs-rest/src/taxonomy_controllers.rs",
     "cases": [
       "taxonomy-api:rest-taxonomies-terms"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-terms-controller.php:WP_REST_Terms_Controller::__construct": {
-    "rust": "wp-includes/wprs-rest/src/taxonomy_controllers.rs",
+    "rust": "crates/wprs-rest/src/taxonomy_controllers.rs",
     "cases": [
       "taxonomy-api:rest-taxonomies-terms"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-terms-controller.php:WP_REST_Terms_Controller::check_is_taxonomy_allowed": {
-    "rust": "wp-includes/wprs-rest/src/taxonomy_controllers.rs",
+    "rust": "crates/wprs-rest/src/taxonomy_controllers.rs",
     "cases": [
       "taxonomy-api:rest-taxonomies-terms"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-terms-controller.php:WP_REST_Terms_Controller::check_read_terms_permission_for_post": {
-    "rust": "wp-includes/wprs-rest/src/terms.rs::check_read_terms_permission_for_post",
+    "rust": "crates/wprs-rest/src/terms.rs::check_read_terms_permission_for_post",
     "cases": [
       "http:rest-categories",
       "http:rest-tags"
     ]
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-terms-controller.php:WP_REST_Terms_Controller::create_item": {
-    "rust": "wp-includes/wprs-rest/src/taxonomy_controllers.rs",
+    "rust": "crates/wprs-rest/src/taxonomy_controllers.rs",
     "cases": [
       "taxonomy-api:rest-taxonomies-terms"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-terms-controller.php:WP_REST_Terms_Controller::create_item_permissions_check": {
-    "rust": "wp-includes/wprs-rest/src/taxonomy_controllers.rs",
+    "rust": "crates/wprs-rest/src/taxonomy_controllers.rs",
     "cases": [
       "taxonomy-api:rest-taxonomies-terms"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-terms-controller.php:WP_REST_Terms_Controller::delete_item": {
-    "rust": "wp-includes/wprs-rest/src/taxonomy_controllers.rs",
+    "rust": "crates/wprs-rest/src/taxonomy_controllers.rs",
     "cases": [
       "taxonomy-api:rest-taxonomies-terms"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-terms-controller.php:WP_REST_Terms_Controller::delete_item_permissions_check": {
-    "rust": "wp-includes/wprs-rest/src/taxonomy_controllers.rs",
+    "rust": "crates/wprs-rest/src/taxonomy_controllers.rs",
     "cases": [
       "taxonomy-api:rest-taxonomies-terms"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-terms-controller.php:WP_REST_Terms_Controller::get_collection_params": {
-    "rust": "wp-includes/wprs-rest/src/taxonomy_controllers.rs",
+    "rust": "crates/wprs-rest/src/taxonomy_controllers.rs",
     "cases": [
       "taxonomy-api:rest-taxonomies-terms"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-terms-controller.php:WP_REST_Terms_Controller::get_item": {
-    "rust": "wp-includes/wprs-rest/src/taxonomy_controllers.rs",
+    "rust": "crates/wprs-rest/src/taxonomy_controllers.rs",
     "cases": [
       "taxonomy-api:rest-taxonomies-terms"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-terms-controller.php:WP_REST_Terms_Controller::get_item_permissions_check": {
-    "rust": "wp-includes/wprs-rest/src/taxonomy_controllers.rs",
+    "rust": "crates/wprs-rest/src/taxonomy_controllers.rs",
     "cases": [
       "taxonomy-api:rest-taxonomies-terms"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-terms-controller.php:WP_REST_Terms_Controller::get_item_schema": {
-    "rust": "wp-includes/wprs-rest/src/taxonomy_controllers.rs",
+    "rust": "crates/wprs-rest/src/taxonomy_controllers.rs",
     "cases": [
       "taxonomy-api:rest-taxonomies-terms"
     ],
@@ -179,14 +179,14 @@
     ]
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-terms-controller.php:WP_REST_Terms_Controller::get_term": {
-    "rust": "wp-includes/wprs-rest/src/taxonomy_controllers.rs",
+    "rust": "crates/wprs-rest/src/taxonomy_controllers.rs",
     "cases": [
       "taxonomy-api:rest-taxonomies-terms"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-terms-controller.php:WP_REST_Terms_Controller::prepare_item_for_database": {
-    "rust": "wp-includes/wprs-rest/src/taxonomy_controllers.rs",
+    "rust": "crates/wprs-rest/src/taxonomy_controllers.rs",
     "cases": [
       "taxonomy-api:rest-taxonomies-terms"
     ],
@@ -219,21 +219,21 @@
     ]
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-terms-controller.php:WP_REST_Terms_Controller::register_routes": {
-    "rust": "wp-includes/wprs-rest/src/taxonomy_controllers.rs",
+    "rust": "crates/wprs-rest/src/taxonomy_controllers.rs",
     "cases": [
       "taxonomy-api:rest-taxonomies-terms"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-terms-controller.php:WP_REST_Terms_Controller::update_item": {
-    "rust": "wp-includes/wprs-rest/src/taxonomy_controllers.rs",
+    "rust": "crates/wprs-rest/src/taxonomy_controllers.rs",
     "cases": [
       "taxonomy-api:rest-taxonomies-terms"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-terms-controller.php:WP_REST_Terms_Controller::update_item_permissions_check": {
-    "rust": "wp-includes/wprs-rest/src/taxonomy_controllers.rs",
+    "rust": "crates/wprs-rest/src/taxonomy_controllers.rs",
     "cases": [
       "taxonomy-api:rest-taxonomies-terms"
     ],

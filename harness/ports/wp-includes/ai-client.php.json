@@ -1,6 +1,6 @@
 {
   "function:wp-includes/ai-client.php:wp_ai_client_prompt": {
-    "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::wp_ai_client_prompt",
+    "rust": "crates/wprs-admin/src/screens/final_small_files_functions_api.rs::wp_ai_client_prompt",
     "cases": [
       "taxonomy-api:final-small-files-functions",
       "theme:tags-core-classes-batch16"
@@ -8,7 +8,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/ai-client.php:wp_supports_ai": {
-    "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::wp_supports_ai",
+    "rust": "crates/wprs-admin/src/screens/final_small_files_functions_api.rs::wp_supports_ai",
     "cases": [
       "taxonomy-api:final-small-files-functions",
       "theme:tags-core-classes-batch16"

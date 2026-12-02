@@ -6,7 +6,7 @@
     ]
   },
   "function:wp-includes/blocks/comment-template.php:register_block_core_comment_template": {
-    "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::register_block_core_comment_template",
+    "rust": "crates/wprs-admin/src/screens/final_small_files_functions_api.rs::register_block_core_comment_template",
     "cases": [
       "taxonomy-api:final-small-files-functions"
     ],

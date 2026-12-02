@@ -1,6 +1,6 @@
 {
   "class:wp-includes/rest-api/search/class-wp-rest-term-search-handler.php:WP_REST_Term_Search_Handler": {
-    "rust": "wp-includes/wprs-rest/src/search.rs (WP_REST_Term_Search_Handler)",
+    "rust": "crates/wprs-rest/src/search.rs (WP_REST_Term_Search_Handler)",
     "cases": [
       "http:rest-search-context-invalid"
     ]
@@ -34,7 +34,7 @@
     ]
   },
   "method:wp-includes/rest-api/search/class-wp-rest-term-search-handler.php:WP_REST_Term_Search_Handler::search_items": {
-    "rust": "wp-includes/wprs-rest/src/search.rs::term_items",
+    "rust": "crates/wprs-rest/src/search.rs::term_items",
     "cases": [
       "http:rest-search-context-invalid"
     ]

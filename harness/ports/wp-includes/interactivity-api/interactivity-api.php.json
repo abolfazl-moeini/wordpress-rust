@@ -1,46 +1,46 @@
 {
   "function:wp-includes/interactivity-api/interactivity-api.php:wp_interactivity": {
-    "rust": "src/interactivity_api.rs::InteractivityApi::new (one instance per request)",
+    "rust": "crates/wprs/src/interactivity_api.rs::InteractivityApi::new (one instance per request)",
     "cases": [
       "suite:WP_Interactivity_API::state"
     ]
   },
   "function:wp-includes/interactivity-api/interactivity-api.php:wp_interactivity_config": {
-    "rust": "src/interactivity_api.rs::InteractivityApi::config",
+    "rust": "crates/wprs/src/interactivity_api.rs::InteractivityApi::config",
     "cases": [
       "suite:WP_Interactivity_API::state"
     ],
     "unverified": "wprs::interactivity_api::InteractivityApi::config is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/interactivity-api/interactivity-api.php:wp_interactivity_data_wp_context": {
-    "rust": "src/interactivity_api.rs::wp_interactivity_data_wp_context",
+    "rust": "crates/wprs/src/interactivity_api.rs::wp_interactivity_data_wp_context",
     "cases": [
       "suite:WP_Interactivity_API::state"
     ],
     "unverified": "wprs::interactivity_api::wp_interactivity_data_wp_context is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/interactivity-api/interactivity-api.php:wp_interactivity_get_context": {
-    "rust": "src/interactivity_api.rs::InteractivityApi::get_context",
+    "rust": "crates/wprs/src/interactivity_api.rs::InteractivityApi::get_context",
     "cases": [
       "suite:WP_Interactivity_API::state"
     ],
     "unverified": "wprs::interactivity_api::InteractivityApi::get_context is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/interactivity-api/interactivity-api.php:wp_interactivity_get_element": {
-    "rust": "src/interactivity_api.rs::InteractivityApi::get_element",
+    "rust": "crates/wprs/src/interactivity_api.rs::InteractivityApi::get_element",
     "cases": [
       "suite:WP_Interactivity_API::state"
     ],
     "unverified": "wprs::interactivity_api::InteractivityApi::get_element is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/interactivity-api/interactivity-api.php:wp_interactivity_process_directives": {
-    "rust": "src/interactivity_api.rs::InteractivityApi::process_directives",
+    "rust": "crates/wprs/src/interactivity_api.rs::InteractivityApi::process_directives",
     "cases": [
       "suite:WP_Interactivity_API::process_directives"
     ]
   },
   "function:wp-includes/interactivity-api/interactivity-api.php:wp_interactivity_state": {
-    "rust": "src/interactivity_api.rs::InteractivityApi::state",
+    "rust": "crates/wprs/src/interactivity_api.rs::InteractivityApi::state",
     "cases": [
       "suite:WP_Interactivity_API::state"
     ],

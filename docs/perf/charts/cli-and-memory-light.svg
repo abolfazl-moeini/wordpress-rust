@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="260" viewBox="0 0 880 260" role="img">
+  <rect x="0.5" y="0.5" width="879" height="259" rx="12" fill="#ffffff" stroke="#d0d7de"/>
+  <rect x="16" y="16" width="416" height="228" rx="10" fill="#f6f8fa" stroke="#d0d7de"/>
+  <text x="32" y="42" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="14" font-weight="700" fill="#1f2328">WP-CLI Speed: wprs wp vs wp-cli.phar (c=1)</text>
+  <text x="32" y="59" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11" fill="#59636e">Median command execution time including startup (Lower is Better)</text>
+  <text x="32" y="84" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" font-weight="600" fill="#1f2328">wp option get</text>
+  <rect x="330" y="71" width="86" height="19" rx="9.5" fill="#dafbe1"/>
+  <text x="373" y="84" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="10" font-weight="700" fill="#116329">24.2× faster</text>
+  <rect x="32" y="94" width="247.7" height="14" rx="4" fill="#8c959f"/>
+  <text x="287.7" y="105" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="10.5" fill="#59636e">PHP 205.0 ms</text>
+  <rect x="32" y="112" width="10.2" height="14" rx="4" fill="#1a7f37"/>
+  <text x="50.1" y="123" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="10.5" font-weight="700" fill="#1f2328">Rust 8.4 ms</text>
+  <text x="32" y="156" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" font-weight="600" fill="#1f2328">wp post list (20)</text>
+  <rect x="330" y="143" width="86" height="19" rx="9.5" fill="#dafbe1"/>
+  <text x="373" y="156" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="10" font-weight="700" fill="#116329">14.3× faster</text>
+  <rect x="32" y="166" width="266.0" height="14" rx="4" fill="#8c959f"/>
+  <text x="306.0" y="177" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="10.5" fill="#59636e">PHP 220.1 ms</text>
+  <rect x="32" y="184" width="19.8" height="14" rx="4" fill="#1a7f37"/>
+  <text x="59.8" y="195" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="10.5" font-weight="700" fill="#1f2328">Rust 16.4 ms</text>
+  <rect x="448" y="16" width="416" height="228" rx="10" fill="#f6f8fa" stroke="#d0d7de"/>
+  <text x="464" y="42" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="14" font-weight="700" fill="#1f2328">Peak Memory Footprint (10 Workers, Lower is Better)</text>
+  <text x="464" y="59" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11" fill="#59636e">Cold start to first HTTP 200 on 10k-post DB: 46.0 ms (55.9 MiB RSS)</text>
+  <text x="464" y="99" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11.5" font-weight="600" fill="#1f2328">PHP 8.3 (10 workers)</text>
+  <rect x="602" y="88" width="185.8" height="15" rx="4" fill="#8c959f"/>
+  <text x="795.8" y="99" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="11" font-weight="700" fill="#1f2328">686.1 MiB</text>
+  <text x="464" y="135" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11.5" font-weight="600" fill="#1f2328">Rust Shared Cache</text>
+  <rect x="602" y="124" width="124.4" height="15" rx="4" fill="#8250df"/>
+  <text x="734.4" y="135" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="11" font-weight="700" fill="#1f2328">459.3 MiB</text>
+  <text x="464" y="171" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11.5" font-weight="600" fill="#1f2328">Rust Raw Uncached</text>
+  <rect x="602" y="160" width="100.6" height="15" rx="4" fill="#0969da"/>
+  <text x="710.6" y="171" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="11" font-weight="700" fill="#1f2328">371.4 MiB</text>
+  <text x="464" y="207" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11.5" font-weight="600" fill="#1f2328">Rust Prod Full Stack</text>
+  <rect x="602" y="196" width="19.1" height="15" rx="4" fill="#1a7f37"/>
+  <text x="629.1" y="207" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="11" font-weight="700" fill="#1f2328">70.6 MiB</text>
+</svg>

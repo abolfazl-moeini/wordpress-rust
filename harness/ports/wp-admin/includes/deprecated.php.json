@@ -1,6 +1,6 @@
 {
   "class:wp-admin/includes/deprecated.php:WP_Privacy_Data_Export_Requests_Table": {
-    "rust": "wp-admin/wprs-admin/src/screens/admin_deprecated_api.rs",
+    "rust": "crates/wprs-admin/src/screens/admin_deprecated_api.rs",
     "cases": [
       "taxonomy-api:admin-deprecated",
       "upgrade-api:deprecated-admin"
@@ -8,7 +8,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "class:wp-admin/includes/deprecated.php:WP_Privacy_Data_Removal_Requests_Table": {
-    "rust": "wp-admin/wprs-admin/src/screens/admin_deprecated_api.rs",
+    "rust": "crates/wprs-admin/src/screens/admin_deprecated_api.rs",
     "cases": [
       "taxonomy-api:admin-deprecated",
       "upgrade-api:deprecated-admin"
@@ -16,7 +16,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "class:wp-admin/includes/deprecated.php:WP_User_Search": {
-    "rust": "wp-admin/wprs-admin/src/screens/admin_deprecated_api.rs",
+    "rust": "crates/wprs-admin/src/screens/admin_deprecated_api.rs",
     "cases": [
       "taxonomy-api:admin-deprecated",
       "upgrade-api:deprecated-admin"
@@ -24,7 +24,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/deprecated.php:_insert_into_post_button": {
-    "rust": "wp-admin/wprs-admin/src/screens/admin_deprecated_api.rs",
+    "rust": "crates/wprs-admin/src/screens/admin_deprecated_api.rs",
     "cases": [
       "taxonomy-api:admin-deprecated",
       "upgrade-api:deprecated-admin"
@@ -32,7 +32,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/deprecated.php:_media_button": {
-    "rust": "wp-admin/wprs-admin/src/screens/admin_deprecated_api.rs",
+    "rust": "crates/wprs-admin/src/screens/admin_deprecated_api.rs",
     "cases": [
       "taxonomy-api:admin-deprecated",
       "upgrade-api:deprecated-admin"
@@ -40,7 +40,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/deprecated.php:_relocate_children": {
-    "rust": "wp-admin/wprs-admin/src/screens/admin_deprecated_api.rs",
+    "rust": "crates/wprs-admin/src/screens/admin_deprecated_api.rs",
     "cases": [
       "taxonomy-api:admin-deprecated",
       "upgrade-api:deprecated-admin"
@@ -48,7 +48,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/deprecated.php:_wp_privacy_requests_screen_options": {
-    "rust": "wp-admin/wprs-admin/src/screens/admin_deprecated_api.rs",
+    "rust": "crates/wprs-admin/src/screens/admin_deprecated_api.rs",
     "cases": [
       "taxonomy-api:admin-deprecated",
       "upgrade-api:deprecated-admin"
@@ -56,7 +56,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/deprecated.php:add_contextual_help": {
-    "rust": "wp-admin/wprs-admin/src/screens/admin_deprecated_api.rs",
+    "rust": "crates/wprs-admin/src/screens/admin_deprecated_api.rs",
     "cases": [
       "taxonomy-api:admin-deprecated",
       "upgrade-api:deprecated-admin"
@@ -64,7 +64,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/deprecated.php:add_object_page": {
-    "rust": "wp-admin/wprs-admin/src/screens/admin_deprecated_api.rs",
+    "rust": "crates/wprs-admin/src/screens/admin_deprecated_api.rs",
     "cases": [
       "taxonomy-api:admin-deprecated",
       "upgrade-api:deprecated-admin"
@@ -72,7 +72,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/deprecated.php:add_option_update_handler": {
-    "rust": "wp-admin/wprs-admin/src/screens/admin_deprecated_api.rs",
+    "rust": "crates/wprs-admin/src/screens/admin_deprecated_api.rs",
     "cases": [
       "taxonomy-api:admin-deprecated",
       "upgrade-api:deprecated-admin"
@@ -80,7 +80,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/deprecated.php:add_utility_page": {
-    "rust": "wp-admin/wprs-admin/src/screens/admin_deprecated_api.rs",
+    "rust": "crates/wprs-admin/src/screens/admin_deprecated_api.rs",
     "cases": [
       "taxonomy-api:admin-deprecated",
       "upgrade-api:deprecated-admin"
@@ -88,7 +88,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/deprecated.php:codepress_footer_js": {
-    "rust": "wp-admin/wprs-admin/src/screens/admin_deprecated_api.rs",
+    "rust": "crates/wprs-admin/src/screens/admin_deprecated_api.rs",
     "cases": [
       "taxonomy-api:admin-deprecated",
       "upgrade-api:deprecated-admin"
@@ -96,7 +96,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/deprecated.php:codepress_get_lang": {
-    "rust": "wp-admin/wprs-admin/src/screens/admin_deprecated_api.rs",
+    "rust": "crates/wprs-admin/src/screens/admin_deprecated_api.rs",
     "cases": [
       "taxonomy-api:admin-deprecated",
       "upgrade-api:deprecated-admin"
@@ -104,7 +104,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/deprecated.php:current_theme_info": {
-    "rust": "wp-admin/wprs-admin/src/screens/admin_deprecated_api.rs",
+    "rust": "crates/wprs-admin/src/screens/admin_deprecated_api.rs",
     "cases": [
       "taxonomy-api:admin-deprecated",
       "upgrade-api:deprecated-admin"
@@ -112,7 +112,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/deprecated.php:delete_users_add_js": {
-    "rust": "wp-admin/wprs-admin/src/screens/admin_deprecated_api.rs",
+    "rust": "crates/wprs-admin/src/screens/admin_deprecated_api.rs",
     "cases": [
       "taxonomy-api:admin-deprecated",
       "upgrade-api:deprecated-admin"
@@ -120,7 +120,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/deprecated.php:documentation_link": {
-    "rust": "wp-admin/wprs-admin/src/screens/admin_deprecated_api.rs",
+    "rust": "crates/wprs-admin/src/screens/admin_deprecated_api.rs",
     "cases": [
       "taxonomy-api:admin-deprecated",
       "upgrade-api:deprecated-admin"
@@ -128,7 +128,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/deprecated.php:dropdown_categories": {
-    "rust": "wp-admin/wprs-admin/src/screens/admin_deprecated_api.rs",
+    "rust": "crates/wprs-admin/src/screens/admin_deprecated_api.rs",
     "cases": [
       "taxonomy-api:admin-deprecated",
       "upgrade-api:deprecated-admin"
@@ -136,7 +136,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/deprecated.php:dropdown_link_categories": {
-    "rust": "wp-admin/wprs-admin/src/screens/admin_deprecated_api.rs",
+    "rust": "crates/wprs-admin/src/screens/admin_deprecated_api.rs",
     "cases": [
       "taxonomy-api:admin-deprecated",
       "upgrade-api:deprecated-admin"
@@ -144,7 +144,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/deprecated.php:favorite_actions": {
-    "rust": "wp-admin/wprs-admin/src/screens/admin_deprecated_api.rs",
+    "rust": "crates/wprs-admin/src/screens/admin_deprecated_api.rs",
     "cases": [
       "taxonomy-api:admin-deprecated",
       "upgrade-api:deprecated-admin"
@@ -152,7 +152,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/deprecated.php:get_allowed_themes": {
-    "rust": "wp-admin/wprs-admin/src/screens/admin_deprecated_api.rs",
+    "rust": "crates/wprs-admin/src/screens/admin_deprecated_api.rs",
     "cases": [
       "taxonomy-api:admin-deprecated",
       "upgrade-api:deprecated-admin"
@@ -160,7 +160,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/deprecated.php:get_author_user_ids": {
-    "rust": "wp-admin/wprs-admin/src/screens/admin_deprecated_api.rs",
+    "rust": "crates/wprs-admin/src/screens/admin_deprecated_api.rs",
     "cases": [
       "taxonomy-api:admin-deprecated",
       "upgrade-api:deprecated-admin"
@@ -168,7 +168,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/deprecated.php:get_broken_themes": {
-    "rust": "wp-admin/wprs-admin/src/screens/admin_deprecated_api.rs",
+    "rust": "crates/wprs-admin/src/screens/admin_deprecated_api.rs",
     "cases": [
       "taxonomy-api:admin-deprecated",
       "upgrade-api:deprecated-admin"
@@ -176,7 +176,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/deprecated.php:get_default_page_to_edit": {
-    "rust": "wp-admin/wprs-admin/src/screens/admin_deprecated_api.rs",
+    "rust": "crates/wprs-admin/src/screens/admin_deprecated_api.rs",
     "cases": [
       "taxonomy-api:admin-deprecated",
       "upgrade-api:deprecated-admin"
@@ -184,7 +184,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/deprecated.php:get_editable_authors": {
-    "rust": "wp-admin/wprs-admin/src/screens/admin_deprecated_api.rs",
+    "rust": "crates/wprs-admin/src/screens/admin_deprecated_api.rs",
     "cases": [
       "taxonomy-api:admin-deprecated",
       "upgrade-api:deprecated-admin"
@@ -192,7 +192,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/deprecated.php:get_editable_user_ids": {
-    "rust": "wp-admin/wprs-admin/src/screens/admin_deprecated_api.rs",
+    "rust": "crates/wprs-admin/src/screens/admin_deprecated_api.rs",
     "cases": [
       "taxonomy-api:admin-deprecated",
       "upgrade-api:deprecated-admin"
@@ -200,7 +200,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/deprecated.php:get_nonauthor_user_ids": {
-    "rust": "wp-admin/wprs-admin/src/screens/admin_deprecated_api.rs",
+    "rust": "crates/wprs-admin/src/screens/admin_deprecated_api.rs",
     "cases": [
       "taxonomy-api:admin-deprecated",
       "upgrade-api:deprecated-admin"
@@ -208,7 +208,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/deprecated.php:get_others_drafts": {
-    "rust": "wp-admin/wprs-admin/src/screens/admin_deprecated_api.rs",
+    "rust": "crates/wprs-admin/src/screens/admin_deprecated_api.rs",
     "cases": [
       "taxonomy-api:admin-deprecated",
       "upgrade-api:deprecated-admin"
@@ -216,7 +216,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/deprecated.php:get_others_pending": {
-    "rust": "wp-admin/wprs-admin/src/screens/admin_deprecated_api.rs",
+    "rust": "crates/wprs-admin/src/screens/admin_deprecated_api.rs",
     "cases": [
       "taxonomy-api:admin-deprecated",
       "upgrade-api:deprecated-admin"
@@ -224,7 +224,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/deprecated.php:get_others_unpublished_posts": {
-    "rust": "wp-admin/wprs-admin/src/screens/admin_deprecated_api.rs",
+    "rust": "crates/wprs-admin/src/screens/admin_deprecated_api.rs",
     "cases": [
       "taxonomy-api:admin-deprecated",
       "upgrade-api:deprecated-admin"
@@ -232,7 +232,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/deprecated.php:get_post_to_edit": {
-    "rust": "wp-admin/wprs-admin/src/screens/admin_deprecated_api.rs",
+    "rust": "crates/wprs-admin/src/screens/admin_deprecated_api.rs",
     "cases": [
       "taxonomy-api:admin-deprecated",
       "upgrade-api:deprecated-admin"
@@ -240,7 +240,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/deprecated.php:get_real_file_to_edit": {
-    "rust": "wp-admin/wprs-admin/src/screens/admin_deprecated_api.rs",
+    "rust": "crates/wprs-admin/src/screens/admin_deprecated_api.rs",
     "cases": [
       "taxonomy-api:admin-deprecated",
       "upgrade-api:deprecated-admin"
@@ -248,7 +248,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/deprecated.php:get_screen_icon": {
-    "rust": "wp-admin/wprs-admin/src/screens/admin_deprecated_api.rs",
+    "rust": "crates/wprs-admin/src/screens/admin_deprecated_api.rs",
     "cases": [
       "taxonomy-api:admin-deprecated",
       "upgrade-api:deprecated-admin"
@@ -256,7 +256,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/deprecated.php:get_udims": {
-    "rust": "wp-admin/wprs-admin/src/screens/admin_deprecated_api.rs",
+    "rust": "crates/wprs-admin/src/screens/admin_deprecated_api.rs",
     "cases": [
       "taxonomy-api:admin-deprecated",
       "upgrade-api:deprecated-admin"
@@ -264,7 +264,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/deprecated.php:image_attachment_fields_to_save": {
-    "rust": "wp-admin/wprs-admin/src/screens/admin_deprecated_api.rs",
+    "rust": "crates/wprs-admin/src/screens/admin_deprecated_api.rs",
     "cases": [
       "taxonomy-api:admin-deprecated",
       "upgrade-api:deprecated-admin"
@@ -272,7 +272,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/deprecated.php:media_upload_audio": {
-    "rust": "wp-admin/wprs-admin/src/screens/admin_deprecated_api.rs",
+    "rust": "crates/wprs-admin/src/screens/admin_deprecated_api.rs",
     "cases": [
       "taxonomy-api:admin-deprecated",
       "upgrade-api:deprecated-admin"
@@ -280,7 +280,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/deprecated.php:media_upload_file": {
-    "rust": "wp-admin/wprs-admin/src/screens/admin_deprecated_api.rs",
+    "rust": "crates/wprs-admin/src/screens/admin_deprecated_api.rs",
     "cases": [
       "taxonomy-api:admin-deprecated",
       "upgrade-api:deprecated-admin"
@@ -288,7 +288,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/deprecated.php:media_upload_image": {
-    "rust": "wp-admin/wprs-admin/src/screens/admin_deprecated_api.rs",
+    "rust": "crates/wprs-admin/src/screens/admin_deprecated_api.rs",
     "cases": [
       "taxonomy-api:admin-deprecated",
       "upgrade-api:deprecated-admin"
@@ -296,7 +296,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/deprecated.php:media_upload_video": {
-    "rust": "wp-admin/wprs-admin/src/screens/admin_deprecated_api.rs",
+    "rust": "crates/wprs-admin/src/screens/admin_deprecated_api.rs",
     "cases": [
       "taxonomy-api:admin-deprecated",
       "upgrade-api:deprecated-admin"
@@ -304,7 +304,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/deprecated.php:options_permalink_add_js": {
-    "rust": "wp-admin/wprs-admin/src/screens/admin_deprecated_api.rs",
+    "rust": "crates/wprs-admin/src/screens/admin_deprecated_api.rs",
     "cases": [
       "taxonomy-api:admin-deprecated",
       "upgrade-api:deprecated-admin"
@@ -312,7 +312,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/deprecated.php:post_form_autocomplete_off": {
-    "rust": "wp-admin/wprs-admin/src/screens/admin_deprecated_api.rs",
+    "rust": "crates/wprs-admin/src/screens/admin_deprecated_api.rs",
     "cases": [
       "taxonomy-api:admin-deprecated",
       "upgrade-api:deprecated-admin"
@@ -320,7 +320,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/deprecated.php:remove_option_update_handler": {
-    "rust": "wp-admin/wprs-admin/src/screens/admin_deprecated_api.rs",
+    "rust": "crates/wprs-admin/src/screens/admin_deprecated_api.rs",
     "cases": [
       "taxonomy-api:admin-deprecated",
       "upgrade-api:deprecated-admin"
@@ -328,7 +328,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/deprecated.php:screen_icon": {
-    "rust": "wp-admin/wprs-admin/src/screens/admin_deprecated_api.rs",
+    "rust": "crates/wprs-admin/src/screens/admin_deprecated_api.rs",
     "cases": [
       "taxonomy-api:admin-deprecated",
       "upgrade-api:deprecated-admin"
@@ -336,7 +336,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/deprecated.php:screen_layout": {
-    "rust": "wp-admin/wprs-admin/src/screens/admin_deprecated_api.rs",
+    "rust": "crates/wprs-admin/src/screens/admin_deprecated_api.rs",
     "cases": [
       "taxonomy-api:admin-deprecated",
       "upgrade-api:deprecated-admin"
@@ -344,7 +344,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/deprecated.php:screen_meta": {
-    "rust": "wp-admin/wprs-admin/src/screens/admin_deprecated_api.rs",
+    "rust": "crates/wprs-admin/src/screens/admin_deprecated_api.rs",
     "cases": [
       "taxonomy-api:admin-deprecated",
       "upgrade-api:deprecated-admin"
@@ -352,7 +352,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/deprecated.php:screen_options": {
-    "rust": "wp-admin/wprs-admin/src/screens/admin_deprecated_api.rs",
+    "rust": "crates/wprs-admin/src/screens/admin_deprecated_api.rs",
     "cases": [
       "taxonomy-api:admin-deprecated",
       "upgrade-api:deprecated-admin"
@@ -360,7 +360,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/deprecated.php:the_attachment_links": {
-    "rust": "wp-admin/wprs-admin/src/screens/admin_deprecated_api.rs",
+    "rust": "crates/wprs-admin/src/screens/admin_deprecated_api.rs",
     "cases": [
       "taxonomy-api:admin-deprecated",
       "upgrade-api:deprecated-admin"
@@ -368,7 +368,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/deprecated.php:tinymce_include": {
-    "rust": "wp-admin/wprs-admin/src/screens/admin_deprecated_api.rs",
+    "rust": "crates/wprs-admin/src/screens/admin_deprecated_api.rs",
     "cases": [
       "taxonomy-api:admin-deprecated",
       "upgrade-api:deprecated-admin"
@@ -376,7 +376,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/deprecated.php:type_url_form_audio": {
-    "rust": "wp-admin/wprs-admin/src/screens/admin_deprecated_api.rs",
+    "rust": "crates/wprs-admin/src/screens/admin_deprecated_api.rs",
     "cases": [
       "taxonomy-api:admin-deprecated",
       "upgrade-api:deprecated-admin"
@@ -384,7 +384,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/deprecated.php:type_url_form_file": {
-    "rust": "wp-admin/wprs-admin/src/screens/admin_deprecated_api.rs",
+    "rust": "crates/wprs-admin/src/screens/admin_deprecated_api.rs",
     "cases": [
       "taxonomy-api:admin-deprecated",
       "upgrade-api:deprecated-admin"
@@ -392,7 +392,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/deprecated.php:type_url_form_image": {
-    "rust": "wp-admin/wprs-admin/src/screens/admin_deprecated_api.rs",
+    "rust": "crates/wprs-admin/src/screens/admin_deprecated_api.rs",
     "cases": [
       "taxonomy-api:admin-deprecated",
       "upgrade-api:deprecated-admin"
@@ -400,7 +400,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/deprecated.php:type_url_form_video": {
-    "rust": "wp-admin/wprs-admin/src/screens/admin_deprecated_api.rs",
+    "rust": "crates/wprs-admin/src/screens/admin_deprecated_api.rs",
     "cases": [
       "taxonomy-api:admin-deprecated",
       "upgrade-api:deprecated-admin"
@@ -408,7 +408,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/deprecated.php:use_codepress": {
-    "rust": "wp-admin/wprs-admin/src/screens/admin_deprecated_api.rs",
+    "rust": "crates/wprs-admin/src/screens/admin_deprecated_api.rs",
     "cases": [
       "taxonomy-api:admin-deprecated",
       "upgrade-api:deprecated-admin"
@@ -416,7 +416,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/deprecated.php:wp_create_thumbnail": {
-    "rust": "wp-admin/wprs-admin/src/screens/admin_deprecated_api.rs",
+    "rust": "crates/wprs-admin/src/screens/admin_deprecated_api.rs",
     "cases": [
       "taxonomy-api:admin-deprecated",
       "upgrade-api:deprecated-admin"
@@ -424,7 +424,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/deprecated.php:wp_dashboard_incoming_links": {
-    "rust": "wp-admin/wprs-admin/src/screens/admin_deprecated_api.rs",
+    "rust": "crates/wprs-admin/src/screens/admin_deprecated_api.rs",
     "cases": [
       "taxonomy-api:admin-deprecated",
       "upgrade-api:deprecated-admin"
@@ -432,7 +432,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/deprecated.php:wp_dashboard_incoming_links_control": {
-    "rust": "wp-admin/wprs-admin/src/screens/admin_deprecated_api.rs",
+    "rust": "crates/wprs-admin/src/screens/admin_deprecated_api.rs",
     "cases": [
       "taxonomy-api:admin-deprecated",
       "upgrade-api:deprecated-admin"
@@ -440,7 +440,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/deprecated.php:wp_dashboard_incoming_links_output": {
-    "rust": "wp-admin/wprs-admin/src/screens/admin_deprecated_api.rs",
+    "rust": "crates/wprs-admin/src/screens/admin_deprecated_api.rs",
     "cases": [
       "taxonomy-api:admin-deprecated",
       "upgrade-api:deprecated-admin"
@@ -448,7 +448,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/deprecated.php:wp_dashboard_plugins": {
-    "rust": "wp-admin/wprs-admin/src/screens/admin_deprecated_api.rs",
+    "rust": "crates/wprs-admin/src/screens/admin_deprecated_api.rs",
     "cases": [
       "taxonomy-api:admin-deprecated",
       "upgrade-api:deprecated-admin"
@@ -456,7 +456,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/deprecated.php:wp_dashboard_plugins_output": {
-    "rust": "wp-admin/wprs-admin/src/screens/admin_deprecated_api.rs",
+    "rust": "crates/wprs-admin/src/screens/admin_deprecated_api.rs",
     "cases": [
       "taxonomy-api:admin-deprecated",
       "upgrade-api:deprecated-admin"
@@ -464,7 +464,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/deprecated.php:wp_dashboard_primary_control": {
-    "rust": "wp-admin/wprs-admin/src/screens/admin_deprecated_api.rs",
+    "rust": "crates/wprs-admin/src/screens/admin_deprecated_api.rs",
     "cases": [
       "taxonomy-api:admin-deprecated",
       "upgrade-api:deprecated-admin"
@@ -472,7 +472,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/deprecated.php:wp_dashboard_quick_press_output": {
-    "rust": "wp-admin/wprs-admin/src/screens/admin_deprecated_api.rs",
+    "rust": "crates/wprs-admin/src/screens/admin_deprecated_api.rs",
     "cases": [
       "taxonomy-api:admin-deprecated",
       "upgrade-api:deprecated-admin"
@@ -480,7 +480,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/deprecated.php:wp_dashboard_recent_comments_control": {
-    "rust": "wp-admin/wprs-admin/src/screens/admin_deprecated_api.rs",
+    "rust": "crates/wprs-admin/src/screens/admin_deprecated_api.rs",
     "cases": [
       "taxonomy-api:admin-deprecated",
       "upgrade-api:deprecated-admin"
@@ -488,7 +488,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/deprecated.php:wp_dashboard_secondary": {
-    "rust": "wp-admin/wprs-admin/src/screens/admin_deprecated_api.rs",
+    "rust": "crates/wprs-admin/src/screens/admin_deprecated_api.rs",
     "cases": [
       "taxonomy-api:admin-deprecated",
       "upgrade-api:deprecated-admin"
@@ -496,7 +496,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/deprecated.php:wp_dashboard_secondary_control": {
-    "rust": "wp-admin/wprs-admin/src/screens/admin_deprecated_api.rs",
+    "rust": "crates/wprs-admin/src/screens/admin_deprecated_api.rs",
     "cases": [
       "taxonomy-api:admin-deprecated",
       "upgrade-api:deprecated-admin"
@@ -504,7 +504,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/deprecated.php:wp_dashboard_secondary_output": {
-    "rust": "wp-admin/wprs-admin/src/screens/admin_deprecated_api.rs",
+    "rust": "crates/wprs-admin/src/screens/admin_deprecated_api.rs",
     "cases": [
       "taxonomy-api:admin-deprecated",
       "upgrade-api:deprecated-admin"
@@ -512,7 +512,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/deprecated.php:wp_dropdown_cats": {
-    "rust": "wp-admin/wprs-admin/src/screens/admin_deprecated_api.rs",
+    "rust": "crates/wprs-admin/src/screens/admin_deprecated_api.rs",
     "cases": [
       "taxonomy-api:admin-deprecated",
       "upgrade-api:deprecated-admin"
@@ -520,7 +520,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/deprecated.php:wp_nav_menu_locations_meta_box": {
-    "rust": "wp-admin/wprs-admin/src/screens/admin_deprecated_api.rs",
+    "rust": "crates/wprs-admin/src/screens/admin_deprecated_api.rs",
     "cases": [
       "taxonomy-api:admin-deprecated",
       "upgrade-api:deprecated-admin"
@@ -528,7 +528,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/deprecated.php:wp_preload_dialogs": {
-    "rust": "wp-admin/wprs-admin/src/screens/admin_deprecated_api.rs",
+    "rust": "crates/wprs-admin/src/screens/admin_deprecated_api.rs",
     "cases": [
       "taxonomy-api:admin-deprecated",
       "upgrade-api:deprecated-admin"
@@ -536,7 +536,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/deprecated.php:wp_print_editor_js": {
-    "rust": "wp-admin/wprs-admin/src/screens/admin_deprecated_api.rs",
+    "rust": "crates/wprs-admin/src/screens/admin_deprecated_api.rs",
     "cases": [
       "taxonomy-api:admin-deprecated",
       "upgrade-api:deprecated-admin"
@@ -544,7 +544,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/deprecated.php:wp_quicktags": {
-    "rust": "wp-admin/wprs-admin/src/screens/admin_deprecated_api.rs",
+    "rust": "crates/wprs-admin/src/screens/admin_deprecated_api.rs",
     "cases": [
       "taxonomy-api:admin-deprecated",
       "upgrade-api:deprecated-admin"
@@ -552,7 +552,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/deprecated.php:wp_shrink_dimensions": {
-    "rust": "wp-admin/wprs-admin/src/screens/admin_deprecated_api.rs",
+    "rust": "crates/wprs-admin/src/screens/admin_deprecated_api.rs",
     "cases": [
       "taxonomy-api:admin-deprecated",
       "upgrade-api:deprecated-admin"
@@ -560,7 +560,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/deprecated.php:wp_tiny_mce": {
-    "rust": "wp-admin/wprs-admin/src/screens/admin_deprecated_api.rs",
+    "rust": "crates/wprs-admin/src/screens/admin_deprecated_api.rs",
     "cases": [
       "taxonomy-api:admin-deprecated",
       "upgrade-api:deprecated-admin"
@@ -568,7 +568,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/deprecated.php:wp_update_core": {
-    "rust": "wp-admin/wprs-admin/src/screens/admin_deprecated_api.rs",
+    "rust": "crates/wprs-admin/src/screens/admin_deprecated_api.rs",
     "cases": [
       "taxonomy-api:admin-deprecated",
       "upgrade-api:deprecated-admin"
@@ -576,7 +576,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/deprecated.php:wp_update_plugin": {
-    "rust": "wp-admin/wprs-admin/src/screens/admin_deprecated_api.rs",
+    "rust": "crates/wprs-admin/src/screens/admin_deprecated_api.rs",
     "cases": [
       "taxonomy-api:admin-deprecated",
       "upgrade-api:deprecated-admin"
@@ -584,7 +584,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/deprecated.php:wp_update_theme": {
-    "rust": "wp-admin/wprs-admin/src/screens/admin_deprecated_api.rs",
+    "rust": "crates/wprs-admin/src/screens/admin_deprecated_api.rs",
     "cases": [
       "taxonomy-api:admin-deprecated",
       "upgrade-api:deprecated-admin"
@@ -592,7 +592,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/deprecated.php:get_editable_authors": {
-    "rust": "wp-admin/wprs-admin/src/screens/admin_deprecated_api.rs",
+    "rust": "crates/wprs-admin/src/screens/admin_deprecated_api.rs",
     "cases": [
       "taxonomy-api:admin-deprecated",
       "upgrade-api:deprecated-admin"
@@ -600,7 +600,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/deprecated.php:get_others_drafts": {
-    "rust": "wp-admin/wprs-admin/src/screens/admin_deprecated_api.rs",
+    "rust": "crates/wprs-admin/src/screens/admin_deprecated_api.rs",
     "cases": [
       "taxonomy-api:admin-deprecated",
       "upgrade-api:deprecated-admin"
@@ -608,7 +608,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/deprecated.php:pre_user_search": {
-    "rust": "wp-admin/wprs-admin/src/screens/admin_deprecated_api.rs",
+    "rust": "crates/wprs-admin/src/screens/admin_deprecated_api.rs",
     "cases": [
       "taxonomy-api:admin-deprecated",
       "upgrade-api:deprecated-admin"
@@ -616,7 +616,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/deprecated.php:wp_create_thumbnail": {
-    "rust": "wp-admin/wprs-admin/src/screens/admin_deprecated_api.rs",
+    "rust": "crates/wprs-admin/src/screens/admin_deprecated_api.rs",
     "cases": [
       "taxonomy-api:admin-deprecated",
       "upgrade-api:deprecated-admin"
@@ -624,7 +624,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/deprecated.php:WP_Privacy_Data_Export_Requests_Table::__construct": {
-    "rust": "wp-admin/wprs-admin/src/screens/admin_deprecated_api.rs",
+    "rust": "crates/wprs-admin/src/screens/admin_deprecated_api.rs",
     "cases": [
       "taxonomy-api:admin-deprecated",
       "upgrade-api:deprecated-admin"
@@ -632,7 +632,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/deprecated.php:WP_Privacy_Data_Removal_Requests_Table::__construct": {
-    "rust": "wp-admin/wprs-admin/src/screens/admin_deprecated_api.rs",
+    "rust": "crates/wprs-admin/src/screens/admin_deprecated_api.rs",
     "cases": [
       "taxonomy-api:admin-deprecated",
       "upgrade-api:deprecated-admin"
@@ -640,7 +640,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/deprecated.php:WP_User_Search::WP_User_Search": {
-    "rust": "wp-admin/wprs-admin/src/screens/admin_deprecated_api.rs",
+    "rust": "crates/wprs-admin/src/screens/admin_deprecated_api.rs",
     "cases": [
       "taxonomy-api:admin-deprecated",
       "upgrade-api:deprecated-admin"
@@ -648,7 +648,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/deprecated.php:WP_User_Search::__construct": {
-    "rust": "wp-admin/wprs-admin/src/screens/admin_deprecated_api.rs",
+    "rust": "crates/wprs-admin/src/screens/admin_deprecated_api.rs",
     "cases": [
       "taxonomy-api:admin-deprecated",
       "upgrade-api:deprecated-admin"
@@ -656,7 +656,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/deprecated.php:WP_User_Search::do_paging": {
-    "rust": "wp-admin/wprs-admin/src/screens/admin_deprecated_api.rs",
+    "rust": "crates/wprs-admin/src/screens/admin_deprecated_api.rs",
     "cases": [
       "taxonomy-api:admin-deprecated",
       "upgrade-api:deprecated-admin"
@@ -664,7 +664,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/deprecated.php:WP_User_Search::get_results": {
-    "rust": "wp-admin/wprs-admin/src/screens/admin_deprecated_api.rs",
+    "rust": "crates/wprs-admin/src/screens/admin_deprecated_api.rs",
     "cases": [
       "taxonomy-api:admin-deprecated",
       "upgrade-api:deprecated-admin"
@@ -672,7 +672,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/deprecated.php:WP_User_Search::is_search": {
-    "rust": "wp-admin/wprs-admin/src/screens/admin_deprecated_api.rs",
+    "rust": "crates/wprs-admin/src/screens/admin_deprecated_api.rs",
     "cases": [
       "taxonomy-api:admin-deprecated",
       "upgrade-api:deprecated-admin"
@@ -680,7 +680,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/deprecated.php:WP_User_Search::page_links": {
-    "rust": "wp-admin/wprs-admin/src/screens/admin_deprecated_api.rs",
+    "rust": "crates/wprs-admin/src/screens/admin_deprecated_api.rs",
     "cases": [
       "taxonomy-api:admin-deprecated",
       "upgrade-api:deprecated-admin"
@@ -688,7 +688,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/deprecated.php:WP_User_Search::prepare_query": {
-    "rust": "wp-admin/wprs-admin/src/screens/admin_deprecated_api.rs",
+    "rust": "crates/wprs-admin/src/screens/admin_deprecated_api.rs",
     "cases": [
       "taxonomy-api:admin-deprecated",
       "upgrade-api:deprecated-admin"
@@ -696,7 +696,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/deprecated.php:WP_User_Search::prepare_vars_for_template_usage": {
-    "rust": "wp-admin/wprs-admin/src/screens/admin_deprecated_api.rs",
+    "rust": "crates/wprs-admin/src/screens/admin_deprecated_api.rs",
     "cases": [
       "taxonomy-api:admin-deprecated",
       "upgrade-api:deprecated-admin"
@@ -704,7 +704,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/deprecated.php:WP_User_Search::query": {
-    "rust": "wp-admin/wprs-admin/src/screens/admin_deprecated_api.rs",
+    "rust": "crates/wprs-admin/src/screens/admin_deprecated_api.rs",
     "cases": [
       "taxonomy-api:admin-deprecated",
       "upgrade-api:deprecated-admin"
@@ -712,7 +712,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/deprecated.php:WP_User_Search::results_are_paged": {
-    "rust": "wp-admin/wprs-admin/src/screens/admin_deprecated_api.rs",
+    "rust": "crates/wprs-admin/src/screens/admin_deprecated_api.rs",
     "cases": [
       "taxonomy-api:admin-deprecated",
       "upgrade-api:deprecated-admin"

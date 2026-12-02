@@ -227,7 +227,7 @@
     ]
   },
   "function:wp-includes/rest-api.php:rest_get_date_with_gmt": {
-    "rust": "wp-includes/wprs-rest/src/post_save.rs::rest_date",
+    "rust": "crates/wprs-rest/src/post_save.rs::rest_date",
     "cases": [
       "http:rest-create-draft",
       "http:rest-publish-create"
@@ -382,13 +382,13 @@
     ]
   },
   "function:wp-includes/rest-api.php:rest_output_rsd": {
-    "rust": "src/xmlrpc.rs rsd branch (rest_output_rsd on xmlrpc_rsd_apis)",
+    "rust": "crates/wprs/src/xmlrpc.rs rsd branch (rest_output_rsd on xmlrpc_rsd_apis)",
     "cases": [
       "http:xmlrpc-rsd"
     ]
   },
   "function:wp-includes/rest-api.php:rest_parse_date": {
-    "rust": "wp-includes/wprs-query/src/date_query.rs::rest_date_shape",
+    "rust": "crates/wprs-query/src/date_query.rs::rest_date_shape",
     "cases": [
       "query:main"
     ]
@@ -452,7 +452,7 @@
     ]
   },
   "function:wp-includes/rest-api.php:rest_sanitize_value_from_schema": {
-    "rust": "wp-includes/wprs-rest/src/themes.rs::sanitize_scalar",
+    "rust": "crates/wprs-rest/src/themes.rs::sanitize_scalar",
     "cases": [
       "http:rest-themes-all",
       "http:rest-themes-active-item",
@@ -634,7 +634,7 @@
     ]
   },
   "hook:wp-includes/rest-api.php:rest_url": {
-    "rust": "wp-includes/wprs-rest/src/url.rs (dispatches rest_url)",
+    "rust": "crates/wprs-rest/src/url.rs (dispatches rest_url)",
     "cases": [
       "http:rest-comments",
       "http:rest-index",

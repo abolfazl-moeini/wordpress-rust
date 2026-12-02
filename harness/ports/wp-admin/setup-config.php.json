@@ -1,12 +1,12 @@
 {
   "admin-entry:wp-admin/setup-config.php:wp-admin/setup-config.php": {
-    "rust": "src/setup_config.rs",
+    "rust": "crates/wprs/src/setup_config.rs",
     "cases": [
       "installer:fresh-site"
     ]
   },
   "function:wp-admin/setup-config.php:setup_config_display_header": {
-    "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::setup_config_display_header",
+    "rust": "crates/wprs-admin/src/screens/final_small_files_functions_api.rs::setup_config_display_header",
     "cases": [
       "taxonomy-api:final-small-files-functions"
     ],

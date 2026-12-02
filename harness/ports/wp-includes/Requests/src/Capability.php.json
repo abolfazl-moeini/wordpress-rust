@@ -3,6 +3,6 @@
     "cases": [
       "suite:WpOrg\\Requests\\Requests::has_capabilities"
     ],
-    "rust": "wp-includes/wprs-http-client/src/requests/core.rs"
+    "rust": "crates/wprs-http-client/src/requests/core.rs"
   }
 }

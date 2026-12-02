@@ -4,119 +4,119 @@
       "admin:core",
       "admin:core-writes"
     ],
-    "rust": "src/admin/export.rs::export_wp"
+    "rust": "crates/wprs/src/admin/export.rs::export_wp"
   },
   "function:wp-admin/includes/export.php:wxr_authors_list": {
     "cases": [
       "admin:core",
       "admin:core-writes"
     ],
-    "rust": "src/admin/export.rs::wxr_authors_list"
+    "rust": "crates/wprs/src/admin/export.rs::wxr_authors_list"
   },
   "function:wp-admin/includes/export.php:wxr_cat_name": {
     "cases": [
       "admin:core",
       "admin:core-writes"
     ],
-    "rust": "src/admin/export.rs::wxr_cat_name"
+    "rust": "crates/wprs/src/admin/export.rs::wxr_cat_name"
   },
   "function:wp-admin/includes/export.php:wxr_category_description": {
     "cases": [
       "admin:core",
       "admin:core-writes"
     ],
-    "rust": "src/admin/export.rs::wxr_category_description"
+    "rust": "crates/wprs/src/admin/export.rs::wxr_category_description"
   },
   "function:wp-admin/includes/export.php:wxr_cdata": {
     "cases": [
       "admin:core",
       "admin:core-writes"
     ],
-    "rust": "src/admin/export.rs::wxr_cdata"
+    "rust": "crates/wprs/src/admin/export.rs::wxr_cdata"
   },
   "function:wp-admin/includes/export.php:wxr_filter_postmeta": {
     "cases": [
       "admin:core",
       "admin:core-writes"
     ],
-    "rust": "src/admin/export.rs::wxr_filter_postmeta"
+    "rust": "crates/wprs/src/admin/export.rs::wxr_filter_postmeta"
   },
   "function:wp-admin/includes/export.php:wxr_nav_menu_terms": {
     "cases": [
       "admin:core",
       "admin:core-writes"
     ],
-    "rust": "src/admin/export.rs::wxr_nav_menu_terms"
+    "rust": "crates/wprs/src/admin/export.rs::wxr_nav_menu_terms"
   },
   "function:wp-admin/includes/export.php:wxr_post_taxonomy": {
     "cases": [
       "admin:core",
       "admin:core-writes"
     ],
-    "rust": "src/admin/export.rs::wxr_post_taxonomy"
+    "rust": "crates/wprs/src/admin/export.rs::wxr_post_taxonomy"
   },
   "function:wp-admin/includes/export.php:wxr_site_url": {
     "cases": [
       "admin:core",
       "admin:core-writes"
     ],
-    "rust": "src/admin/export.rs::wxr_site_url"
+    "rust": "crates/wprs/src/admin/export.rs::wxr_site_url"
   },
   "function:wp-admin/includes/export.php:wxr_tag_description": {
     "cases": [
       "admin:core",
       "admin:core-writes"
     ],
-    "rust": "src/admin/export.rs::wxr_tag_description"
+    "rust": "crates/wprs/src/admin/export.rs::wxr_tag_description"
   },
   "function:wp-admin/includes/export.php:wxr_tag_name": {
     "cases": [
       "admin:core",
       "admin:core-writes"
     ],
-    "rust": "src/admin/export.rs::wxr_tag_name"
+    "rust": "crates/wprs/src/admin/export.rs::wxr_tag_name"
   },
   "function:wp-admin/includes/export.php:wxr_term_description": {
     "cases": [
       "admin:core",
       "admin:core-writes"
     ],
-    "rust": "src/admin/export.rs::wxr_term_description"
+    "rust": "crates/wprs/src/admin/export.rs::wxr_term_description"
   },
   "function:wp-admin/includes/export.php:wxr_term_meta": {
     "cases": [
       "admin:core",
       "admin:core-writes"
     ],
-    "rust": "src/admin/export.rs::wxr_term_meta"
+    "rust": "crates/wprs/src/admin/export.rs::wxr_term_meta"
   },
   "function:wp-admin/includes/export.php:wxr_term_name": {
     "cases": [
       "admin:core",
       "admin:core-writes"
     ],
-    "rust": "src/admin/export.rs::wxr_term_name"
+    "rust": "crates/wprs/src/admin/export.rs::wxr_term_name"
   },
   "hook:wp-admin/includes/export.php:export_wp": {
     "cases": [
       "admin:core",
       "admin:core-writes"
     ],
-    "rust": "src/admin/export.rs::export_wp"
+    "rust": "crates/wprs/src/admin/export.rs::export_wp"
   },
   "hook:wp-admin/includes/export.php:export_wp_filename": {
     "cases": [
       "admin:core",
       "admin:core-writes"
     ],
-    "rust": "src/admin/export.rs::export_wp"
+    "rust": "crates/wprs/src/admin/export.rs::export_wp"
   },
   "hook:wp-admin/includes/export.php:rss2_head": {
     "cases": [
       "admin:core",
       "admin:core-writes"
     ],
-    "rust": "src/admin/export.rs::export_wp"
+    "rust": "crates/wprs/src/admin/export.rs::export_wp"
   },
   "hook:wp-admin/includes/export.php:the_content_export": {
     "cases": [

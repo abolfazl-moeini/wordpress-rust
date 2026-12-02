@@ -1,27 +1,27 @@
 {
   "class:wp-includes/rest-api/endpoints/class-wp-rest-blocks-controller.php:WP_REST_Blocks_Controller": {
-    "rust": "wp-admin/wprs-admin/src/screens/rest_remaining_controllers_api.rs",
+    "rust": "crates/wprs-admin/src/screens/rest_remaining_controllers_api.rs",
     "cases": [
       "taxonomy-api:rest-remaining-controllers"
     ],
     "unverified": "The PHP probe checks controller class existence and compares no controller behavior. The cited Rust implementation also has no production caller."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-blocks-controller.php:WP_REST_Blocks_Controller::check_read_permission": {
-    "rust": "wp-admin/wprs-admin/src/screens/rest_remaining_controllers_api.rs",
+    "rust": "crates/wprs-admin/src/screens/rest_remaining_controllers_api.rs",
     "cases": [
       "taxonomy-api:rest-remaining-controllers"
     ],
     "unverified": "The PHP probe checks controller class existence and compares no controller behavior. The cited Rust implementation also has no production caller."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-blocks-controller.php:WP_REST_Blocks_Controller::filter_response_by_context": {
-    "rust": "wp-admin/wprs-admin/src/screens/rest_remaining_controllers_api.rs",
+    "rust": "crates/wprs-admin/src/screens/rest_remaining_controllers_api.rs",
     "cases": [
       "taxonomy-api:rest-remaining-controllers"
     ],
     "unverified": "The PHP probe checks controller class existence and compares no controller behavior. The cited Rust implementation also has no production caller."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-blocks-controller.php:WP_REST_Blocks_Controller::get_item_schema": {
-    "rust": "wp-admin/wprs-admin/src/screens/rest_remaining_controllers_api.rs",
+    "rust": "crates/wprs-admin/src/screens/rest_remaining_controllers_api.rs",
     "cases": [
       "taxonomy-api:rest-remaining-controllers"
     ],

@@ -1,31 +1,31 @@
 {
   "class:wp-includes/class-wp-customize-nav-menus.php:WP_Customize_Nav_Menus": {
-    "rust": "src/admin/customize.rs (register_nav_menus, localize_nav_menus, render_available_menu_items)",
+    "rust": "crates/wprs/src/admin/customize.rs (register_nav_menus, localize_nav_menus, render_available_menu_items)",
     "cases": [
       "admin:core",
       "admin:core-writes"
     ]
   },
   "hook:wp-includes/class-wp-customize-nav-menus.php:customize_nav_menu_available_item_types": {
-    "rust": "src/admin/customize_ajax.rs (handle_load_available_menu_items)",
+    "rust": "crates/wprs/src/admin/customize_ajax.rs (handle_load_available_menu_items)",
     "cases": [
       "admin:core-writes"
     ]
   },
   "hook:wp-includes/class-wp-customize-nav-menus.php:customize_nav_menu_available_items": {
-    "rust": "src/admin/customize_ajax.rs (handle_load_available_menu_items)",
+    "rust": "crates/wprs/src/admin/customize_ajax.rs (handle_load_available_menu_items)",
     "cases": [
       "admin:core-writes"
     ]
   },
   "hook:wp-includes/class-wp-customize-nav-menus.php:customize_nav_menu_searched_items": {
-    "rust": "src/admin/customize_ajax.rs (handle_search_available_menu_items)",
+    "rust": "crates/wprs/src/admin/customize_ajax.rs (handle_search_available_menu_items)",
     "cases": [
       "admin:core-writes"
     ]
   },
   "method:wp-includes/class-wp-customize-nav-menus.php:WP_Customize_Nav_Menus::__construct": {
-    "rust": "src/admin/customize.rs (register_nav_menus)",
+    "rust": "crates/wprs/src/admin/customize.rs (register_nav_menus)",
     "cases": [
       "admin:core",
       "admin:core-writes"
@@ -56,13 +56,13 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-customize-nav-menus.php:WP_Customize_Nav_Menus::available_item_types": {
-    "rust": "src/admin/customize.rs (localize_nav_menus, render_available_menu_items)",
+    "rust": "crates/wprs/src/admin/customize.rs (localize_nav_menus, render_available_menu_items)",
     "cases": [
       "admin:core"
     ]
   },
   "method:wp-includes/class-wp-customize-nav-menus.php:WP_Customize_Nav_Menus::available_items_template": {
-    "rust": "src/admin/customize.rs (render_available_menu_items)",
+    "rust": "crates/wprs/src/admin/customize.rs (render_available_menu_items)",
     "cases": [
       "admin:core"
     ]
@@ -92,14 +92,14 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-customize-nav-menus.php:WP_Customize_Nav_Menus::customize_register": {
-    "rust": "src/admin/customize.rs (register_nav_menus)",
+    "rust": "crates/wprs/src/admin/customize.rs (register_nav_menus)",
     "cases": [
       "admin:core",
       "admin:core-writes"
     ]
   },
   "method:wp-includes/class-wp-customize-nav-menus.php:WP_Customize_Nav_Menus::enqueue_scripts": {
-    "rust": "src/admin/customize.rs (localize_nav_menus)",
+    "rust": "crates/wprs/src/admin/customize.rs (localize_nav_menus)",
     "cases": [
       "admin:core",
       "admin:core-writes"
@@ -138,7 +138,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-customize-nav-menus.php:WP_Customize_Nav_Menus::filter_nonces": {
-    "rust": "src/admin/customize.rs (get_nonces)",
+    "rust": "crates/wprs/src/admin/customize.rs (get_nonces)",
     "cases": [
       "admin:core",
       "admin:core-writes"
@@ -201,19 +201,19 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-customize-nav-menus.php:WP_Customize_Nav_Menus::print_custom_links_available_menu_item": {
-    "rust": "src/admin/customize.rs (render_available_menu_items)",
+    "rust": "crates/wprs/src/admin/customize.rs (render_available_menu_items)",
     "cases": [
       "admin:core"
     ]
   },
   "method:wp-includes/class-wp-customize-nav-menus.php:WP_Customize_Nav_Menus::print_post_type_container": {
-    "rust": "src/admin/customize.rs (render_available_menu_items)",
+    "rust": "crates/wprs/src/admin/customize.rs (render_available_menu_items)",
     "cases": [
       "admin:core"
     ]
   },
   "method:wp-includes/class-wp-customize-nav-menus.php:WP_Customize_Nav_Menus::print_templates": {
-    "rust": "src/admin/customize.rs (serve)",
+    "rust": "crates/wprs/src/admin/customize.rs (serve)",
     "cases": [
       "admin:core"
     ]

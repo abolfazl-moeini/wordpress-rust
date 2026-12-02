@@ -3,16 +3,16 @@
     "cases": [
       "admin:core"
     ],
-    "rust": "src/admin/customize.rs (Section)"
+    "rust": "crates/wprs/src/admin/customize.rs (Section)"
   },
   "hook:wp-includes/class-wp-customize-section.php:customize_render_section": {
-    "rust": "src/admin/customize.rs (register_sections)",
+    "rust": "crates/wprs/src/admin/customize.rs (register_sections)",
     "cases": [
       "admin:core"
     ]
   },
   "hook:wp-includes/class-wp-customize-section.php:customize_section_active": {
-    "rust": "src/admin/customize.rs (register_sections)",
+    "rust": "crates/wprs/src/admin/customize.rs (register_sections)",
     "cases": [
       "admin:core"
     ]
@@ -25,7 +25,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-customize-section.php:WP_Customize_Section::__construct": {
-    "rust": "src/admin/customize.rs (Section)",
+    "rust": "crates/wprs/src/admin/customize.rs (Section)",
     "cases": [
       "admin:core"
     ]
@@ -35,17 +35,17 @@
       "admin:core",
       "admin:core-writes"
     ],
-    "rust": "src/admin/customize.rs (section_to_json)"
+    "rust": "crates/wprs/src/admin/customize.rs (section_to_json)"
   },
   "method:wp-includes/class-wp-customize-section.php:WP_Customize_Section::active_callback": {
     "cases": [
       "admin:core",
       "admin:core-writes"
     ],
-    "rust": "src/admin/customize.rs (section_to_json)"
+    "rust": "crates/wprs/src/admin/customize.rs (section_to_json)"
   },
   "method:wp-includes/class-wp-customize-section.php:WP_Customize_Section::check_capabilities": {
-    "rust": "src/admin/customize.rs (CustomizeManager::check_cap)",
+    "rust": "crates/wprs/src/admin/customize.rs (CustomizeManager::check_cap)",
     "cases": [
       "admin:core"
     ]
@@ -55,10 +55,10 @@
       "admin:core",
       "admin:core-writes"
     ],
-    "rust": "src/admin/customize.rs (section_to_json)"
+    "rust": "crates/wprs/src/admin/customize.rs (section_to_json)"
   },
   "method:wp-includes/class-wp-customize-section.php:WP_Customize_Section::json": {
-    "rust": "src/admin/customize.rs (section_to_json)",
+    "rust": "crates/wprs/src/admin/customize.rs (section_to_json)",
     "cases": [
       "admin:core"
     ]
@@ -68,10 +68,10 @@
       "admin:core",
       "admin:core-writes"
     ],
-    "rust": "src/admin/customize.rs (section_to_json)"
+    "rust": "crates/wprs/src/admin/customize.rs (section_to_json)"
   },
   "method:wp-includes/class-wp-customize-section.php:WP_Customize_Section::print_template": {
-    "rust": "src/admin/customize.rs (serve)",
+    "rust": "crates/wprs/src/admin/customize.rs (serve)",
     "cases": [
       "admin:core"
     ]
@@ -81,10 +81,10 @@
       "admin:core",
       "admin:core-writes"
     ],
-    "rust": "src/admin/customize.rs (serve)"
+    "rust": "crates/wprs/src/admin/customize.rs (serve)"
   },
   "method:wp-includes/class-wp-customize-section.php:WP_Customize_Section::render_template": {
-    "rust": "src/admin/customize.rs (serve)",
+    "rust": "crates/wprs/src/admin/customize.rs (serve)",
     "cases": [
       "admin:core"
     ]

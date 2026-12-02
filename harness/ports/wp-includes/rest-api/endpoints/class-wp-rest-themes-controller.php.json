@@ -13,19 +13,19 @@
     ]
   },
   "hook:wp-includes/rest-api/endpoints/class-wp-rest-themes-controller.php:rest_prepare_theme": {
-    "rust": "wp-includes/wprs-rest/src/themes.rs (WpRestThemesController::apply_rest_prepare_theme)",
+    "rust": "crates/wprs-rest/src/themes.rs (WpRestThemesController::apply_rest_prepare_theme)",
     "cases": [
       "taxonomy-api:rest-themes-controller"
     ]
   },
   "hook:wp-includes/rest-api/endpoints/class-wp-rest-themes-controller.php:rest_themes_collection_params": {
-    "rust": "wp-includes/wprs-rest/src/themes.rs (WpRestThemesController::get_collection_params)",
+    "rust": "crates/wprs-rest/src/themes.rs (WpRestThemesController::get_collection_params)",
     "cases": [
       "taxonomy-api:rest-themes-controller"
     ]
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-themes-controller.php:WP_REST_Themes_Controller::__construct": {
-    "rust": "wp-includes/wprs-rest/src/themes.rs (WpRestThemesController::new)",
+    "rust": "crates/wprs-rest/src/themes.rs (WpRestThemesController::new)",
     "cases": [
       "taxonomy-api:rest-themes-controller"
     ]
@@ -37,13 +37,13 @@
     ]
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-themes-controller.php:WP_REST_Themes_Controller::check_read_active_theme_permission": {
-    "rust": "wp-includes/wprs-rest/src/themes.rs (WpRestThemesController::check_read_active_theme_permission)",
+    "rust": "crates/wprs-rest/src/themes.rs (WpRestThemesController::check_read_active_theme_permission)",
     "cases": [
       "taxonomy-api:rest-themes-controller"
     ]
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-themes-controller.php:WP_REST_Themes_Controller::get_collection_params": {
-    "rust": "wp-includes/wprs-rest/src/themes.rs (WpRestThemesController::get_collection_params)",
+    "rust": "crates/wprs-rest/src/themes.rs (WpRestThemesController::get_collection_params)",
     "cases": [
       "taxonomy-api:rest-themes-controller"
     ]
@@ -66,7 +66,7 @@
     ]
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-themes-controller.php:WP_REST_Themes_Controller::get_item_schema": {
-    "rust": "wp-includes/wprs-rest/src/themes.rs (WpRestThemesController::get_item_schema)",
+    "rust": "crates/wprs-rest/src/themes.rs (WpRestThemesController::get_item_schema)",
     "cases": [
       "taxonomy-api:rest-themes-controller"
     ]
@@ -82,13 +82,13 @@
     ]
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-themes-controller.php:WP_REST_Themes_Controller::get_items_permissions_check": {
-    "rust": "wp-includes/wprs-rest/src/themes.rs (WpRestThemesController::get_items_permissions_check)",
+    "rust": "crates/wprs-rest/src/themes.rs (WpRestThemesController::get_items_permissions_check)",
     "cases": [
       "taxonomy-api:rest-themes-controller"
     ]
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-themes-controller.php:WP_REST_Themes_Controller::is_same_theme": {
-    "rust": "wp-includes/wprs-rest/src/themes.rs (WpRestThemesController::is_same_theme)",
+    "rust": "crates/wprs-rest/src/themes.rs (WpRestThemesController::is_same_theme)",
     "cases": [
       "taxonomy-api:rest-themes-controller"
     ]
@@ -111,19 +111,19 @@
     ]
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-themes-controller.php:WP_REST_Themes_Controller::prepare_theme_support": {
-    "rust": "wp-includes/wprs-rest/src/themes.rs (WpRestThemesController::prepare_theme_support)",
+    "rust": "crates/wprs-rest/src/themes.rs (WpRestThemesController::prepare_theme_support)",
     "cases": [
       "taxonomy-api:rest-themes-controller"
     ]
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-themes-controller.php:WP_REST_Themes_Controller::register_routes": {
-    "rust": "wp-includes/wprs-rest/src/themes.rs (WpRestThemesController::register_routes)",
+    "rust": "crates/wprs-rest/src/themes.rs (WpRestThemesController::register_routes)",
     "cases": [
       "taxonomy-api:rest-themes-controller"
     ]
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-themes-controller.php:WP_REST_Themes_Controller::sanitize_theme_status": {
-    "rust": "wp-includes/wprs-rest/src/themes.rs (WpRestThemesController::sanitize_theme_status)",
+    "rust": "crates/wprs-rest/src/themes.rs (WpRestThemesController::sanitize_theme_status)",
     "cases": [
       "taxonomy-api:rest-themes-controller"
     ]

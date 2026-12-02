@@ -25,7 +25,7 @@
     ]
   },
   "method:wp-includes/class-wp-post.php:WP_Post::filter": {
-    "rust": "wprs_model::post_read::sanitize_post over the live context (src/ctx/post_api.rs PostApiContext)",
+    "rust": "wprs_model::post_read::sanitize_post over the live context (crates/wprs/src/ctx/post_api.rs PostApiContext)",
     "cases": [
       "post-api:writes"
     ]

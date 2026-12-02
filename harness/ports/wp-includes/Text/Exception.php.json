@@ -1,6 +1,6 @@
 {
   "class:wp-includes/Text/Exception.php:Text_Exception": {
-    "rust": "wp-admin/wprs-admin/src/screens/text_diff_api.rs",
+    "rust": "crates/wprs-admin/src/screens/text_diff_api.rs",
     "cases": [
       "theme:tags-core-classes-batch8",
       "taxonomy-api:text-diff"

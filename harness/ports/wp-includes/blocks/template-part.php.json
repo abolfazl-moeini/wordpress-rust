@@ -1,27 +1,27 @@
 {
   "function:wp-includes/blocks/template-part.php:build_template_part_block_area_variations": {
-    "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::build_template_part_block_area_variations",
+    "rust": "crates/wprs-admin/src/screens/final_small_files_functions_api.rs::build_template_part_block_area_variations",
     "cases": [
       "taxonomy-api:final-small-files-functions"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/blocks/template-part.php:build_template_part_block_instance_variations": {
-    "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::build_template_part_block_instance_variations",
+    "rust": "crates/wprs-admin/src/screens/final_small_files_functions_api.rs::build_template_part_block_instance_variations",
     "cases": [
       "taxonomy-api:final-small-files-functions"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/blocks/template-part.php:build_template_part_block_variations": {
-    "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::build_template_part_block_variations",
+    "rust": "crates/wprs-admin/src/screens/final_small_files_functions_api.rs::build_template_part_block_variations",
     "cases": [
       "taxonomy-api:final-small-files-functions"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/blocks/template-part.php:register_block_core_template_part": {
-    "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::register_block_core_template_part",
+    "rust": "crates/wprs-admin/src/screens/final_small_files_functions_api.rs::register_block_core_template_part",
     "cases": [
       "taxonomy-api:final-small-files-functions"
     ],

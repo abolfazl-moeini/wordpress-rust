@@ -1,13 +1,13 @@
 {
   "class:wp-includes/customize/class-wp-customize-date-time-control.php:WP_Customize_Date_Time_Control": {
-    "rust": "src/admin/customize.rs (date_time control)",
+    "rust": "crates/wprs/src/admin/customize.rs (date_time control)",
     "cases": [
       "admin:core",
       "admin:core-writes"
     ]
   },
   "method:wp-includes/customize/class-wp-customize-date-time-control.php:WP_Customize_Date_Time_Control::content_template": {
-    "rust": "wp-admin/wprs-admin/src/screens/customize_controls_api.rs::render_date_time_fields, customize.rs (date/time template)",
+    "rust": "crates/wprs-admin/src/screens/customize_controls_api.rs::render_date_time_fields, customize.rs (date/time template)",
     "cases": [
       "admin:core",
       "admin:core-writes",
@@ -46,7 +46,7 @@
     ]
   },
   "method:wp-includes/customize/class-wp-customize-date-time-control.php:WP_Customize_Date_Time_Control::render_content": {
-    "rust": "src/admin/templates/customize_templates.html (tmpl-customize-control-date_time-content)",
+    "rust": "crates/wprs/src/admin/templates/customize_templates.html (tmpl-customize-control-date_time-content)",
     "cases": [
       "admin:core",
       "admin:core-writes"

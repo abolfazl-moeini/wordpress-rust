@@ -1,6 +1,6 @@
 {
   "admin-entry:wp-admin/edit-form-advanced.php:wp-admin/edit-form-advanced.php": {
-    "rust": "src/admin/pre_admin.rs (guarded direct-access check)",
+    "rust": "crates/wprs/src/admin/pre_admin.rs (guarded direct-access check)",
     "cases": [
       "admin:core"
     ]

@@ -102,7 +102,7 @@ I18N_PLUG_DIR = Path(tempfile.mkdtemp(prefix='wprs-cli-i18n-plug-'))
     'msgstr "Hola Mundo"\n'
 )
 
-SMALL_IMAGE = str(Path(__file__).resolve().parent.parent / 'wp-admin/images/align-center.png')
+SMALL_IMAGE = str(Path(__file__).resolve().parent.parent / 'assets/wp-admin/images/align-center.png')
 
 # CSV files for wp user import-csv, read by both programs.
 IMPORT_DIR = Path(tempfile.mkdtemp(prefix='wprs-cli-import-'))

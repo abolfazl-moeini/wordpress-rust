@@ -41,7 +41,7 @@ def check(config, port):
     native.available(port)
     expected_registry = json.loads(subprocess.check_output([native.PHP, str(ROOT / 'harness/php/asset-registry.php'),
                                                            str(ROOT / 'reference/wordpress')], text=True))
-    assert expected_registry == json.loads((ROOT / 'wp-includes/wprs-scripts/data/asset-registry.json').read_text())
+    assert expected_registry == json.loads((ROOT / 'crates/wprs-scripts/data/asset-registry.json').read_text())
     paths = ['/wp-admin/css/login.min.css?ver=7.1.4', '/wp-admin/images/wordpress-logo.svg',
              '/wp-includes/js/jquery/jquery.min.js?ver=3.7.1', '/wp-includes/js/dist/hooks.min.js',
              '/wp-includes/css/dashicons.min.css', '/wp-includes/fonts/dashicons.woff2',
@@ -62,7 +62,7 @@ def check(config, port):
     base = f'http://127.0.0.1:{port}'
     with (instance.DIR / 'assets-server.log').open('w') as log:
         server = subprocess.Popen([str(ROOT / 'target/debug/wprs'), 'serve', '--config', str(config),
-                                   '--root', str(ROOT), '--listen', f'127.0.0.1:{port}'], cwd=ROOT, stdout=log, stderr=log)
+                                   '--root', str(ROOT / 'assets'), '--listen', f'127.0.0.1:{port}'], cwd=ROOT, stdout=log, stderr=log)
         try:
             for _ in range(100):
                 if server.poll() is not None:

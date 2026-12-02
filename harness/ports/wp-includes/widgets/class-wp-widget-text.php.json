@@ -1,6 +1,6 @@
 {
   "class:wp-includes/widgets/class-wp-widget-text.php:WP_Widget_Text": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs",
     "cases": [
       "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity",
       "theme:tags-core-classes-batch4"
@@ -47,14 +47,14 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/widgets/class-wp-widget-text.php:WP_Widget_Text::_filter_gallery_shortcode_attrs": {
-    "rust": "src/media_widget_helpers.rs::filter_gallery_shortcode_attrs",
+    "rust": "crates/wprs/src/media_widget_helpers.rs::filter_gallery_shortcode_attrs",
     "cases": [
       "suite:WP_Widget_Media::__construct"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/widgets/class-wp-widget-text.php:WP_Widget_Text::_register_one": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs",
     "cases": [
       "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity",
       "theme:tags-core-classes-batch4"
@@ -62,7 +62,7 @@
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/widgets/class-wp-widget-text.php:WP_Widget_Text::enqueue_admin_scripts": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs",
     "cases": [
       "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity",
       "theme:tags-core-classes-batch4"
@@ -70,7 +70,7 @@
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/widgets/class-wp-widget-text.php:WP_Widget_Text::enqueue_preview_scripts": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs",
     "cases": [
       "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity",
       "theme:tags-core-classes-batch4"
@@ -88,14 +88,14 @@
     ]
   },
   "method:wp-includes/widgets/class-wp-widget-text.php:WP_Widget_Text::inject_video_max_width_style": {
-    "rust": "src/media_widget_helpers.rs::inject_video_max_width_style",
+    "rust": "crates/wprs/src/media_widget_helpers.rs::inject_video_max_width_style",
     "cases": [
       "suite:WP_Widget_Media::__construct"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/widgets/class-wp-widget-text.php:WP_Widget_Text::is_legacy_instance": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs",
     "cases": [
       "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity",
       "theme:tags-core-classes-batch4"
@@ -103,7 +103,7 @@
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/widgets/class-wp-widget-text.php:WP_Widget_Text::render_control_template_scripts": {
-    "rust": "src/media_widget_templates.rs::text_control_template",
+    "rust": "crates/wprs/src/media_widget_templates.rs::text_control_template",
     "cases": [
       "suite:WP_Widget_Media::render_control_template_scripts"
     ],

@@ -3,10 +3,10 @@
     "cases": [
       "admin:core"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/multisite_entries.rs (wp-admin/network/users.php single-site handler)"
+    "rust": "crates/wprs-admin/src/screens/multisite_entries.rs (wp-admin/network/users.php single-site handler)"
   },
   "hook:wp-admin/network/users.php:dynamic: 'handle_network_bulk_actions-' . get_current_screen()->id": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs::wp_handle_network_bulk_actions",
+    "rust": "crates/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs::wp_handle_network_bulk_actions",
     "cases": [
       "suite:get_blog_option"
     ],
@@ -16,14 +16,14 @@
     "cases": [
       "taxonomy-api:ms-deprecated-network-hooks"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/ms_deprecated_network_hooks_api.rs",
+    "rust": "crates/wprs-admin/src/screens/ms_deprecated_network_hooks_api.rs",
     "unverified": "Multisite is deferred and the cited cases do not exercise enabled multisite."
   },
   "hook:wp-admin/network/users.php:wpmuadminedit": {
     "cases": [
       "taxonomy-api:ms-deprecated-network-hooks"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/ms_deprecated_network_hooks_api.rs",
+    "rust": "crates/wprs-admin/src/screens/ms_deprecated_network_hooks_api.rs",
     "unverified": "Multisite is deferred and the cited cases do not exercise enabled multisite."
   }
 }

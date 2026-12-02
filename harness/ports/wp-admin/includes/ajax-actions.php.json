@@ -3,21 +3,21 @@
     "cases": [
       "taxonomy-api:ajax-tax-media-hooks"
     ],
-    "rust": "src/admin/ajax_tax_media_hooks.rs::wp_ajax_add_hierarchical_term_payload",
+    "rust": "crates/wprs/src/admin/ajax_tax_media_hooks.rs::wp_ajax_add_hierarchical_term_payload",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/ajax-actions.php:_wp_ajax_delete_comment_response": {
     "cases": [
       "admin:core-writes"
     ],
-    "rust": "src/admin/comment_ajax.rs::delete_comment_response"
+    "rust": "crates/wprs/src/admin/comment_ajax.rs::delete_comment_response"
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_activate_plugin": {
     "cases": [
       "taxonomy-api:signup-ajax-rss-install",
       "upgrade-api:ajax-and-misc"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/signup_ajax_rss_install_api.rs::wp_ajax_activate_plugin",
+    "rust": "crates/wprs-admin/src/screens/signup_ajax_rss_install_api.rs::wp_ajax_activate_plugin",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_add_link_category": {
@@ -30,20 +30,20 @@
     "cases": [
       "admin:core-writes"
     ],
-    "rust": "src/admin/widgets_menus_ajax.rs::add_menu_item"
+    "rust": "crates/wprs/src/admin/widgets_menus_ajax.rs::add_menu_item"
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_add_meta": {
     "cases": [
       "admin:core-writes"
     ],
-    "rust": "src/admin/post_ajax.rs::add_meta_ajax"
+    "rust": "crates/wprs/src/admin/post_ajax.rs::add_meta_ajax"
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_add_tag": {
     "cases": [
       "admin:term-writes",
       "admin:edit-tags"
     ],
-    "rust": "src/admin/terms.rs::ajax"
+    "rust": "crates/wprs/src/admin/terms.rs::ajax"
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_add_user": {
     "cases": [
@@ -55,270 +55,270 @@
     "cases": [
       "admin:core-writes"
     ],
-    "rust": "src/admin/utility_ajax.rs::ajax_tag_search"
+    "rust": "crates/wprs/src/admin/utility_ajax.rs::ajax_tag_search"
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_autocomplete_user": {
     "cases": [
       "admin:core-writes"
     ],
-    "rust": "src/admin/utility_ajax.rs::autocomplete_user"
+    "rust": "crates/wprs/src/admin/utility_ajax.rs::autocomplete_user"
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_closed_postboxes": {
     "cases": [
       "admin:core-writes"
     ],
-    "rust": "src/admin/screen_ajax.rs::closed_postboxes"
+    "rust": "crates/wprs/src/admin/screen_ajax.rs::closed_postboxes"
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_crop_image": {
     "cases": [
       "media:image-edit"
     ],
-    "rust": "src/admin/image_edit.rs::ajax_crop_image"
+    "rust": "crates/wprs/src/admin/image_edit.rs::ajax_crop_image"
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_dashboard_widgets": {
     "cases": [
       "admin:core-writes"
     ],
-    "rust": "src/admin/screen_ajax.rs::dashboard_widgets"
+    "rust": "crates/wprs/src/admin/screen_ajax.rs::dashboard_widgets"
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_date_format": {
     "cases": [
       "admin:core-writes"
     ],
-    "rust": "src/admin/utility_ajax.rs::format_date_or_time"
+    "rust": "crates/wprs/src/admin/utility_ajax.rs::format_date_or_time"
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_delete_comment": {
     "cases": [
       "admin:core-writes"
     ],
-    "rust": "src/admin/comment_ajax.rs::delete_comment"
+    "rust": "crates/wprs/src/admin/comment_ajax.rs::delete_comment"
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_delete_inactive_widgets": {
     "cases": [
       "admin:core-writes"
     ],
-    "rust": "src/admin/widgets_menus_ajax.rs::delete_inactive_widgets"
+    "rust": "crates/wprs/src/admin/widgets_menus_ajax.rs::delete_inactive_widgets"
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_delete_link": {
     "cases": [
       "admin:core-writes",
       "admin:edit-tags"
     ],
-    "rust": "src/admin/utility_ajax.rs::delete_link_ajax"
+    "rust": "crates/wprs/src/admin/utility_ajax.rs::delete_link_ajax"
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_delete_meta": {
     "cases": [
       "admin:core-writes"
     ],
-    "rust": "src/admin/post_ajax.rs::delete_meta_ajax"
+    "rust": "crates/wprs/src/admin/post_ajax.rs::delete_meta_ajax"
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_delete_page": {
     "cases": [
       "admin:core-writes"
     ],
-    "rust": "src/admin/post_ajax.rs::delete_page_ajax"
+    "rust": "crates/wprs/src/admin/post_ajax.rs::delete_page_ajax"
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_delete_plugin": {
     "cases": [
       "taxonomy-api:signup-ajax-rss-install",
       "upgrade-api:ajax-and-misc"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/signup_ajax_rss_install_api.rs::wp_ajax_delete_plugin",
+    "rust": "crates/wprs-admin/src/screens/signup_ajax_rss_install_api.rs::wp_ajax_delete_plugin",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_delete_post": {
     "cases": [
       "media:upload"
     ],
-    "rust": "src/admin/media_ajax.rs::serve"
+    "rust": "crates/wprs/src/admin/media_ajax.rs::serve"
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_delete_tag": {
     "cases": [
       "admin:term-writes",
       "admin:edit-tags"
     ],
-    "rust": "src/admin/terms.rs::ajax"
+    "rust": "crates/wprs/src/admin/terms.rs::ajax"
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_delete_theme": {
     "cases": [
       "taxonomy-api:signup-ajax-rss-install",
       "upgrade-api:ajax-and-misc"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/signup_ajax_rss_install_api.rs::wp_ajax_delete_theme",
+    "rust": "crates/wprs-admin/src/screens/signup_ajax_rss_install_api.rs::wp_ajax_delete_theme",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_destroy_sessions": {
     "cases": [
       "admin:core-writes"
     ],
-    "rust": "src/admin/utility_ajax.rs::destroy_sessions"
+    "rust": "crates/wprs/src/admin/utility_ajax.rs::destroy_sessions"
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_dim_comment": {
     "cases": [
       "admin:core-writes"
     ],
-    "rust": "src/admin/comment_ajax.rs::dim_comment"
+    "rust": "crates/wprs/src/admin/comment_ajax.rs::dim_comment"
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_dismiss_wp_pointer": {
     "cases": [
       "admin:core-writes"
     ],
-    "rust": "src/admin/utility_ajax.rs::dismiss_wp_pointer"
+    "rust": "crates/wprs/src/admin/utility_ajax.rs::dismiss_wp_pointer"
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_edit_comment": {
     "cases": [
       "admin:core-writes"
     ],
-    "rust": "src/admin/comment_ajax.rs::edit_comment"
+    "rust": "crates/wprs/src/admin/comment_ajax.rs::edit_comment"
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_edit_theme_plugin_file": {
     "cases": [
       "taxonomy-api:signup-ajax-rss-install",
       "upgrade-api:ajax-and-misc"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/signup_ajax_rss_install_api.rs::wp_ajax_edit_theme_plugin_file",
+    "rust": "crates/wprs-admin/src/screens/signup_ajax_rss_install_api.rs::wp_ajax_edit_theme_plugin_file",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_fetch_list": {
     "cases": [
       "admin:core-writes"
     ],
-    "rust": "src/admin/widgets_menus_ajax.rs::fetch_list"
+    "rust": "crates/wprs/src/admin/widgets_menus_ajax.rs::fetch_list"
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_find_posts": {
     "cases": [
       "admin:core-writes"
     ],
-    "rust": "src/admin/post_ajax.rs::find_posts"
+    "rust": "crates/wprs/src/admin/post_ajax.rs::find_posts"
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_generate_password": {
     "cases": [
       "taxonomy-api:signup-ajax-rss-install",
       "upgrade-api:ajax-and-misc"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/signup_ajax_rss_install_api.rs::wp_ajax_generate_password",
+    "rust": "crates/wprs-admin/src/screens/signup_ajax_rss_install_api.rs::wp_ajax_generate_password",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_get_attachment": {
     "cases": [
       "media:upload"
     ],
-    "rust": "src/admin/media_ajax.rs::serve"
+    "rust": "crates/wprs/src/admin/media_ajax.rs::serve"
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_get_comments": {
     "cases": [
       "admin:core-writes"
     ],
-    "rust": "src/admin/comment_ajax.rs::get_comments"
+    "rust": "crates/wprs/src/admin/comment_ajax.rs::get_comments"
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_get_community_events": {
     "cases": [
       "admin:core-writes"
     ],
-    "rust": "src/admin/screen_ajax.rs::community_events"
+    "rust": "crates/wprs/src/admin/screen_ajax.rs::community_events"
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_get_permalink": {
     "cases": [
       "admin:core-writes"
     ],
-    "rust": "src/admin/utility_ajax.rs::get_permalink"
+    "rust": "crates/wprs/src/admin/utility_ajax.rs::get_permalink"
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_get_post_thumbnail_html": {
     "cases": [
       "admin:core-writes"
     ],
-    "rust": "src/admin/post_ajax.rs::get_post_thumbnail_html"
+    "rust": "crates/wprs/src/admin/post_ajax.rs::get_post_thumbnail_html"
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_get_revision_diffs": {
     "cases": [
       "admin:core-writes"
     ],
-    "rust": "src/admin/screen_ajax.rs::serve"
+    "rust": "crates/wprs/src/admin/screen_ajax.rs::serve"
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_get_tagcloud": {
     "cases": [
       "admin:core-writes"
     ],
-    "rust": "src/admin/utility_ajax.rs::get_tagcloud"
+    "rust": "crates/wprs/src/admin/utility_ajax.rs::get_tagcloud"
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_health_check_background_updates": {
     "cases": [
       "admin:core-writes"
     ],
-    "rust": "src/admin/screen_ajax.rs::health_check_test"
+    "rust": "crates/wprs/src/admin/screen_ajax.rs::health_check_test"
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_health_check_dotorg_communication": {
     "cases": [
       "admin:core-writes"
     ],
-    "rust": "src/admin/screen_ajax.rs::health_check_test"
+    "rust": "crates/wprs/src/admin/screen_ajax.rs::health_check_test"
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_health_check_get_sizes": {
     "cases": [
       "admin:core-writes"
     ],
-    "rust": "src/admin/screen_ajax.rs::health_check_sizes"
+    "rust": "crates/wprs/src/admin/screen_ajax.rs::health_check_sizes"
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_health_check_loopback_requests": {
     "cases": [
       "admin:core-writes"
     ],
-    "rust": "src/admin/screen_ajax.rs::health_check_test"
+    "rust": "crates/wprs/src/admin/screen_ajax.rs::health_check_test"
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_health_check_site_status_result": {
     "cases": [
       "admin:core-writes",
       "admin:core"
     ],
-    "rust": "src/admin/site_health.rs (ajax_site_status_result)"
+    "rust": "crates/wprs/src/admin/site_health.rs (ajax_site_status_result)"
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_heartbeat": {
     "cases": [
       "site-editor:administrator:heartbeat-post-lock",
       "site-editor:administrator:heartbeat-site-editor"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/admin_ajax.rs::serve"
+    "rust": "crates/wprs-admin/src/screens/admin_ajax.rs::serve"
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_hidden_columns": {
     "cases": [
       "admin:core-writes",
       "admin:edit-tags"
     ],
-    "rust": "src/admin/screen_ajax.rs::hidden_columns"
+    "rust": "crates/wprs/src/admin/screen_ajax.rs::hidden_columns"
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_image_editor": {
     "cases": [
       "media:image-edit"
     ],
-    "rust": "src/admin/image_edit.rs::ajax_image_editor"
+    "rust": "crates/wprs/src/admin/image_edit.rs::ajax_image_editor"
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_imgedit_preview": {
     "cases": [
       "admin:core-writes",
       "media:image-edit"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/includes/image_edit.rs::ajax_imgedit_preview"
+    "rust": "crates/wprs-admin/src/screens/includes/image_edit.rs::ajax_imgedit_preview"
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_inline_save": {
     "cases": [
       "admin:core-writes",
       "admin:edit-tags"
     ],
-    "rust": "src/admin/post_ajax.rs::inline_save"
+    "rust": "crates/wprs/src/admin/post_ajax.rs::inline_save"
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_inline_save_tax": {
     "cases": [
       "admin:term-writes",
       "admin:edit-tags"
     ],
-    "rust": "src/admin/terms.rs::ajax"
+    "rust": "crates/wprs/src/admin/terms.rs::ajax"
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_install_plugin": {
     "cases": [
       "taxonomy-api:signup-ajax-rss-install",
       "upgrade-api:ajax-and-misc"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/signup_ajax_rss_install_api.rs::wp_ajax_install_plugin",
+    "rust": "crates/wprs-admin/src/screens/signup_ajax_rss_install_api.rs::wp_ajax_install_plugin",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_install_theme": {
@@ -326,7 +326,7 @@
       "taxonomy-api:signup-ajax-rss-install",
       "upgrade-api:ajax-and-misc"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/signup_ajax_rss_install_api.rs::wp_ajax_install_theme",
+    "rust": "crates/wprs-admin/src/screens/signup_ajax_rss_install_api.rs::wp_ajax_install_theme",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_logged_in": {
@@ -334,7 +334,7 @@
       "admin:core-writes",
       "media:upload"
     ],
-    "rust": "src/admin/utility_ajax.rs::serve"
+    "rust": "crates/wprs/src/admin/utility_ajax.rs::serve"
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_media_create_image_subsizes": {
     "cases": [
@@ -346,131 +346,131 @@
     "cases": [
       "admin:core-writes"
     ],
-    "rust": "src/admin/widgets_menus_ajax.rs::menu_get_metabox"
+    "rust": "crates/wprs/src/admin/widgets_menus_ajax.rs::menu_get_metabox"
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_menu_locations_save": {
     "cases": [
       "admin:core-writes"
     ],
-    "rust": "src/admin/widgets_menus_ajax.rs::menu_locations_save"
+    "rust": "crates/wprs/src/admin/widgets_menus_ajax.rs::menu_locations_save"
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_menu_quick_search": {
     "cases": [
       "admin:core-writes"
     ],
-    "rust": "src/admin/widgets_menus_ajax.rs::menu_quick_search"
+    "rust": "crates/wprs/src/admin/widgets_menus_ajax.rs::menu_quick_search"
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_meta_box_order": {
     "cases": [
       "admin:core-writes"
     ],
-    "rust": "src/admin/screen_ajax.rs::meta_box_order"
+    "rust": "crates/wprs/src/admin/screen_ajax.rs::meta_box_order"
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_nopriv_generate_password": {
     "cases": [
       "taxonomy-api:signup-ajax-rss-install",
       "upgrade-api:ajax-and-misc"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/signup_ajax_rss_install_api.rs::wp_ajax_nopriv_generate_password",
+    "rust": "crates/wprs-admin/src/screens/signup_ajax_rss_install_api.rs::wp_ajax_nopriv_generate_password",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_nopriv_heartbeat": {
     "cases": [
       "site-editor:anonymous:heartbeat"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/admin_ajax.rs::nopriv_heartbeat"
+    "rust": "crates/wprs-admin/src/screens/admin_ajax.rs::nopriv_heartbeat"
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_oembed_cache": {
     "cases": [
       "admin:core-writes"
     ],
-    "rust": "src/admin/post_ajax.rs::oembed_cache_ajax"
+    "rust": "crates/wprs/src/admin/post_ajax.rs::oembed_cache_ajax"
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_parse_embed": {
     "cases": [
       "admin:core-writes"
     ],
-    "rust": "src/admin/post_ajax.rs"
+    "rust": "crates/wprs/src/admin/post_ajax.rs"
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_parse_media_shortcode": {
     "cases": [
       "admin:core-writes"
     ],
-    "rust": "src/admin/post_ajax.rs"
+    "rust": "crates/wprs/src/admin/post_ajax.rs"
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_query_attachments": {
     "cases": [
       "media:upload"
     ],
-    "rust": "src/admin/media_ajax.rs::serve"
+    "rust": "crates/wprs/src/admin/media_ajax.rs::serve"
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_query_themes": {
     "cases": [
       "admin:core-writes"
     ],
-    "rust": "src/admin/widgets_menus_ajax.rs::query_themes"
+    "rust": "crates/wprs/src/admin/widgets_menus_ajax.rs::query_themes"
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_replyto_comment": {
     "cases": [
       "admin:core-writes"
     ],
-    "rust": "src/admin/comment_ajax.rs::replyto_comment"
+    "rust": "crates/wprs/src/admin/comment_ajax.rs::replyto_comment"
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_rest_nonce": {
     "cases": [
       "http:ajax-rest-nonce"
     ],
-    "rust": "src/admin/terms.rs::ajax (wp_ajax_rest_nonce)"
+    "rust": "crates/wprs/src/admin/terms.rs::ajax (wp_ajax_rest_nonce)"
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_sample_permalink": {
     "cases": [
       "admin:core-writes"
     ],
-    "rust": "src/admin/post_ajax.rs::sample_permalink"
+    "rust": "crates/wprs/src/admin/post_ajax.rs::sample_permalink"
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_save_attachment": {
     "cases": [
       "admin:core-writes",
       "media:upload"
     ],
-    "rust": "src/admin/media_ajax.rs::serve"
+    "rust": "crates/wprs/src/admin/media_ajax.rs::serve"
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_save_attachment_compat": {
     "cases": [
       "admin:core-writes"
     ],
-    "rust": "src/admin/post_ajax.rs::save_attachment_compat"
+    "rust": "crates/wprs/src/admin/post_ajax.rs::save_attachment_compat"
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_save_attachment_order": {
     "cases": [
       "admin:core-writes"
     ],
-    "rust": "src/admin/post_ajax.rs::save_attachment_order"
+    "rust": "crates/wprs/src/admin/post_ajax.rs::save_attachment_order"
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_save_user_color_scheme": {
     "cases": [
       "admin:core-writes"
     ],
-    "rust": "src/admin/utility_ajax.rs::save_user_color_scheme"
+    "rust": "crates/wprs/src/admin/utility_ajax.rs::save_user_color_scheme"
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_save_widget": {
     "cases": [
       "admin:core-writes"
     ],
-    "rust": "src/admin/widgets_menus_ajax.rs::save_widget"
+    "rust": "crates/wprs/src/admin/widgets_menus_ajax.rs::save_widget"
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_save_wporg_username": {
     "cases": [
       "admin:core-writes"
     ],
-    "rust": "src/admin/utility_ajax.rs::save_wporg_username"
+    "rust": "crates/wprs/src/admin/utility_ajax.rs::save_wporg_username"
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_search_install_plugins": {
     "cases": [
       "taxonomy-api:signup-ajax-rss-install",
       "upgrade-api:ajax-and-misc"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/signup_ajax_rss_install_api.rs::wp_ajax_search_install_plugins",
+    "rust": "crates/wprs-admin/src/screens/signup_ajax_rss_install_api.rs::wp_ajax_search_install_plugins",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_search_plugins": {
@@ -478,69 +478,69 @@
       "taxonomy-api:signup-ajax-rss-install",
       "upgrade-api:ajax-and-misc"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/signup_ajax_rss_install_api.rs::wp_ajax_search_plugins",
+    "rust": "crates/wprs-admin/src/screens/signup_ajax_rss_install_api.rs::wp_ajax_search_plugins",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_send_attachment_to_editor": {
     "cases": [
       "admin:core-writes"
     ],
-    "rust": "src/admin/post_ajax.rs::send_attachment_to_editor"
+    "rust": "crates/wprs/src/admin/post_ajax.rs::send_attachment_to_editor"
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_send_link_to_editor": {
     "cases": [
       "admin:core-writes"
     ],
-    "rust": "src/admin/post_ajax.rs::send_link_to_editor"
+    "rust": "crates/wprs/src/admin/post_ajax.rs::send_link_to_editor"
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_send_password_reset": {
     "cases": [
       "admin:core-writes"
     ],
-    "rust": "src/admin/utility_ajax.rs::send_password_reset_ajax"
+    "rust": "crates/wprs/src/admin/utility_ajax.rs::send_password_reset_ajax"
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_set_attachment_thumbnail": {
     "cases": [
       "admin:core-writes"
     ],
-    "rust": "src/admin/post_ajax.rs::set_attachment_thumbnail"
+    "rust": "crates/wprs/src/admin/post_ajax.rs::set_attachment_thumbnail"
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_set_post_thumbnail": {
     "cases": [
       "admin:core-writes"
     ],
-    "rust": "src/admin/post_ajax.rs::set_post_thumbnail_ajax"
+    "rust": "crates/wprs/src/admin/post_ajax.rs::set_post_thumbnail_ajax"
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_time_format": {
     "cases": [
       "admin:core-writes"
     ],
-    "rust": "src/admin/utility_ajax.rs::format_date_or_time"
+    "rust": "crates/wprs/src/admin/utility_ajax.rs::format_date_or_time"
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_toggle_auto_updates": {
     "cases": [
       "admin:core-writes"
     ],
-    "rust": "src/admin/utility_ajax.rs::toggle_auto_updates_ajax"
+    "rust": "crates/wprs/src/admin/utility_ajax.rs::toggle_auto_updates_ajax"
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_trash_post": {
     "cases": [
       "admin:core-writes"
     ],
-    "rust": "src/admin/post_ajax.rs::trash_or_untrash_post"
+    "rust": "crates/wprs/src/admin/post_ajax.rs::trash_or_untrash_post"
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_untrash_post": {
     "cases": [
       "admin:core-writes"
     ],
-    "rust": "src/admin/post_ajax.rs::trash_or_untrash_post"
+    "rust": "crates/wprs/src/admin/post_ajax.rs::trash_or_untrash_post"
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_update_plugin": {
     "cases": [
       "taxonomy-api:signup-ajax-rss-install",
       "upgrade-api:ajax-and-misc"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/signup_ajax_rss_install_api.rs::wp_ajax_update_plugin",
+    "rust": "crates/wprs-admin/src/screens/signup_ajax_rss_install_api.rs::wp_ajax_update_plugin",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_update_theme": {
@@ -548,81 +548,81 @@
       "taxonomy-api:signup-ajax-rss-install",
       "upgrade-api:ajax-and-misc"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/signup_ajax_rss_install_api.rs::wp_ajax_update_theme",
+    "rust": "crates/wprs-admin/src/screens/signup_ajax_rss_install_api.rs::wp_ajax_update_theme",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_update_welcome_panel": {
     "cases": [
       "admin:core-writes"
     ],
-    "rust": "src/admin/screen_ajax.rs::update_welcome_panel"
+    "rust": "crates/wprs/src/admin/screen_ajax.rs::update_welcome_panel"
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_update_widget": {
     "cases": [
       "admin:nav-menus:ajax-update-widget"
     ],
-    "rust": "src/admin/widgets_menus_ajax.rs::update_widget"
+    "rust": "crates/wprs/src/admin/widgets_menus_ajax.rs::update_widget"
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_upload_attachment": {
     "cases": [
       "admin:core-writes"
     ],
-    "rust": "src/admin/media_ajax.rs::serve_multipart_upload, src/admin/media.rs::upload_attachment_body"
+    "rust": "crates/wprs/src/admin/media_ajax.rs::serve_multipart_upload, crates/wprs/src/admin/media.rs::upload_attachment_body"
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_widgets_order": {
     "cases": [
       "admin:core-writes"
     ],
-    "rust": "src/admin/widgets_menus_ajax.rs::widgets_order"
+    "rust": "crates/wprs/src/admin/widgets_menus_ajax.rs::widgets_order"
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_wp_compression_test": {
     "cases": [
       "admin:core-writes"
     ],
-    "rust": "src/admin/utility_ajax.rs::wp_compression_test"
+    "rust": "crates/wprs/src/admin/utility_ajax.rs::wp_compression_test"
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_wp_fullscreen_save_post": {
     "cases": [
       "admin:core-writes"
     ],
-    "rust": "src/admin/post_ajax.rs"
+    "rust": "crates/wprs/src/admin/post_ajax.rs"
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_wp_link_ajax": {
     "cases": [
       "admin:core-writes"
     ],
-    "rust": "src/admin/post_ajax.rs::wp_link_ajax"
+    "rust": "crates/wprs/src/admin/post_ajax.rs::wp_link_ajax"
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_wp_privacy_erase_personal_data": {
     "cases": [
       "admin:privacy-requests"
     ],
-    "rust": "src/admin/privacy_requests.rs (ajax_erase)"
+    "rust": "crates/wprs/src/admin/privacy_requests.rs (ajax_erase)"
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_wp_privacy_export_personal_data": {
     "cases": [
       "admin:privacy-requests"
     ],
-    "rust": "src/admin/privacy_export.rs (ajax_export)"
+    "rust": "crates/wprs/src/admin/privacy_export.rs (ajax_export)"
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_wp_remove_post_lock": {
     "cases": [
       "admin:core-writes"
     ],
-    "rust": "src/admin/utility_ajax.rs::remove_post_lock"
+    "rust": "crates/wprs/src/admin/utility_ajax.rs::remove_post_lock"
   },
   "hook:wp-admin/includes/ajax-actions.php:ajax_query_attachments_args": {
     "cases": [
       "taxonomy-api:ajax-tax-media-hooks"
     ],
-    "rust": "src/admin/ajax_tax_media_hooks.rs::apply_ajax_query_attachments_args",
+    "rust": "crates/wprs/src/admin/ajax_tax_media_hooks.rs::apply_ajax_query_attachments_args",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/ajax-actions.php:ajax_term_search_results": {
     "cases": [
       "taxonomy-api:ajax-tax-media-hooks"
     ],
-    "rust": "src/admin/ajax_tax_media_hooks.rs::apply_ajax_term_search_results",
+    "rust": "crates/wprs/src/admin/ajax_tax_media_hooks.rs::apply_ajax_term_search_results",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/ajax-actions.php:all_plugins": {
@@ -637,7 +637,7 @@
     "cases": [
       "taxonomy-api:ajax-tax-media-hooks"
     ],
-    "rust": "src/admin/ajax_tax_media_hooks.rs::apply_attachment_fields_to_save",
+    "rust": "crates/wprs/src/admin/ajax_tax_media_hooks.rs::apply_attachment_fields_to_save",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/ajax-actions.php:autocomplete_users_for_site_admins": {
@@ -657,7 +657,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/ajax-actions.php:dynamic: \"{$type}_send_to_editor_url\"": {
-    "rust": "src/admin/ajax_tax_media_hooks.rs::apply_type_send_to_editor_url",
+    "rust": "crates/wprs/src/admin/ajax_tax_media_hooks.rs::apply_type_send_to_editor_url",
     "cases": [
       "taxonomy-api:ajax-tax-media-hooks"
     ],
@@ -730,7 +730,7 @@
     "cases": [
       "taxonomy-api:ajax-tax-media-hooks"
     ],
-    "rust": "src/admin/ajax_tax_media_hooks.rs::apply_media_send_to_editor",
+    "rust": "crates/wprs/src/admin/ajax_tax_media_hooks.rs::apply_media_send_to_editor",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/ajax-actions.php:nav_menu_meta_box_object": {
@@ -745,14 +745,14 @@
     "cases": [
       "taxonomy-api:ajax-tax-media-hooks"
     ],
-    "rust": "src/admin/ajax_tax_media_hooks.rs::wp_ajax_add_hierarchical_term_payload",
+    "rust": "crates/wprs/src/admin/ajax_tax_media_hooks.rs::wp_ajax_add_hierarchical_term_payload",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/ajax-actions.php:quick_edit_show_taxonomy": {
     "cases": [
       "taxonomy-api:ajax-tax-media-hooks"
     ],
-    "rust": "src/admin/ajax_tax_media_hooks.rs::apply_quick_edit_show_taxonomy",
+    "rust": "crates/wprs/src/admin/ajax_tax_media_hooks.rs::apply_quick_edit_show_taxonomy",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/ajax-actions.php:sidebar_admin_setup": {
@@ -767,7 +767,7 @@
     "cases": [
       "taxonomy-api:ajax-tax-media-hooks"
     ],
-    "rust": "src/admin/ajax_tax_media_hooks.rs::apply_term_search_min_chars",
+    "rust": "crates/wprs/src/admin/ajax_tax_media_hooks.rs::apply_term_search_min_chars",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/ajax-actions.php:widgets.php": {
@@ -782,21 +782,21 @@
     "cases": [
       "taxonomy-api:ajax-tax-media-hooks"
     ],
-    "rust": "src/admin/ajax_tax_media_hooks.rs::do_wp_ajax_crop_image_pre_save",
+    "rust": "crates/wprs/src/admin/ajax_tax_media_hooks.rs::do_wp_ajax_crop_image_pre_save",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/ajax-actions.php:wp_ajax_cropped_attachment_id": {
     "cases": [
       "taxonomy-api:ajax-tax-media-hooks"
     ],
-    "rust": "src/admin/ajax_tax_media_hooks.rs::apply_wp_ajax_cropped_attachment_id",
+    "rust": "crates/wprs/src/admin/ajax_tax_media_hooks.rs::apply_wp_ajax_cropped_attachment_id",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/ajax-actions.php:wp_ajax_cropped_attachment_metadata": {
     "cases": [
       "taxonomy-api:ajax-tax-media-hooks"
     ],
-    "rust": "src/admin/ajax_tax_media_hooks.rs::apply_wp_ajax_cropped_attachment_metadata",
+    "rust": "crates/wprs/src/admin/ajax_tax_media_hooks.rs::apply_wp_ajax_cropped_attachment_metadata",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/ajax-actions.php:wp_check_post_lock_window": {
@@ -811,7 +811,7 @@
     "cases": [
       "taxonomy-api:ajax-tax-media-hooks"
     ],
-    "rust": "src/admin/ajax_tax_media_hooks.rs::apply_wp_create_file_in_uploads",
+    "rust": "crates/wprs/src/admin/ajax_tax_media_hooks.rs::apply_wp_create_file_in_uploads",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/ajax-actions.php:wp_edit_nav_menu_walker": {
@@ -826,25 +826,25 @@
     "cases": [
       "admin:privacy-requests"
     ],
-    "rust": "src/admin/privacy_requests.rs (ajax_erase)"
+    "rust": "crates/wprs/src/admin/privacy_requests.rs (ajax_erase)"
   },
   "hook:wp-admin/includes/ajax-actions.php:wp_privacy_personal_data_erasure_page": {
     "cases": [
       "admin:privacy-requests"
     ],
-    "rust": "src/admin/privacy_requests.rs (ajax_erase)"
+    "rust": "crates/wprs/src/admin/privacy_requests.rs (ajax_erase)"
   },
   "hook:wp-admin/includes/ajax-actions.php:wp_privacy_personal_data_export_page": {
     "cases": [
       "admin:privacy-requests"
     ],
-    "rust": "src/admin/privacy_export.rs (ajax_export)"
+    "rust": "crates/wprs/src/admin/privacy_export.rs (ajax_export)"
   },
   "hook:wp-admin/includes/ajax-actions.php:wp_privacy_personal_data_exporters": {
     "cases": [
       "admin:privacy-requests"
     ],
-    "rust": "src/admin/privacy_export.rs (ajax_export)"
+    "rust": "crates/wprs/src/admin/privacy_export.rs (ajax_export)"
   },
   "hook:wp-admin/includes/ajax-actions.php:wp_refresh_nonces": {
     "cases": [

@@ -1,19 +1,19 @@
 {
   "admin-entry:wp-admin/link-parse-opml.php:wp-admin/link-parse-opml.php": {
-    "rust": "src/admin/pre_admin.rs (guarded direct-access check)",
+    "rust": "crates/wprs/src/admin/pre_admin.rs (guarded direct-access check)",
     "cases": [
       "admin:core"
     ]
   },
   "function:wp-admin/link-parse-opml.php:endElement": {
-    "rust": "src/opml.rs::end_element",
+    "rust": "crates/wprs/src/opml.rs::end_element",
     "cases": [
       "taxonomy-api:opml-parse-and-gallery-context"
     ],
     "unverified": "wprs::opml::end_element is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/link-parse-opml.php:startElement": {
-    "rust": "src/opml.rs::start_element",
+    "rust": "crates/wprs/src/opml.rs::start_element",
     "cases": [
       "taxonomy-api:opml-parse-and-gallery-context"
     ],

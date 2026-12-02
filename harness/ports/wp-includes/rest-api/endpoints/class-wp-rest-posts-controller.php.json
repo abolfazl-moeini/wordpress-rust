@@ -91,7 +91,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php:get_the_guid": {
-    "rust": "wp-includes/wprs-rest/src/revisions.rs (dispatches get_the_guid)",
+    "rust": "crates/wprs-rest/src/revisions.rs (dispatches get_the_guid)",
     "cases": [
       "http:rest-comments",
       "http:rest-index",
@@ -124,7 +124,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php:WP_REST_Posts_Controller::__construct": {
-    "rust": "wp-admin/wprs-admin/src/screens/rest_posts_rss_pop3_json_api.rs",
+    "rust": "crates/wprs-admin/src/screens/rest_posts_rss_pop3_json_api.rs",
     "cases": [
       "taxonomy-api:rest-posts-rss-pop3-json"
     ],
@@ -144,7 +144,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php:WP_REST_Posts_Controller::check_create_permission": {
-    "rust": "wp-admin/wprs-admin/src/screens/rest_posts_rss_pop3_json_api.rs",
+    "rust": "crates/wprs-admin/src/screens/rest_posts_rss_pop3_json_api.rs",
     "cases": [
       "taxonomy-api:rest-posts-rss-pop3-json"
     ],
@@ -159,14 +159,14 @@
     ]
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php:WP_REST_Posts_Controller::check_is_post_type_allowed": {
-    "rust": "wp-admin/wprs-admin/src/screens/rest_posts_rss_pop3_json_api.rs",
+    "rust": "crates/wprs-admin/src/screens/rest_posts_rss_pop3_json_api.rs",
     "cases": [
       "taxonomy-api:rest-posts-rss-pop3-json"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php:WP_REST_Posts_Controller::check_password_required": {
-    "rust": "wp-admin/wprs-admin/src/screens/rest_posts_rss_pop3_json_api.rs",
+    "rust": "crates/wprs-admin/src/screens/rest_posts_rss_pop3_json_api.rs",
     "cases": [
       "taxonomy-api:rest-posts-rss-pop3-json"
     ],
@@ -180,14 +180,14 @@
     ]
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php:WP_REST_Posts_Controller::check_status": {
-    "rust": "wp-admin/wprs-admin/src/screens/rest_posts_rss_pop3_json_api.rs",
+    "rust": "crates/wprs-admin/src/screens/rest_posts_rss_pop3_json_api.rs",
     "cases": [
       "taxonomy-api:rest-posts-rss-pop3-json"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php:WP_REST_Posts_Controller::check_template": {
-    "rust": "wp-admin/wprs-admin/src/screens/rest_posts_rss_pop3_json_api.rs",
+    "rust": "crates/wprs-admin/src/screens/rest_posts_rss_pop3_json_api.rs",
     "cases": [
       "taxonomy-api:rest-posts-rss-pop3-json"
     ],
@@ -251,14 +251,14 @@
     ]
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php:WP_REST_Posts_Controller::get_collection_params": {
-    "rust": "wp-admin/wprs-admin/src/screens/rest_posts_rss_pop3_json_api.rs",
+    "rust": "crates/wprs-admin/src/screens/rest_posts_rss_pop3_json_api.rs",
     "cases": [
       "taxonomy-api:rest-posts-rss-pop3-json"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php:WP_REST_Posts_Controller::get_item": {
-    "rust": "wp-admin/wprs-admin/src/screens/rest_posts_rss_pop3_json_api.rs",
+    "rust": "crates/wprs-admin/src/screens/rest_posts_rss_pop3_json_api.rs",
     "cases": [
       "taxonomy-api:rest-posts-rss-pop3-json"
     ],
@@ -272,7 +272,7 @@
     ]
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php:WP_REST_Posts_Controller::get_item_schema": {
-    "rust": "wp-admin/wprs-admin/src/screens/rest_posts_rss_pop3_json_api.rs",
+    "rust": "crates/wprs-admin/src/screens/rest_posts_rss_pop3_json_api.rs",
     "cases": [
       "taxonomy-api:rest-posts-rss-pop3-json"
     ],
@@ -300,7 +300,7 @@
     ]
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php:WP_REST_Posts_Controller::get_post": {
-    "rust": "wp-includes/wprs-rest/src/posts.rs::controller_post",
+    "rust": "crates/wprs-rest/src/posts.rs::controller_post",
     "cases": [
       "http:rest-posts",
       "http:rest-post",
@@ -308,7 +308,7 @@
     ]
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php:WP_REST_Posts_Controller::get_schema_links": {
-    "rust": "wp-admin/wprs-admin/src/screens/rest_posts_rss_pop3_json_api.rs",
+    "rust": "crates/wprs-admin/src/screens/rest_posts_rss_pop3_json_api.rs",
     "cases": [
       "taxonomy-api:rest-posts-rss-pop3-json"
     ],
@@ -322,14 +322,14 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php:WP_REST_Posts_Controller::handle_status_param": {
-    "rust": "wp-admin/wprs-admin/src/screens/rest_posts_rss_pop3_json_api.rs",
+    "rust": "crates/wprs-admin/src/screens/rest_posts_rss_pop3_json_api.rs",
     "cases": [
       "taxonomy-api:rest-posts-rss-pop3-json"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php:WP_REST_Posts_Controller::handle_template": {
-    "rust": "wp-admin/wprs-admin/src/screens/rest_posts_rss_pop3_json_api.rs",
+    "rust": "crates/wprs-admin/src/screens/rest_posts_rss_pop3_json_api.rs",
     "cases": [
       "taxonomy-api:rest-posts-rss-pop3-json"
     ],
@@ -343,7 +343,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php:WP_REST_Posts_Controller::prepare_date_response": {
-    "rust": "wp-includes/wprs-rest/src/posts.rs::gmt_date",
+    "rust": "crates/wprs-rest/src/posts.rs::gmt_date",
     "cases": [
       "http:rest-posts",
       "http:rest-post",
@@ -351,14 +351,14 @@
     ]
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php:WP_REST_Posts_Controller::prepare_item_for_database": {
-    "rust": "wp-admin/wprs-admin/src/screens/rest_posts_rss_pop3_json_api.rs",
+    "rust": "crates/wprs-admin/src/screens/rest_posts_rss_pop3_json_api.rs",
     "cases": [
       "taxonomy-api:rest-posts-rss-pop3-json"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php:WP_REST_Posts_Controller::prepare_item_for_response": {
-    "rust": "wp-includes/wprs-rest/src/posts.rs::prepare_item",
+    "rust": "crates/wprs-rest/src/posts.rs::prepare_item",
     "cases": [
       "http:rest-posts",
       "http:rest-post",
@@ -374,7 +374,7 @@
     ]
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php:WP_REST_Posts_Controller::prepare_links": {
-    "rust": "wp-includes/wprs-rest/src/posts.rs::prepare_links",
+    "rust": "crates/wprs-rest/src/posts.rs::prepare_links",
     "cases": [
       "http:rest-posts",
       "http:rest-post",
@@ -396,14 +396,14 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php:WP_REST_Posts_Controller::protected_title_format": {
-    "rust": "wp-admin/wprs-admin/src/screens/rest_posts_rss_pop3_json_api.rs",
+    "rust": "crates/wprs-admin/src/screens/rest_posts_rss_pop3_json_api.rs",
     "cases": [
       "taxonomy-api:rest-posts-rss-pop3-json"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php:WP_REST_Posts_Controller::register_routes": {
-    "rust": "wp-admin/wprs-admin/src/screens/rest_posts_rss_pop3_json_api.rs",
+    "rust": "crates/wprs-admin/src/screens/rest_posts_rss_pop3_json_api.rs",
     "cases": [
       "taxonomy-api:rest-posts-rss-pop3-json"
     ],

@@ -1,6 +1,6 @@
 {
   "admin-entry:wp-admin/profile.php:wp-admin/profile.php": {
-    "rust": "src/admin/profile.rs / src/admin/user_edit.rs",
+    "rust": "crates/wprs/src/admin/profile.rs / crates/wprs/src/admin/user_edit.rs",
     "cases": [
       "admin:anonymous-entry",
       "admin:users",

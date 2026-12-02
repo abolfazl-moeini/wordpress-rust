@@ -1,6 +1,6 @@
 {
   "class:wp-includes/abilities-api/class-wp-ability.php:WP_Ability": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_adminbar_ability_recovery_deps_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_adminbar_ability_recovery_deps_api.rs",
     "cases": [
       "taxonomy-api:core-adminbar-ability-recovery-deps",
       "theme:tags-http-ability-hooks"
@@ -80,7 +80,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/abilities-api/class-wp-ability.php:WP_Ability::__construct": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_adminbar_ability_recovery_deps_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_adminbar_ability_recovery_deps_api.rs",
     "cases": [
       "taxonomy-api:core-adminbar-ability-recovery-deps",
       "theme:tags-http-ability-hooks"
@@ -88,7 +88,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/abilities-api/class-wp-ability.php:WP_Ability::__sleep": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_adminbar_ability_recovery_deps_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_adminbar_ability_recovery_deps_api.rs",
     "cases": [
       "taxonomy-api:core-adminbar-ability-recovery-deps",
       "theme:tags-core-classes-batch6"
@@ -96,7 +96,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/abilities-api/class-wp-ability.php:WP_Ability::__wakeup": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_adminbar_ability_recovery_deps_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_adminbar_ability_recovery_deps_api.rs",
     "cases": [
       "taxonomy-api:core-adminbar-ability-recovery-deps",
       "theme:tags-core-classes-batch6"
@@ -104,7 +104,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/abilities-api/class-wp-ability.php:WP_Ability::check_permissions": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_adminbar_ability_recovery_deps_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_adminbar_ability_recovery_deps_api.rs",
     "cases": [
       "taxonomy-api:core-adminbar-ability-recovery-deps",
       "theme:tags-http-ability-hooks"
@@ -112,7 +112,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/abilities-api/class-wp-ability.php:WP_Ability::do_execute": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_adminbar_ability_recovery_deps_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_adminbar_ability_recovery_deps_api.rs",
     "cases": [
       "taxonomy-api:core-adminbar-ability-recovery-deps",
       "theme:tags-http-ability-hooks"
@@ -120,7 +120,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/abilities-api/class-wp-ability.php:WP_Ability::execute": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_adminbar_ability_recovery_deps_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_adminbar_ability_recovery_deps_api.rs",
     "cases": [
       "taxonomy-api:core-adminbar-ability-recovery-deps",
       "theme:tags-http-ability-hooks"
@@ -128,7 +128,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/abilities-api/class-wp-ability.php:WP_Ability::get_category": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_adminbar_ability_recovery_deps_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_adminbar_ability_recovery_deps_api.rs",
     "cases": [
       "taxonomy-api:core-adminbar-ability-recovery-deps",
       "theme:tags-http-ability-hooks"
@@ -136,7 +136,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/abilities-api/class-wp-ability.php:WP_Ability::get_description": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_adminbar_ability_recovery_deps_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_adminbar_ability_recovery_deps_api.rs",
     "cases": [
       "taxonomy-api:core-adminbar-ability-recovery-deps",
       "theme:tags-http-ability-hooks"
@@ -144,7 +144,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/abilities-api/class-wp-ability.php:WP_Ability::get_input_schema": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_adminbar_ability_recovery_deps_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_adminbar_ability_recovery_deps_api.rs",
     "cases": [
       "taxonomy-api:core-adminbar-ability-recovery-deps",
       "theme:tags-http-ability-hooks"
@@ -152,7 +152,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/abilities-api/class-wp-ability.php:WP_Ability::get_label": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_adminbar_ability_recovery_deps_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_adminbar_ability_recovery_deps_api.rs",
     "cases": [
       "taxonomy-api:core-adminbar-ability-recovery-deps",
       "theme:tags-http-ability-hooks"
@@ -160,7 +160,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/abilities-api/class-wp-ability.php:WP_Ability::get_meta": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_adminbar_ability_recovery_deps_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_adminbar_ability_recovery_deps_api.rs",
     "cases": [
       "taxonomy-api:core-adminbar-ability-recovery-deps",
       "theme:tags-http-ability-hooks"
@@ -168,7 +168,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/abilities-api/class-wp-ability.php:WP_Ability::get_meta_item": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_adminbar_ability_recovery_deps_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_adminbar_ability_recovery_deps_api.rs",
     "cases": [
       "taxonomy-api:core-adminbar-ability-recovery-deps",
       "theme:tags-http-ability-hooks"
@@ -176,7 +176,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/abilities-api/class-wp-ability.php:WP_Ability::get_name": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_adminbar_ability_recovery_deps_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_adminbar_ability_recovery_deps_api.rs",
     "cases": [
       "taxonomy-api:core-adminbar-ability-recovery-deps",
       "theme:tags-http-ability-hooks"
@@ -184,7 +184,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/abilities-api/class-wp-ability.php:WP_Ability::get_output_schema": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_adminbar_ability_recovery_deps_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_adminbar_ability_recovery_deps_api.rs",
     "cases": [
       "taxonomy-api:core-adminbar-ability-recovery-deps",
       "theme:tags-http-ability-hooks"
@@ -192,7 +192,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/abilities-api/class-wp-ability.php:WP_Ability::invoke_callback": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_adminbar_ability_recovery_deps_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_adminbar_ability_recovery_deps_api.rs",
     "cases": [
       "taxonomy-api:core-adminbar-ability-recovery-deps",
       "theme:tags-core-classes-batch6"
@@ -200,7 +200,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/abilities-api/class-wp-ability.php:WP_Ability::normalize_input": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_adminbar_ability_recovery_deps_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_adminbar_ability_recovery_deps_api.rs",
     "cases": [
       "taxonomy-api:core-adminbar-ability-recovery-deps",
       "theme:tags-http-ability-hooks"
@@ -208,7 +208,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/abilities-api/class-wp-ability.php:WP_Ability::prepare_properties": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_adminbar_ability_recovery_deps_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_adminbar_ability_recovery_deps_api.rs",
     "cases": [
       "taxonomy-api:core-adminbar-ability-recovery-deps",
       "theme:tags-http-ability-hooks"
@@ -216,7 +216,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/abilities-api/class-wp-ability.php:WP_Ability::validate_input": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_adminbar_ability_recovery_deps_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_adminbar_ability_recovery_deps_api.rs",
     "cases": [
       "taxonomy-api:core-adminbar-ability-recovery-deps",
       "theme:tags-http-ability-hooks"
@@ -224,7 +224,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/abilities-api/class-wp-ability.php:WP_Ability::validate_output": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_adminbar_ability_recovery_deps_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_adminbar_ability_recovery_deps_api.rs",
     "cases": [
       "taxonomy-api:core-adminbar-ability-recovery-deps",
       "theme:tags-http-ability-hooks"

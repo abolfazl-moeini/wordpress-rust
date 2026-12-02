@@ -1,18 +1,18 @@
 {
   "hook:wp-links-opml.php:link_category": {
-    "rust": "src/opml.rs::render",
+    "rust": "crates/wprs/src/opml.rs::render",
     "cases": [
       "taxonomy-api:links-widget-hooks"
     ]
   },
   "hook:wp-links-opml.php:link_title": {
-    "rust": "src/opml.rs::render",
+    "rust": "crates/wprs/src/opml.rs::render",
     "cases": [
       "taxonomy-api:links-widget-hooks"
     ]
   },
   "hook:wp-links-opml.php:opml_head": {
-    "rust": "src/opml.rs::render",
+    "rust": "crates/wprs/src/opml.rs::render",
     "cases": [
       "taxonomy-api:links-widget-hooks"
     ]

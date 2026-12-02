@@ -50,7 +50,7 @@
     "unverified": "wprs_model::post_type_api::add_supports is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wp-post-type.php:WP_Post_Type::get_autosave_rest_controller": {
-    "rust": "wp-includes/wprs-model/src/post_type_api.rs::PostTypeObject::get_autosave_rest_controller",
+    "rust": "crates/wprs-model/src/post_type_api.rs::PostTypeObject::get_autosave_rest_controller",
     "cases": [
       "post-api:reads"
     ],
@@ -63,14 +63,14 @@
     ]
   },
   "method:wp-includes/class-wp-post-type.php:WP_Post_Type::get_rest_controller": {
-    "rust": "wp-includes/wprs-model/src/post_type_api.rs::PostTypeObject::get_rest_controller",
+    "rust": "crates/wprs-model/src/post_type_api.rs::PostTypeObject::get_rest_controller",
     "cases": [
       "post-api:reads"
     ],
     "unverified": "wprs_model::post_type_api::PostTypeObject::get_rest_controller is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wp-post-type.php:WP_Post_Type::get_revisions_rest_controller": {
-    "rust": "wp-includes/wprs-model/src/post_type_api.rs::PostTypeObject::get_revisions_rest_controller",
+    "rust": "crates/wprs-model/src/post_type_api.rs::PostTypeObject::get_revisions_rest_controller",
     "cases": [
       "post-api:reads"
     ],

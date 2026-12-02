@@ -3,13 +3,13 @@
     "cases": [
       "admin:core"
     ],
-    "rust": "src/admin/customize.rs (serve)"
+    "rust": "crates/wprs/src/admin/customize.rs (serve)"
   },
   "function:wp-admin/includes/misc.php:_wp_privacy_settings_filter_draft_page_titles": {
     "cases": [
       "golden:wp_make_theme_file_tree:0000"
     ],
-    "rust": "src/admin/template_misc_api.rs::wp_privacy_settings_filter_draft_page_titles",
+    "rust": "crates/wprs/src/admin/template_misc_api.rs::wp_privacy_settings_filter_draft_page_titles",
     "unverified": "wprs::admin::template_misc_api::wp_privacy_settings_filter_draft_page_titles is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/misc.php:admin_color_scheme_picker": {
@@ -17,27 +17,27 @@
       "admin:users",
       "admin:user-writes"
     ],
-    "rust": "src/admin/profile.rs::color_scheme_picker"
+    "rust": "crates/wprs/src/admin/profile.rs::color_scheme_picker"
   },
   "function:wp-admin/includes/misc.php:extract_from_markers": {
     "cases": [
       "golden:extract_from_markers:0000"
     ],
-    "rust": "src/admin/template_misc_api.rs::extract_from_markers",
+    "rust": "crates/wprs/src/admin/template_misc_api.rs::extract_from_markers",
     "unverified": "wprs::admin::template_misc_api::extract_from_markers is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/misc.php:got_mod_rewrite": {
     "cases": [
       "golden:wp_make_theme_file_tree:0000"
     ],
-    "rust": "src/admin/template_misc_api.rs::got_mod_rewrite",
+    "rust": "crates/wprs/src/admin/template_misc_api.rs::got_mod_rewrite",
     "unverified": "wprs::admin::template_misc_api::got_mod_rewrite is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/misc.php:got_url_rewrite": {
     "cases": [
       "golden:wp_make_theme_file_tree:0000"
     ],
-    "rust": "src/admin/template_misc_api.rs::got_url_rewrite",
+    "rust": "crates/wprs/src/admin/template_misc_api.rs::got_url_rewrite",
     "unverified": "wprs::admin::template_misc_api::got_url_rewrite is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/misc.php:heartbeat_autosave": {
@@ -45,56 +45,56 @@
       "taxonomy-api:user-fonts-dashboard-misc",
       "upgrade-api:misc-admin"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::heartbeat_autosave",
+    "rust": "crates/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::heartbeat_autosave",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/misc.php:iis7_add_rewrite_rule": {
     "cases": [
       "taxonomy-api:misc-rewrite"
     ],
-    "rust": "src/admin/misc_rewrite.rs::iis7_add_rewrite_rule",
+    "rust": "crates/wprs/src/admin/misc_rewrite.rs::iis7_add_rewrite_rule",
     "unverified": "wprs::admin::misc_rewrite::iis7_add_rewrite_rule is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/misc.php:iis7_delete_rewrite_rule": {
     "cases": [
       "taxonomy-api:misc-rewrite"
     ],
-    "rust": "src/admin/misc_rewrite.rs::iis7_delete_rewrite_rule",
+    "rust": "crates/wprs/src/admin/misc_rewrite.rs::iis7_delete_rewrite_rule",
     "unverified": "wprs::admin::misc_rewrite::iis7_delete_rewrite_rule is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/misc.php:iis7_rewrite_rule_exists": {
     "cases": [
       "taxonomy-api:misc-rewrite"
     ],
-    "rust": "src/admin/misc_rewrite.rs::iis7_rewrite_rule_exists",
+    "rust": "crates/wprs/src/admin/misc_rewrite.rs::iis7_rewrite_rule_exists",
     "unverified": "wprs::admin::misc_rewrite::iis7_rewrite_rule_exists is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/misc.php:iis7_save_url_rewrite_rules": {
     "cases": [
       "taxonomy-api:misc-rewrite"
     ],
-    "rust": "src/admin/misc_rewrite.rs::iis7_save_url_rewrite_rules",
+    "rust": "crates/wprs/src/admin/misc_rewrite.rs::iis7_save_url_rewrite_rules",
     "unverified": "wprs::admin::misc_rewrite::iis7_save_url_rewrite_rules is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/misc.php:insert_with_markers": {
     "cases": [
       "golden:extract_from_markers:0000"
     ],
-    "rust": "src/admin/template_misc_api.rs::insert_with_markers",
+    "rust": "crates/wprs/src/admin/template_misc_api.rs::insert_with_markers",
     "unverified": "wprs::admin::template_misc_api::insert_with_markers is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/misc.php:saveDomDocument": {
     "cases": [
       "taxonomy-api:misc-rewrite"
     ],
-    "rust": "src/admin/misc_rewrite.rs::save_dom_document",
+    "rust": "crates/wprs/src/admin/misc_rewrite.rs::save_dom_document",
     "unverified": "wprs::admin::misc_rewrite::save_dom_document is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/misc.php:save_mod_rewrite_rules": {
     "cases": [
       "taxonomy-api:misc-rewrite"
     ],
-    "rust": "src/admin/misc_rewrite.rs::save_mod_rewrite_rules",
+    "rust": "crates/wprs/src/admin/misc_rewrite.rs::save_mod_rewrite_rules",
     "unverified": "wprs::admin::misc_rewrite::save_mod_rewrite_rules is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/misc.php:set_screen_options": {
@@ -102,14 +102,14 @@
       "taxonomy-api:user-fonts-dashboard-misc",
       "upgrade-api:misc-admin"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::set_screen_options",
+    "rust": "crates/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::set_screen_options",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/misc.php:show_message": {
     "cases": [
       "golden:wp_make_theme_file_tree:0000"
     ],
-    "rust": "src/admin/template_misc_api.rs::show_message",
+    "rust": "crates/wprs/src/admin/template_misc_api.rs::show_message",
     "unverified": "wprs::admin::template_misc_api::show_message is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/misc.php:update_home_siteurl": {
@@ -117,47 +117,47 @@
       "taxonomy-api:user-fonts-dashboard-misc",
       "upgrade-api:misc-admin"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::update_home_siteurl",
+    "rust": "crates/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::update_home_siteurl",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/misc.php:update_option_new_admin_email": {
     "cases": [
       "admin:settings-writes"
     ],
-    "rust": "src/admin/options.rs::update_option_new_admin_email"
+    "rust": "crates/wprs/src/admin/options.rs::update_option_new_admin_email"
   },
   "function:wp-admin/includes/misc.php:update_recently_edited": {
     "cases": [
       "taxonomy-api:user-fonts-dashboard-misc",
       "upgrade-api:misc-admin"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::update_recently_edited",
+    "rust": "crates/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::update_recently_edited",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/misc.php:wp_admin_canonical_url": {
     "cases": [
       "golden:_wp_admin_html_begin:0000"
     ],
-    "rust": "src/admin/screen_post_api.rs::wp_admin_canonical_url",
+    "rust": "crates/wprs/src/admin/screen_post_api.rs::wp_admin_canonical_url",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/misc.php:wp_admin_viewport_meta": {
     "cases": [
       "golden:wp_make_theme_file_tree:0000"
     ],
-    "rust": "src/admin/template_misc_api.rs::wp_admin_viewport_meta"
+    "rust": "crates/wprs/src/admin/template_misc_api.rs::wp_admin_viewport_meta"
   },
   "function:wp-admin/includes/misc.php:wp_check_locked_posts": {
     "cases": [
       "site-editor:administrator:heartbeat-locked-posts"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/admin_ajax.rs::check_locked_posts"
+    "rust": "crates/wprs-admin/src/screens/admin_ajax.rs::check_locked_posts"
   },
   "function:wp-admin/includes/misc.php:wp_check_php_version": {
     "cases": [
       "golden:wp_dashboard_browser_nag:0000"
     ],
-    "rust": "src/admin/dashboard_screen_api.rs::wp_check_php_version",
+    "rust": "crates/wprs/src/admin/dashboard_screen_api.rs::wp_check_php_version",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/misc.php:wp_color_scheme_settings": {
@@ -165,55 +165,55 @@
       "taxonomy-api:user-fonts-dashboard-misc",
       "upgrade-api:misc-admin"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::wp_color_scheme_settings",
+    "rust": "crates/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::wp_color_scheme_settings",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/misc.php:wp_doc_link_parse": {
     "cases": [
       "golden:wp_make_theme_file_tree:0000"
     ],
-    "rust": "src/admin/template_misc_api.rs::wp_doc_link_parse",
+    "rust": "crates/wprs/src/admin/template_misc_api.rs::wp_doc_link_parse",
     "unverified": "wprs::admin::template_misc_api::wp_doc_link_parse is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/misc.php:wp_heartbeat_set_suspension": {
     "cases": [
       "golden:wp_make_theme_file_tree:0000"
     ],
-    "rust": "src/admin/template_misc_api.rs::wp_heartbeat_set_suspension",
+    "rust": "crates/wprs/src/admin/template_misc_api.rs::wp_heartbeat_set_suspension",
     "unverified": "wprs::admin::template_misc_api::wp_heartbeat_set_suspension is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/misc.php:wp_make_plugin_file_tree": {
     "cases": [
       "golden:wp_make_theme_file_tree:0000"
     ],
-    "rust": "src/admin/template_misc_api.rs::wp_make_plugin_file_tree",
+    "rust": "crates/wprs/src/admin/template_misc_api.rs::wp_make_plugin_file_tree",
     "unverified": "wprs::admin::template_misc_api::wp_make_plugin_file_tree is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/misc.php:wp_make_theme_file_tree": {
     "cases": [
       "golden:wp_make_theme_file_tree:0000"
     ],
-    "rust": "src/admin/template_misc_api.rs::wp_make_theme_file_tree",
+    "rust": "crates/wprs/src/admin/template_misc_api.rs::wp_make_theme_file_tree",
     "unverified": "wprs::admin::template_misc_api::wp_make_theme_file_tree is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/misc.php:wp_page_reload_on_back_button_js": {
     "cases": [
       "golden:wp_make_theme_file_tree:0000"
     ],
-    "rust": "src/admin/template_misc_api.rs::wp_page_reload_on_back_button_js",
+    "rust": "crates/wprs/src/admin/template_misc_api.rs::wp_page_reload_on_back_button_js",
     "unverified": "wprs::admin::template_misc_api::wp_page_reload_on_back_button_js is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/misc.php:wp_print_plugin_file_tree": {
     "cases": [
       "golden:wp_make_theme_file_tree:0000"
     ],
-    "rust": "src/admin/template_misc_api.rs::wp_print_plugin_file_tree"
+    "rust": "crates/wprs/src/admin/template_misc_api.rs::wp_print_plugin_file_tree"
   },
   "function:wp-admin/includes/misc.php:wp_print_theme_file_tree": {
     "cases": [
       "golden:_wp_admin_html_begin:0000"
     ],
-    "rust": "src/admin/screen_post_api.rs::wp_print_theme_file_tree",
+    "rust": "crates/wprs/src/admin/screen_post_api.rs::wp_print_theme_file_tree",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/misc.php:wp_refresh_heartbeat_nonces": {
@@ -221,34 +221,34 @@
       "taxonomy-api:user-fonts-dashboard-misc",
       "upgrade-api:misc-admin"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::wp_refresh_heartbeat_nonces",
+    "rust": "crates/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::wp_refresh_heartbeat_nonces",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/misc.php:wp_refresh_metabox_loader_nonces": {
     "cases": [
       "site-editor:administrator:heartbeat-old-nonce"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/admin_ajax.rs::refresh_metabox_loader_nonces"
+    "rust": "crates/wprs-admin/src/screens/admin_ajax.rs::refresh_metabox_loader_nonces"
   },
   "function:wp-admin/includes/misc.php:wp_refresh_post_lock": {
     "cases": [
       "site-editor:administrator:heartbeat-post-lock",
       "site-editor:administrator:post-locked:heartbeat-lock-error"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/admin_ajax.rs::refresh_post_lock"
+    "rust": "crates/wprs-admin/src/screens/admin_ajax.rs::refresh_post_lock"
   },
   "function:wp-admin/includes/misc.php:wp_refresh_post_nonces": {
     "cases": [
       "site-editor:administrator:heartbeat-old-nonce",
       "site-editor:administrator:heartbeat-expired-nonce"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/admin_ajax.rs::refresh_post_nonces"
+    "rust": "crates/wprs-admin/src/screens/admin_ajax.rs::refresh_post_nonces"
   },
   "function:wp-admin/includes/misc.php:wp_reset_vars": {
     "cases": [
       "golden:wp_make_theme_file_tree:0000"
     ],
-    "rust": "src/admin/template_misc_api.rs::wp_reset_vars",
+    "rust": "crates/wprs/src/admin/template_misc_api.rs::wp_reset_vars",
     "unverified": "wprs::admin::template_misc_api::wp_reset_vars is linked with the harness commands and absent from the app-only build."
   },
   "hook:wp-admin/includes/misc.php:admin_viewport_meta": {
@@ -278,31 +278,31 @@
     "cases": [
       "taxonomy-api:misc-rewrite"
     ],
-    "rust": "src/admin/misc_rewrite.rs::got_mod_rewrite"
+    "rust": "crates/wprs/src/admin/misc_rewrite.rs::got_mod_rewrite"
   },
   "hook:wp-admin/includes/misc.php:got_url_rewrite": {
     "cases": [
       "taxonomy-api:misc-rewrite"
     ],
-    "rust": "src/admin/misc_rewrite.rs::got_url_rewrite"
+    "rust": "crates/wprs/src/admin/misc_rewrite.rs::got_url_rewrite"
   },
   "hook:wp-admin/includes/misc.php:insert_with_markers_inline_instructions": {
     "cases": [
       "taxonomy-api:misc-rewrite"
     ],
-    "rust": "src/admin/misc_rewrite.rs::insert_with_markers"
+    "rust": "crates/wprs/src/admin/misc_rewrite.rs::insert_with_markers"
   },
   "hook:wp-admin/includes/misc.php:new_admin_email_content": {
     "cases": [
       "admin:settings-writes"
     ],
-    "rust": "src/admin/options.rs (update_option_new_admin_email)"
+    "rust": "crates/wprs/src/admin/options.rs (update_option_new_admin_email)"
   },
   "hook:wp-admin/includes/misc.php:new_admin_email_subject": {
     "cases": [
       "admin:settings-writes"
     ],
-    "rust": "src/admin/options.rs (update_option_new_admin_email)"
+    "rust": "crates/wprs/src/admin/options.rs (update_option_new_admin_email)"
   },
   "hook:wp-admin/includes/misc.php:set-screen-option": {
     "cases": [

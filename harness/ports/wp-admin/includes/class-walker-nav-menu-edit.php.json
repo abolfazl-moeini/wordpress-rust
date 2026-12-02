@@ -1,6 +1,6 @@
 {
   "class:wp-admin/includes/class-walker-nav-menu-edit.php:Walker_Nav_Menu_Edit": {
-    "rust": "src/admin/nav_menus.rs (Walker_Nav_Menu_Edit)",
+    "rust": "crates/wprs/src/admin/nav_menus.rs (Walker_Nav_Menu_Edit)",
     "cases": [
       "admin:nav-menus:create-menu",
       "admin:nav-menus:save-existing-menu"
@@ -15,21 +15,21 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-walker-nav-menu-edit.php:Walker_Nav_Menu_Edit::end_lvl": {
-    "rust": "src/checklist_walkers.rs::walker_nav_menu_edit_end_lvl",
+    "rust": "crates/wprs/src/checklist_walkers.rs::walker_nav_menu_edit_end_lvl",
     "cases": [
       "suite:Walker_Nav_Menu_Edit::start_lvl"
     ],
     "unverified": "wprs::checklist_walkers::walker_nav_menu_edit_end_lvl is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-admin/includes/class-walker-nav-menu-edit.php:Walker_Nav_Menu_Edit::start_el": {
-    "rust": "src/admin/nav_menus.rs::edit_item",
+    "rust": "crates/wprs/src/admin/nav_menus.rs::edit_item",
     "cases": [
       "admin:nav-menus:create-menu",
       "admin:nav-menus:save-existing-menu"
     ]
   },
   "method:wp-admin/includes/class-walker-nav-menu-edit.php:Walker_Nav_Menu_Edit::start_lvl": {
-    "rust": "src/checklist_walkers.rs::walker_nav_menu_edit_start_lvl",
+    "rust": "crates/wprs/src/checklist_walkers.rs::walker_nav_menu_edit_start_lvl",
     "cases": [
       "suite:Walker_Nav_Menu_Edit::start_lvl"
     ],
