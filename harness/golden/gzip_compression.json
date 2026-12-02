@@ -1,5 +1,0 @@
-{"reference_version":"7.1.4","function":"gzip_compression","reference":"wp-includes/deprecated.php::gzip_compression",
-"cases":[
-{"id":"golden:gzip_compression:0000","input":[],"expected":{"result":false,"calls":[[{"bytes":"677a69705f636f6d7072657373696f6e"},{"bytes":""},{"bytes":"322e352e30"}]]}},
-{"id":"golden:gzip_compression:0001","input":[],"expected":{"result":false,"calls":[[{"bytes":"677a69705f636f6d7072657373696f6e"},{"bytes":""},{"bytes":"322e352e30"}]]}}
-]}

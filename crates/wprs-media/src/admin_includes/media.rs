@@ -2743,7 +2743,7 @@ mod tests {
 
     #[test]
     fn aac_video() {
-        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../harness/media/");
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/");
         let mono = std::fs::read(format!("{dir}64x48-aac-mono.mp4")).unwrap();
         let meta = read_video_metadata(&mono).unwrap();
         let text = |s: &str| AudioValue::Text(s.into());
@@ -2762,7 +2762,7 @@ mod tests {
 
     #[test]
     fn tagged_video() {
-        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../harness/media/");
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/");
         for name in [
             "64x48-lavf",
             "64x48-tags",
@@ -2776,7 +2776,7 @@ mod tests {
 
     #[test]
     fn rotated_video() {
-        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../harness/media/");
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/");
         for name in ["64x48-rot90", "64x48-rot180", "64x48-portrait"] {
             let data = std::fs::read(format!("{dir}{name}.mp4")).unwrap();
             let meta = read_video_metadata(&data).unwrap();

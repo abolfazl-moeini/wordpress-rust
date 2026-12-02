@@ -1,55 +1,41 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="880" height="360" viewBox="0 0 880 360" role="img">
-  <rect x="0.5" y="0.5" width="879" height="359" rx="12" fill="#ffffff" stroke="#d0d7de"/>
-  <text x="24" y="34" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="16" font-weight="700" fill="#1f2328">Production Full Stack — Coherent PageCache + Pre-Compressed Brotli + Zero-Stat Assets</text>
-  <text x="24" y="54" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" fill="#59636e">Automatic O(1) write invalidation · Single-flight anti-stampede · 22.8M+ requests served with 0 errors · 70.6 MiB peak RSS</text>
-  <text x="24" y="90" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12.5" font-weight="600" fill="#1f2328">RSS 2.0 Feed</text>
-  <text x="24" y="103" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="10" fill="#59636e">/feed/</text>
-  <rect x="175" y="83" width="505" height="18" rx="5" fill="#eaeef2"/>
-  <rect x="175" y="83" width="485.6" height="18" rx="5" fill="#1a7f37"/>
-  <text x="692" y="96" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="12" font-weight="700" fill="#1f2328">177,882 req/s</text>
-  <rect x="788" y="82" width="72" height="20" rx="10" fill="#dafbe1"/>
-  <text x="824" y="96" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="10.5" font-weight="700" fill="#116329">555× PHP</text>
-  <text x="24" y="126" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12.5" font-weight="600" fill="#1f2328">REST Posts</text>
-  <text x="24" y="139" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="10" fill="#59636e">/wp-json/wp/v2/posts</text>
-  <rect x="175" y="119" width="505" height="18" rx="5" fill="#eaeef2"/>
-  <rect x="175" y="119" width="473.0" height="18" rx="5" fill="#1a7f37"/>
-  <text x="692" y="132" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="12" font-weight="700" fill="#1f2328">173,269 req/s</text>
-  <rect x="788" y="118" width="72" height="20" rx="10" fill="#dafbe1"/>
-  <text x="824" y="132" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="10.5" font-weight="700" fill="#116329">538× PHP</text>
-  <text x="24" y="162" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12.5" font-weight="600" fill="#1f2328">Cat Archive</text>
-  <text x="24" y="175" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="10" fill="#59636e">/category/...</text>
-  <rect x="175" y="155" width="505" height="18" rx="5" fill="#eaeef2"/>
-  <rect x="175" y="155" width="449.7" height="18" rx="5" fill="#1a7f37"/>
-  <text x="692" y="168" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="12" font-weight="700" fill="#1f2328">164,742 req/s</text>
-  <rect x="788" y="154" width="72" height="20" rx="10" fill="#dafbe1"/>
-  <text x="824" y="168" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="10.5" font-weight="700" fill="#116329">837× PHP</text>
-  <text x="24" y="198" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12.5" font-weight="600" fill="#1f2328">Single Post</text>
-  <text x="24" y="211" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="10" fill="#59636e">/scale-post-05001/</text>
-  <rect x="175" y="191" width="505" height="18" rx="5" fill="#eaeef2"/>
-  <rect x="175" y="191" width="412.2" height="18" rx="5" fill="#1a7f37"/>
-  <text x="692" y="204" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="12" font-weight="700" fill="#1f2328">151,010 req/s</text>
-  <rect x="788" y="190" width="72" height="20" rx="10" fill="#dafbe1"/>
-  <text x="824" y="204" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="10.5" font-weight="700" fill="#116329">826× PHP</text>
-  <text x="24" y="234" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12.5" font-weight="600" fill="#1f2328">Front Page</text>
-  <text x="24" y="247" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="10" fill="#59636e">/</text>
-  <rect x="175" y="227" width="505" height="18" rx="5" fill="#eaeef2"/>
-  <rect x="175" y="227" width="391.0" height="18" rx="5" fill="#1a7f37"/>
-  <text x="692" y="240" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="12" font-weight="700" fill="#1f2328">143,246 req/s</text>
-  <rect x="788" y="226" width="72" height="20" rx="10" fill="#dafbe1"/>
-  <text x="824" y="240" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="10.5" font-weight="700" fill="#116329">752× PHP</text>
-  <text x="24" y="270" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12.5" font-weight="600" fill="#1f2328">Static Asset</text>
-  <text x="24" y="283" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="10" fill="#59636e">jquery.min.js</text>
-  <rect x="175" y="263" width="505" height="18" rx="5" fill="#eaeef2"/>
-  <rect x="175" y="263" width="434.1" height="18" rx="5" fill="#1a7f37"/>
-  <text x="692" y="276" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="12" font-weight="700" fill="#1f2328">159,016 req/s</text>
-  <rect x="788" y="262" width="72" height="20" rx="10" fill="#dafbe1"/>
-  <text x="824" y="276" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="10.5" font-weight="700" fill="#116329">zero-stat</text>
-  <text x="24" y="306" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12.5" font-weight="600" fill="#1f2328">Mixed + Writes</text>
-  <text x="24" y="319" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="10" fill="#59636e">c=32 + live REST POST</text>
-  <rect x="175" y="299" width="505" height="18" rx="5" fill="#eaeef2"/>
-  <rect x="175" y="299" width="168.9" height="18" rx="5" fill="#9a6700"/>
-  <text x="692" y="312" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="12" font-weight="700" fill="#1f2328">61,888 req/s</text>
-  <rect x="788" y="298" width="72" height="20" rx="10" fill="#dafbe1"/>
-  <text x="824" y="312" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="10.5" font-weight="700" fill="#116329">0 stale</text>
-  <text x="24" y="348" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="10.5" fill="#59636e">304 Not Modified ETag hits @ c=64: 141k–145k req/s (0.43 ms p50) · Gzip RSS peak: 181,733 req/s · c=1 Home latency: 0.02 ms</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="820" height="295" viewBox="0 0 820 295" role="img">
+  <rect width="820" height="295" fill="#ffffff"/>
+  <text x="16" y="28" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="15" font-weight="600" fill="#1f2328">Full-stack throughput with coherent page cache + Brotli (requests/sec)</text>
+  <text x="16" y="47" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11.5" fill="#656d76">Automatic write invalidation · Single-flight anti-stampede · 70.6 MiB peak RSS · 0 errors across 22.8M requests</text>
+  <line x1="152.0" y1="66" x2="152.0" y2="262" stroke="#e6ebf1" stroke-width="1"/>
+  <text x="152.0" y="278" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="10" fill="#656d76">0</text>
+  <line x1="284.4" y1="66" x2="284.4" y2="262" stroke="#e6ebf1" stroke-width="1"/>
+  <text x="284.4" y="278" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="10" fill="#656d76">50k</text>
+  <line x1="416.9" y1="66" x2="416.9" y2="262" stroke="#e6ebf1" stroke-width="1"/>
+  <text x="416.9" y="278" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="10" fill="#656d76">100k</text>
+  <line x1="549.3" y1="66" x2="549.3" y2="262" stroke="#e6ebf1" stroke-width="1"/>
+  <text x="549.3" y="278" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="10" fill="#656d76">150k</text>
+  <text x="140" y="84" text-anchor="end" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" fill="#1f2328">RSS 2.0 feed</text>
+  <rect x="152" y="73" width="471.1" height="15" rx="2" fill="#cf4520"/>
+  <text x="656" y="84" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="11.5" font-weight="600" fill="#1f2328">177,882/s</text>
+  <text x="734" y="84" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="10.5" fill="#656d76">555× PHP</text>
+  <text x="140" y="112" text-anchor="end" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" fill="#1f2328">REST /wp/v2/posts</text>
+  <rect x="152" y="101" width="458.9" height="15" rx="2" fill="#cf4520"/>
+  <text x="656" y="112" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="11.5" font-weight="600" fill="#1f2328">173,269/s</text>
+  <text x="734" y="112" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="10.5" fill="#656d76">538× PHP</text>
+  <text x="140" y="140" text-anchor="end" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" fill="#1f2328">Category archive</text>
+  <rect x="152" y="129" width="436.3" height="15" rx="2" fill="#cf4520"/>
+  <text x="656" y="140" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="11.5" font-weight="600" fill="#1f2328">164,742/s</text>
+  <text x="734" y="140" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="10.5" fill="#656d76">837× PHP</text>
+  <text x="140" y="168" text-anchor="end" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" fill="#1f2328">Static JS asset</text>
+  <rect x="152" y="157" width="421.2" height="15" rx="2" fill="#cf4520"/>
+  <text x="656" y="168" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="11.5" font-weight="600" fill="#1f2328">159,016/s</text>
+  <text x="734" y="168" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="10.5" fill="#656d76">zero-stat</text>
+  <text x="140" y="196" text-anchor="end" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" fill="#1f2328">Single post</text>
+  <rect x="152" y="185" width="400.0" height="15" rx="2" fill="#cf4520"/>
+  <text x="656" y="196" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="11.5" font-weight="600" fill="#1f2328">151,010/s</text>
+  <text x="734" y="196" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="10.5" fill="#656d76">826× PHP</text>
+  <text x="140" y="224" text-anchor="end" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" fill="#1f2328">Front page (/)</text>
+  <rect x="152" y="213" width="379.4" height="15" rx="2" fill="#cf4520"/>
+  <text x="656" y="224" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="11.5" font-weight="600" fill="#1f2328">143,246/s</text>
+  <text x="734" y="224" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="10.5" fill="#656d76">752× PHP</text>
+  <text x="140" y="252" text-anchor="end" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" fill="#1f2328">Mixed + live writes</text>
+  <rect x="152" y="241" width="163.9" height="15" rx="2" fill="#6e7781"/>
+  <text x="656" y="252" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="11.5" font-weight="600" fill="#1f2328">61,888/s</text>
+  <text x="734" y="252" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="10.5" fill="#656d76">c=32, 0 stale</text>
 </svg>

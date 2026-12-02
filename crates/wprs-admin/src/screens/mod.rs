@@ -218,7 +218,6 @@ pub use site_health::directory_sizes as site_health_sizes;
 pub use site_health::wp_cron_scheduled_check as site_health_scheduled_check;
 pub use theme_switch::check_theme_switched;
 pub(crate) use themes::INSTALLED_CLASSIC_THEMES;
-pub(crate) use utility_ajax::generate_password_ajax;
 
 pub(crate) type Result<T> = std::result::Result<T, String>;
 

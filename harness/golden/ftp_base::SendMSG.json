@@ -1,5 +1,0 @@
-{"reference_version":"7.1.4","reference":"wp-admin/includes/class-ftp.php::ftp_base::SendMSG","function":"ftp_base::SendMSG",
-"cases":[
-{"id":"golden:ftp_base::SendMSG:0000","input":{"calls":[[],["line"],["no line",false],["é"],["0"]]},"expected":{"results":[true,true,true,true,true],"events":[],"output":"\r\nline\r\nno lineé\r\n0\r\n","code":0,"message":"","features":[],"errors":[],"passive":true,"type":-1,"current_type":null,"timeout":30,"connected":false,"ready":false}},
-{"id":"golden:ftp_base::SendMSG:0001","input":{"calls":[["quiet"]],"replies":[],"verbose":false},"expected":{"results":[true],"events":[],"output":"","code":0,"message":"","features":[],"errors":[],"passive":true,"type":-1,"current_type":null,"timeout":30,"connected":false,"ready":false}}
-]}

@@ -1,15 +1,11 @@
 #![forbid(unsafe_code)]
-// Harness modules can still be type-checked, but the app-only link has no
-// command roots for their code.
-#![cfg_attr(not(feature = "harness-commands"), allow(dead_code))]
+#![allow(dead_code)]
 
 #[global_allocator]
 static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 #[path = "../../wprs-admin/src/screens/mod.rs"]
 mod admin;
-#[path = "vectors/ai_obj_vectors.rs"]
-mod ai_obj_vectors;
 #[path = "server/assets.rs"]
 mod assets;
 #[path = "server/js_bundle.rs"]
@@ -17,148 +13,68 @@ mod js_bundle;
 mod auto_extensions {
     include!(concat!(env!("OUT_DIR"), "/auto_extensions.rs"));
 }
-#[path = "vectors/author_template_vectors.rs"]
-mod author_template_vectors;
-#[path = "vectors/autoload_vectors.rs"]
-mod autoload_vectors;
 #[path = "../../wprs-blocks/src/server/block_bindings/term_data.rs"]
 mod block_bindings_term_data;
 #[path = "../../wprs-blocks/src/server/block_helpers.rs"]
 mod block_helpers;
-#[path = "vectors/block_helpers_vectors.rs"]
-mod block_helpers_vectors;
-#[path = "vectors/block_objects_vectors.rs"]
-mod block_objects_vectors;
-#[path = "vectors/block_processor_vectors.rs"]
-mod block_processor_vectors;
-#[path = "vectors/block_registries_vectors.rs"]
-mod block_registries_vectors;
 #[path = "../../wprs-blocks/src/server/block_states_editor.rs"]
 mod block_states_editor;
-#[path = "vectors/block_states_editor_vectors.rs"]
-mod block_states_editor_vectors;
 #[path = "../../wprs-blocks/src/server/block_supports_helpers.rs"]
 mod block_supports_helpers;
-#[path = "vectors/block_supports_helpers_vectors.rs"]
-mod block_supports_helpers_vectors;
 #[path = "../../wprs-theme/src/server/block_template_defaults.rs"]
 mod block_template_defaults;
 #[path = "../../wprs-theme/src/server/block_template_utils.rs"]
 mod block_template_helpers;
-#[path = "vectors/block_template_helpers_vectors.rs"]
-mod block_template_helpers_vectors;
-#[path = "vectors/block_vectors.rs"]
-mod block_vectors;
-#[path = "vectors/blocks_pure_vectors.rs"]
-mod blocks_pure_vectors;
-#[path = "vectors/cache_vectors.rs"]
-mod cache_vectors;
-#[path = "checks/cap_check.rs"]
-mod cap_check;
 #[path = "../../wprs-theme/src/server/category_template.rs"]
 mod category_template;
-#[path = "checks/category_template_check.rs"]
-mod category_template_check;
 #[path = "../../wprs-admin/src/includes/checklist_walkers.rs"]
 mod checklist_walkers;
-#[path = "vectors/checklist_walkers_vectors.rs"]
-mod checklist_walkers_vectors;
 #[path = "../../wprs-cli/mod.rs"]
 mod cli;
 #[path = "../../wprs-theme/src/server/general_template/code_editor.rs"]
 mod code_editor;
-#[path = "vectors/comment_api_vectors.rs"]
-mod comment_api_vectors;
 #[path = "../../wprs-model/src/server/comment/maintenance.rs"]
 mod comment_maintenance;
 #[path = "../../wprs-auth/src/server/pluggable.rs"]
 mod comment_notify;
-#[path = "vectors/comment_object_vectors.rs"]
-mod comment_object_vectors;
 #[path = "../../wprs-model/src/server/comment/pings.rs"]
 mod comment_pings;
 #[path = "entry_points/wp_comments_post.rs"]
 mod comment_post;
-#[path = "vectors/comment_query_vectors.rs"]
-mod comment_query_vectors;
 pub mod config;
 #[path = "../../wprs-blocks/src/server/core_block_helpers.rs"]
 mod core_block_helpers;
-#[path = "vectors/core_block_helpers_vectors.rs"]
-mod core_block_helpers_vectors;
-#[path = "vectors/core_widgets_vectors.rs"]
-mod core_widgets_vectors;
 #[path = "../../wprs-cron/wp_cron.rs"]
 mod cron;
 #[path = "../../wprs-cron/cron.rs"]
 mod cron_api;
-#[path = "checks/cron_check.rs"]
-mod cron_check;
 mod ctx;
 #[path = "../../wprs-theme/src/server/theme/custom_header.rs"]
 mod custom_header;
-#[path = "vectors/customize_manager_vectors.rs"]
-mod customize_manager_vectors;
-#[path = "vectors/customize_widgets_vectors.rs"]
-mod customize_widgets_vectors;
-#[path = "vectors/dashboard_screen_vectors.rs"]
-mod dashboard_screen_vectors;
 #[path = "../../wprs-formatting/src/server/deprecated.rs"]
 mod deprecated_pure;
-#[path = "vectors/deprecated_pure_vectors.rs"]
-mod deprecated_pure_vectors;
-#[path = "vectors/deprecated_vectors.rs"]
-mod deprecated_vectors;
-#[path = "checks/deps_check.rs"]
-mod deps_check;
 #[path = "../../wprs-scripts/src/server/wp_editor/core.rs"]
 mod editor;
 #[path = "../../wprs-scripts/src/server/wp_editor/dialog.rs"]
 mod editor_dialog;
 #[path = "../../wprs-scripts/src/server/wp_editor/translation.rs"]
 mod editor_translation;
-#[path = "vectors/editor_vectors.rs"]
-mod editor_vectors;
 #[path = "../../wprs-theme/src/server/embed/helpers.rs"]
 mod embed_helpers;
-#[path = "vectors/embed_helpers_vectors.rs"]
-mod embed_helpers_vectors;
 #[path = "../../wprs-theme/src/server/embed/template.rs"]
 mod embed_template;
-#[path = "vectors/embed_template_vectors.rs"]
-mod embed_template_vectors;
-#[path = "vectors/escaping_vectors.rs"]
-mod escaping_vectors;
 #[path = "../../wprs-theme/src/server/fonts.rs"]
 mod fonts;
-#[path = "vectors/fonts_vectors.rs"]
-mod fonts_vectors;
 #[path = "entry_points/index.rs"]
 mod front;
-#[path = "vectors/ftp_ext_vectors.rs"]
-mod ftp_ext_vectors;
-#[path = "vectors/ftp_vectors.rs"]
-mod ftp_vectors;
-#[path = "vectors/functions_php_vectors.rs"]
-mod functions_php_vectors;
 #[path = "../../wprs-theme/src/server/general_template/helpers.rs"]
 mod general_template;
-#[path = "vectors/hook_vectors.rs"]
-mod hook_vectors;
-#[path = "vectors/html_processor_vectors.rs"]
-mod html_processor_vectors;
-#[path = "vectors/html_vectors.rs"]
-mod html_vectors;
 #[path = "../../wprs-admin/src/entry_points/install.rs"]
 mod install;
 #[path = "../../wprs-blocks/src/server/interactivity_api/wp_interactivity_api.rs"]
 mod interactivity_api;
-#[path = "vectors/interactivity_api_vectors.rs"]
-mod interactivity_api_vectors;
 #[path = "../../wprs-blocks/src/server/interactivity_api/wp_interactivity_api_directives_processor.rs"]
 mod interactivity_directives;
-#[path = "vectors/interactivity_directives_vectors.rs"]
-mod interactivity_directives_vectors;
 #[path = "../../wprs-blocks/src/server/interactivity_api/router_assets.rs"]
 mod interactivity_router_assets;
 #[cfg(test)]
@@ -166,192 +82,58 @@ mod interactivity_router_assets;
 mod layout;
 #[path = "../../wprs-theme/src/server/link_template.rs"]
 mod link_template;
-#[path = "checks/link_template_check.rs"]
-mod link_template_check;
-#[path = "vectors/list_table_subclasses_vectors.rs"]
-mod list_table_subclasses_vectors;
-#[path = "vectors/list_table_vectors.rs"]
-mod list_table_vectors;
-#[path = "vectors/load_env_vectors.rs"]
-mod load_env_vectors;
 #[path = "entry_points/wp_login/mod.rs"]
 mod login;
 #[path = "entry_points/wp_login/post.rs"]
 mod login_post;
 #[path = "../../wprs-model/src/server/media_widget_helpers.rs"]
 mod media_widget_helpers;
-#[path = "vectors/media_widget_helpers_vectors.rs"]
-mod media_widget_helpers_vectors;
 #[path = "../../wprs-model/src/server/media_widget_templates.rs"]
 mod media_widget_templates;
-#[path = "vectors/media_widget_templates_vectors.rs"]
-mod media_widget_templates_vectors;
-#[path = "vectors/meta_api_vectors.rs"]
-mod meta_api_vectors;
 #[path = "../../wprs-theme/src/server/nav_menu.rs"]
 mod nav_menu_registry;
-#[path = "vectors/nav_menu_registry_vectors.rs"]
-mod nav_menu_registry_vectors;
 #[path = "../../wprs-theme/src/server/nav_menu_walker.rs"]
 mod nav_menu_walker;
 #[path = "entry_points/wp_links_opml.rs"]
 mod opml;
 #[path = "checks/ops.rs"]
 mod ops;
-#[path = "vectors/option_api_vectors.rs"]
-mod option_api_vectors;
-#[path = "vectors/option_vectors.rs"]
-mod option_vectors;
 #[path = "../../wprs-theme/src/server/page_walkers.rs"]
 mod page_walkers;
-#[path = "vectors/page_walkers_vectors.rs"]
-mod page_walkers_vectors;
-#[path = "checks/parity.rs"]
-mod parity;
-#[path = "vectors/pclzip_core_vectors.rs"]
-mod pclzip_core_vectors;
-#[path = "vectors/pclzip_ops_vectors.rs"]
-mod pclzip_ops_vectors;
-#[path = "vectors/plugin_api_vectors.rs"]
-mod plugin_api_vectors;
-#[path = "checks/post_api_check.rs"]
-mod post_api_check;
-#[path = "vectors/post_api_vectors/mod.rs"]
-mod post_api_vectors;
 #[path = "../../wprs-theme/src/server/post_template.rs"]
 mod post_template;
-#[path = "vectors/post_type_vectors.rs"]
-mod post_type_vectors;
-#[path = "vectors/posts_list_table_vectors.rs"]
-mod posts_list_table_vectors;
-#[path = "vectors/render_vectors.rs"]
-mod render_vectors;
-#[path = "vectors/requests_ext_vectors.rs"]
-mod requests_ext_vectors;
-#[path = "vectors/requests_transport_vectors.rs"]
-mod requests_transport_vectors;
-#[path = "vectors/requests_vectors.rs"]
-mod requests_vectors;
-#[path = "vectors/rest_core_vectors.rs"]
-mod rest_core_vectors;
-#[path = "vectors/rest_endpoints_batch_vectors.rs"]
-mod rest_endpoints_batch_vectors;
-#[path = "vectors/rest_meta_fields_vectors.rs"]
-mod rest_meta_fields_vectors;
-#[path = "vectors/rest_route_vectors.rs"]
-mod rest_route_vectors;
-#[path = "vectors/rest_schema_vectors.rs"]
-mod rest_schema_vectors;
-#[path = "vectors/rest_search_sidebars_vectors.rs"]
-mod rest_search_sidebars_vectors;
-#[path = "vectors/rest_server_vectors.rs"]
-mod rest_server_vectors;
-#[path = "vectors/rest_widgets_vectors.rs"]
-mod rest_widgets_vectors;
-#[path = "vectors/sanitize_option_vectors.rs"]
-mod sanitize_option_vectors;
-#[path = "vectors/screen_post_vectors.rs"]
-mod screen_post_vectors;
-#[path = "vectors/screen_vectors.rs"]
-mod screen_vectors;
 #[path = "../../wprs-scripts/src/server/script_loader/helpers.rs"]
 mod script_loader;
-#[path = "vectors/scripts_functions_vectors.rs"]
-mod scripts_functions_vectors;
-#[path = "vectors/scripts_pure_vectors.rs"]
-mod scripts_pure_vectors;
-#[path = "vectors/scripts_wrappers_vectors.rs"]
-mod scripts_wrappers_vectors;
 #[path = "../../wprs-admin/src/entry_points/setup_config.rs"]
 mod setup_config;
-#[path = "vectors/shortcodes_vectors.rs"]
-mod shortcodes_vectors;
-#[path = "vectors/sodium_vectors.rs"]
-mod sodium_vectors;
 #[path = "../../wprs-theme/src/server/theme/starter_content.rs"]
 mod starter_content;
-#[path = "vectors/strings_vectors.rs"]
-mod strings_vectors;
-#[path = "vectors/tag_vectors.rs"]
-mod tag_vectors;
-#[path = "checks/taxonomy_api_check.rs"]
-mod taxonomy_api_check;
-#[path = "vectors/taxonomy_api_vectors.rs"]
-mod taxonomy_api_vectors;
-#[path = "vectors/template_misc_vectors.rs"]
-mod template_misc_vectors;
-#[path = "vectors/template_vectors.rs"]
-mod template_vectors;
-#[path = "vectors/texturize_vectors.rs"]
-mod texturize_vectors;
-#[path = "checks/theme_api_check.rs"]
-mod theme_api_check;
 #[path = "../../wprs-theme/src/server/theme/paths.rs"]
 mod theme_functions;
 #[path = "../../wprs-theme/src/server/wp_theme/patterns.rs"]
 mod theme_patterns;
-#[path = "vectors/theme_patterns_vectors.rs"]
-mod theme_patterns_vectors;
-#[path = "vectors/theme_pure_vectors.rs"]
-mod theme_pure_vectors;
-#[path = "checks/theme_tags.rs"]
-mod theme_tags;
 #[path = "../../wprs-scripts/src/server/tinymce_scripts.rs"]
 mod tinymce_scripts;
-#[path = "vectors/tinymce_vectors.rs"]
-mod tinymce_vectors;
 #[path = "checks/tooling.rs"]
 mod tooling;
 #[path = "entry_points/wp_trackback.rs"]
 mod trackback;
-#[path = "vectors/transient_vectors.rs"]
-mod transient_vectors;
-#[path = "checks/upgrade_api_check.rs"]
-mod upgrade_api_check;
-#[path = "vectors/upgrader_skins_extra_vectors.rs"]
-mod upgrader_skins_extra_vectors;
-#[path = "vectors/upgrader_skins_vectors.rs"]
-mod upgrader_skins_vectors;
-#[path = "vectors/url_vectors.rs"]
-mod url_vectors;
 #[path = "../../wprs-auth/src/server/user.rs"]
 mod user_auth;
 #[path = "../../wprs-model/src/server/user/privacy.rs"]
 mod user_privacy_api;
-#[path = "vectors/user_rewrite_vectors.rs"]
-mod user_rewrite_vectors;
 #[path = "server/vars.rs"]
 mod vars;
-#[path = "checks/vars_check.rs"]
-mod vars_check;
-mod vectors;
-#[path = "entry_points/wp_signup.rs"]
-mod wp_signup;
-include!(concat!(env!("OUT_DIR"), "/auto_vectors.rs"));
 #[path = "../../wprs-theme/src/server/wp_walker.rs"]
 mod walker;
-#[path = "vectors/widget_class_vectors.rs"]
-mod widget_class_vectors;
-#[path = "vectors/widget_factory_vectors.rs"]
-mod widget_factory_vectors;
-#[path = "vectors/widget_runtime_vectors.rs"]
-mod widget_runtime_vectors;
-#[path = "vectors/widgets_api_vectors.rs"]
-mod widgets_api_vectors;
+#[path = "entry_points/wp_signup.rs"]
+mod wp_signup;
 #[path = "../../wprs-theme/src/server/wp_theme/core.rs"]
 mod wp_theme;
 #[path = "../../wprs-theme/src/server/wp_theme/files.rs"]
 mod wp_theme_files;
-#[path = "vectors/wpdb_api_vectors.rs"]
-mod wpdb_api_vectors;
-#[path = "checks/wpdb_check.rs"]
-mod wpdb_check;
 #[path = "../../wprs-db/src/server/wpdb/connection.rs"]
 mod wpdb_db;
-#[path = "vectors/wpdb_query_vectors.rs"]
-mod wpdb_query_vectors;
-#[path = "vectors/wpdb_vectors.rs"]
-mod wpdb_vectors;
 #[path = "../../wprs-admin/src/wxr/mod.rs"]
 mod wxr;
 #[path = "../../wprs-xmlrpc/mod.rs"]
@@ -434,133 +216,7 @@ enum Command {
         #[arg(long)]
         network_title: Option<String>,
     },
-    #[cfg(feature = "harness-commands")]
-    /// Check database ownership, schema, session settings and pooled isolation.
-    DbCheck {
-        #[arg(long, default_value = "wprs.toml")]
-        config: PathBuf,
-    },
-    #[cfg(feature = "harness-commands")]
-    /// Print the core post type/taxonomy/status registries (test tooling).
-    RegistryDump,
-    #[cfg(feature = "harness-commands")]
-    /// Print the core block type registry (test tooling).
-    BlockRegistryDump,
-    #[cfg(feature = "harness-commands")]
-    /// Run WP::parse_request + main WP_Query for front-end GET paths (test tooling).
-    QueryCheck {
-        #[arg(long, default_value = "wprs.toml")]
-        config: PathBuf,
-        /// JSON array of request paths, e.g. ["/?p=5"].
-        paths: PathBuf,
-        /// Include block-template resolution instead of query diagnostics.
-        #[arg(long)]
-        templates: bool,
-        /// Render this block document in each main-query context (test tooling).
-        #[arg(long)]
-        block: Option<String>,
-        /// Render get_the_block_template_html for each request (test tooling).
-        #[arg(long)]
-        canvas: bool,
-        /// Replay general-template.php tag calls ([{path, ops}] input, test tooling).
-        #[arg(long)]
-        tags: bool,
-        /// Act as this WordPress user ID for block/query probes (0 = anonymous).
-        #[arg(long, default_value_t = 0)]
-        user: u64,
-    },
-    #[cfg(feature = "harness-commands")]
-    /// Run post.php table readers against temporary tables (test tooling).
-    PostApiCheck {
-        #[arg(long, default_value = "wprs.toml")]
-        config: PathBuf,
-        /// JSON object with `setup` SQL statements and `calls`.
-        input: PathBuf,
-    },
-    #[cfg(feature = "harness-commands")]
-    /// Run taxonomy/category/term APIs against temporary tables (test tooling).
-    TaxonomyApiCheck {
-        #[arg(long, default_value = "wprs.toml")]
-        config: PathBuf,
-        /// JSON object with `setup` SQL statements and `calls`.
-        input: PathBuf,
-    },
-    #[cfg(feature = "harness-commands")]
-    /// Run wp-admin/includes/upgrade.php helpers against scratch tables (test tooling).
-    UpgradeApiCheck {
-        #[arg(long, default_value = "wprs.toml")]
-        config: PathBuf,
-        /// JSON object with `setup`/`calls`/`teardown`.
-        input: PathBuf,
-    },
-    #[cfg(feature = "harness-commands")]
-    /// Run WP_Date_Query cases against temporary tables (test tooling).
-    DateQueryCheck {
-        #[arg(long, default_value = "wprs.toml")]
-        config: PathBuf,
-        /// JSON object with `setup` SQL statements and `cases`.
-        input: PathBuf,
-    },
-    #[cfg(feature = "harness-commands")]
-    /// Run theme.php programs (test tooling).
-    ThemeApiCheck {
-        #[arg(long, default_value = "wprs.toml")]
-        config: PathBuf,
-        /// The installation root (`wprs serve --root`); the configuration
-        /// file's directory when omitted.
-        #[arg(long)]
-        root: Option<PathBuf>,
-        /// JSON array of programs: `setup` options plus `calls`.
-        programs: PathBuf,
-    },
-    #[cfg(feature = "harness-commands")]
-    /// Run link-template.php URL builder programs (test tooling).
-    LinkTemplateCheck {
-        #[arg(long, default_value = "wprs.toml")]
-        config: PathBuf,
-        /// JSON array of programs: `permalink_structure` plus `calls`.
-        programs: PathBuf,
-    },
-    #[cfg(feature = "harness-commands")]
-    /// Run media.php wp_filter_content_tags programs (test tooling).
-    ContentTagsCheck {
-        #[arg(long, default_value = "wprs.toml")]
-        config: PathBuf,
-        /// JSON array of programs; each is a list of calls.
-        programs: PathBuf,
-    },
-    #[cfg(feature = "harness-commands")]
-    /// Read selected non-secret fixture options and probe temporary-table writes.
-    OptionsCheck {
-        #[arg(long, default_value = "wprs.toml")]
-        config: PathBuf,
-    },
-    #[cfg(feature = "harness-commands")]
-    /// Exercise transient APIs through production Ctx and owned scratch SQL stores.
-    TransientsCheck {
-        #[arg(long, default_value = "wprs.toml")]
-        config: PathBuf,
-        #[arg(long)]
-        cleanup_now: Option<i64>,
-    },
-    #[cfg(feature = "harness-commands")]
-    /// Evaluate salts, hashes, nonces and auth cookies for JSON-lines stdin
-    /// requests with the configured secrets (development test tooling).
-    AuthCheck {
-        #[arg(long, default_value = "wprs.toml")]
-        config: PathBuf,
-    },
-    #[cfg(feature = "harness-commands")]
-    /// Evaluate map_meta_cap/user_can for JSON-lines stdin requests against
-    /// the configured database (development test tooling).
-    CapCheck {
-        #[arg(long, default_value = "wprs.toml")]
-        config: PathBuf,
-    },
-    #[cfg(feature = "harness-commands")]
-    /// Replay function vectors over JSON-lines stdin (development test tooling).
-    Vectors { function: String },
-    /// Import content from a WordPress eXtended RSS (WXR) file (SPEC §6.19).
+    /// Import content from a WordPress eXtended RSS (WXR) file.
     Import {
         #[arg(long, default_value = "wprs.toml")]
         config: PathBuf,
@@ -661,18 +317,6 @@ enum Command {
         /// Run staging health validation only without stopping the running server.
         #[arg(long)]
         dry_run: bool,
-    },
-    #[cfg(feature = "harness-commands")]
-    /// Generate the development parity ledger from the harness's JSON inventory.
-    Parity {
-        #[arg(long, default_value = "harness/.local/inventory.json")]
-        inventory: PathBuf,
-        #[arg(long, default_value = "harness/ports.json")]
-        ports: PathBuf,
-        #[arg(long)]
-        report: Vec<PathBuf>,
-        #[arg(long, default_value = "docs/PARITY.md")]
-        output: PathBuf,
     },
 }
 
@@ -2891,77 +2535,6 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             subdomains,
             network_title.as_deref(),
         )?,
-        #[cfg(feature = "harness-commands")]
-        Command::DbCheck { config } => tooling::db_check(&config)?,
-        #[cfg(feature = "harness-commands")]
-        Command::BlockRegistryDump => tooling::block_registry_dump(),
-        #[cfg(feature = "harness-commands")]
-        Command::RegistryDump => tooling::registry_dump(),
-        #[cfg(feature = "harness-commands")]
-        Command::QueryCheck {
-            config,
-            paths,
-            tags: true,
-            user,
-            ..
-        } => theme_tags::check(&config, &paths, user)?,
-        #[cfg(feature = "harness-commands")]
-        Command::QueryCheck {
-            config,
-            paths,
-            templates,
-            block,
-            canvas,
-            tags: _,
-            user,
-        } => {
-            tooling::query_check_paths(&config, &paths, templates, block.as_deref(), canvas, user)?
-        }
-        #[cfg(feature = "harness-commands")]
-        Command::PostApiCheck { config, input } => {
-            post_api_check::post_api_check_file(&config, &input)?
-        }
-        #[cfg(feature = "harness-commands")]
-        Command::TaxonomyApiCheck { config, input } => {
-            taxonomy_api_check::taxonomy_api_check_file(&config, &input)?
-        }
-        #[cfg(feature = "harness-commands")]
-        Command::UpgradeApiCheck { config, input } => {
-            upgrade_api_check::upgrade_api_check_file(&config, &input)?
-        }
-        #[cfg(feature = "harness-commands")]
-        Command::DateQueryCheck { config, input } => {
-            tooling::date_query_check_file(&config, &input)?
-        }
-        #[cfg(feature = "harness-commands")]
-        Command::ThemeApiCheck {
-            config,
-            root,
-            programs,
-        } => tooling::theme_api_check(&config, root.as_deref(), &programs)?,
-        #[cfg(feature = "harness-commands")]
-        Command::LinkTemplateCheck { config, programs } => {
-            tooling::link_template_check(&config, &programs)?
-        }
-        #[cfg(feature = "harness-commands")]
-        Command::ContentTagsCheck { config, programs } => {
-            tooling::content_tags_check(&config, &programs)?
-        }
-        #[cfg(feature = "harness-commands")]
-        Command::OptionsCheck { config } => tooling::options_check(&config)?,
-        #[cfg(feature = "harness-commands")]
-        Command::TransientsCheck {
-            config,
-            cleanup_now,
-        } => tooling::transients_check(&config, cleanup_now)?,
-        #[cfg(feature = "harness-commands")]
-        Command::AuthCheck { config } => tooling::auth_check_stdin(&config)?,
-        #[cfg(feature = "harness-commands")]
-        Command::CapCheck { config } => {
-            cap_check::run(&config::Config::read(&config)?)?;
-        }
-        #[cfg(feature = "harness-commands")]
-        Command::Vectors { function } => vectors::run(&function)?,
         Command::Import {
             config,
             file,
@@ -3033,20 +2606,6 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             timeout_secs,
             dry_run,
         })?,
-        #[cfg(feature = "harness-commands")]
-        Command::Parity {
-            inventory,
-            ports,
-            report,
-            output,
-        } => {
-            let reports = if report.is_empty() {
-                vec![PathBuf::from("harness/.local/report.json")]
-            } else {
-                report
-            };
-            parity::generate(&inventory, &ports, &reports, &output)?;
-        }
     }
     Ok(())
 }

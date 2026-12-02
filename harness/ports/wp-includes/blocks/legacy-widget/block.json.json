@@ -1,9 +1,0 @@
-{
-  "block:wp-includes/blocks/legacy-widget/block.json:core/legacy-widget": {
-    "rust": "wprs-theme::legacy_widget::renderers",
-    "cases": [
-      "blocks:registry",
-      "theme:dynamic-blocks"
-    ]
-  }
-}

@@ -1,5 +1,0 @@
-{"reference_version":"7.1.4","reference":"wp-includes/Requests/src/Auth.php::WpOrg\\Requests\\Auth::register","function":"WpOrg\\Requests\\Auth::register",
-"cases":[
-{"id":"golden:WpOrg\\Requests\\Auth::register:0000","input":{"args":["alice","secret"]},"expected":{"implements":true,"hooks":{"curl.before_send":[[["WpOrg\\Requests\\Auth\\Basic","curl_before_send"]]],"fsockopen.after_headers":[[["WpOrg\\Requests\\Auth\\Basic","fsockopen_header"]]]}}},
-{"id":"golden:WpOrg\\Requests\\Auth::register:0001","input":{"args":null},"expected":{"implements":true,"hooks":{"curl.before_send":[[["WpOrg\\Requests\\Auth\\Basic","curl_before_send"]]],"fsockopen.after_headers":[[["WpOrg\\Requests\\Auth\\Basic","fsockopen_header"]]]}}}
-]}

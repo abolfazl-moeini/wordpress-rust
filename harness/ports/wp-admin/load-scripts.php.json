@@ -1,8 +1,0 @@
-{
-  "admin-entry:wp-admin/load-scripts.php:wp-admin/load-scripts.php": {
-    "rust": "crates/wprs/src/assets.rs::combined (load[], dir, c, ETag/304, Expires)",
-    "cases": [
-      "assets:public"
-    ]
-  }
-}

@@ -1,8 +1,0 @@
-{
-  "block:wp-includes/blocks/footnotes/block.json:core/footnotes": {
-    "rust": "wprs-theme::footnotes",
-    "cases": [
-      "synced_blocks_check:footnotes"
-    ]
-  }
-}

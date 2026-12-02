@@ -1,9 +1,0 @@
-{
-  "class:wp-includes/SimplePie/library/SimplePie/gzdecode.php:SimplePie_gzdecode": {
-    "cases": [
-      "taxonomy-api:simplepie-extras"
-    ],
-    "rust": "crates/wprs-admin/src/screens/simplepie_extras_api.rs",
-    "unverified": "The named Rust implementation is only reached by harness code."
-  }
-}

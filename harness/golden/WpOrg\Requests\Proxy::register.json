@@ -1,5 +1,0 @@
-{"reference_version":"7.1.4","reference":"wp-includes/Requests/src/Proxy.php::WpOrg\\Requests\\Proxy::register","function":"WpOrg\\Requests\\Proxy::register",
-"cases":[
-{"id":"golden:WpOrg\\Requests\\Proxy::register:0000","input":{"args":"127.0.0.1:8080"},"expected":{"implements":true,"hooks":{"curl.before_send":[[["WpOrg\\Requests\\Proxy\\Http","curl_before_send"]]],"fsockopen.remote_socket":[[["WpOrg\\Requests\\Proxy\\Http","fsockopen_remote_socket"]]],"fsockopen.remote_host_path":[[["WpOrg\\Requests\\Proxy\\Http","fsockopen_remote_host_path"]]]}}},
-{"id":"golden:WpOrg\\Requests\\Proxy::register:0001","input":{"args":["127.0.0.1:8080","bob","pw"]},"expected":{"implements":true,"hooks":{"curl.before_send":[[["WpOrg\\Requests\\Proxy\\Http","curl_before_send"]]],"fsockopen.remote_socket":[[["WpOrg\\Requests\\Proxy\\Http","fsockopen_remote_socket"]]],"fsockopen.remote_host_path":[[["WpOrg\\Requests\\Proxy\\Http","fsockopen_remote_host_path"]]],"fsockopen.after_headers":[[["WpOrg\\Requests\\Proxy\\Http","fsockopen_header"]]]}}}
-]}

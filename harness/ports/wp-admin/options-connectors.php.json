@@ -1,8 +1,0 @@
-{
-  "admin-entry:wp-admin/options-connectors.php:wp-admin/options-connectors.php": {
-    "rust": "crates/wprs/src/admin/boot_pages.rs (options_connectors; Settings > Connectors boot page, manage_options check and default connector script module data)",
-    "cases": [
-      "admin:core"
-    ]
-  }
-}

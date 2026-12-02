@@ -1,8 +1,0 @@
-{
-  "admin-entry:wp-admin/user/privacy.php:wp-admin/user/privacy.php": {
-    "cases": [
-      "admin:core"
-    ],
-    "rust": "crates/wprs-admin/src/screens/multisite_entries.rs (wp-admin/user/privacy.php single-site handler)"
-  }
-}

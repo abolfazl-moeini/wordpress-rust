@@ -1,6 +1,0 @@
-{"reference_version":"7.1.4","reference":"wp-admin/includes/class-ftp-pure.php::ftp_pure::_data_read","function":"ftp_pure::_data_read",
-"cases":[
-{"id":"golden:ftp_pure::_data_read:0000","input":{"op":"_data_read","passive":false,"mode":0},"expected":{"result":false,"output":"Only passive connections available!\r\n","code":0,"message":"","connected":false,"errors":[],"peer_received":""}},
-{"id":"golden:ftp_pure::_data_read:0001","input":{"op":"_data_read","passive":true,"mode":0,"payload":"a\r\nb\rc\n"},"expected":{"result":"a\nb\nc\n","output":"","code":0,"message":"","connected":false,"errors":[],"peer_received":""}},
-{"id":"golden:ftp_pure::_data_read:0002","input":{"op":"_data_read","passive":true,"mode":1,"payload":"a\r\nb\rc\n"},"expected":{"result":"a\r\nb\rc\n","output":"","code":0,"message":"","connected":false,"errors":[],"peer_received":""}}
-]}

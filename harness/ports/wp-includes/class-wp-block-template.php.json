@@ -1,8 +1,0 @@
-{
-  "class:wp-includes/class-wp-block-template.php:WP_Block_Template": {
-    "cases": [
-      "theme:block-template-api"
-    ],
-    "rust": "wprs-theme::block_templates::BlockTemplate"
-  }
-}

@@ -1,4 +1,0 @@
-{"reference_version":"7.1.4","reference":"wp-includes/Requests/src/Session.php::WpOrg\\Requests\\Session::head","function":"WpOrg\\Requests\\Session::head",
-"cases":[
-{"id":"golden:WpOrg\\Requests\\Session::head:0000","input":{"base_url":"http://example.com/v1/","base_headers":[],"url":"ping","headers":[],"options":[],"responses":["HTTP/1.1 204 No Content\r\n\r\n"]},"expected":{"response":{"body":"","raw":"HTTP/1.1 204 No Content\r\n\r\n","headers":[],"status_code":204,"protocol_version":1.1,"success":true,"redirects":0,"url":"http://example.com/v1/ping","history":[]},"recorded":[{"url":"http://example.com/v1/ping","headers":[],"data":[],"method":"HEAD","data_format":"query"}]}}
-]}

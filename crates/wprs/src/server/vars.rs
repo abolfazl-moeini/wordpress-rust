@@ -8,6 +8,7 @@ use wprs_php::pcre;
 use wprs_php::{Key, PhpArray, Value};
 
 type Result<T> = std::result::Result<T, String>;
+pub(crate) type FilterFn = std::sync::Arc<dyn Fn(&mut Ctx, &[Value]) -> Value + Send + Sync>;
 
 fn err(e: impl std::fmt::Debug) -> String {
     format!("{e:?}")
@@ -411,8 +412,7 @@ pub(crate) fn add_default_theme_supports(ctx: &mut Ctx) -> Result<()> {
     }
     add(ctx, "html5", vec![Value::Array(html5)])?;
     add(ctx, "automatic-feed-links", Vec::new())?;
-    let return_true: crate::theme_api_check::FilterFn =
-        std::sync::Arc::new(|_, _| Value::Bool(true));
+    let return_true: FilterFn = std::sync::Arc::new(|_, _| Value::Bool(true));
     for hook in [
         "should_load_separate_core_block_assets",
         "should_load_block_assets_on_demand",
@@ -429,7 +429,7 @@ pub(crate) fn add_default_theme_supports(ctx: &mut Ctx) -> Result<()> {
     }
     // The customize_panel_active closure only acts on WP_Customize_Panel
     // objects, which the Customizer (not ported) creates.
-    let pass: crate::theme_api_check::FilterFn =
+    let pass: FilterFn =
         std::sync::Arc::new(|_, args| args.first().cloned().unwrap_or(Value::Null));
     wprs_hooks::HookContext::hooks(ctx).add(
         "customize_panel_active",

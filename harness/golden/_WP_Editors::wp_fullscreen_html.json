@@ -1,4 +1,0 @@
-{"reference_version":"7.1.4","function":"_WP_Editors::wp_fullscreen_html","reference":"wp-includes/class-wp-editor.php::_WP_Editors::wp_fullscreen_html",
-"cases":[
-{"id":"golden:_WP_Editors::wp_fullscreen_html:0000","input":[],"expected":[[{"hex":"77705f66756c6c73637265656e5f68746d6c"},{"hex":""},{"hex":"342e332e30"}]]}
-]}

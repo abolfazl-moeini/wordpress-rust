@@ -1,8 +1,0 @@
-{
-  "block:wp-includes/blocks/page-list-item/block.json:core/page-list-item": {
-    "rust": "wprs-theme::blocks::render (registered without a render callback)",
-    "cases": [
-      "theme:rss-blocks"
-    ]
-  }
-}

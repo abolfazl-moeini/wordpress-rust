@@ -1,9 +1,0 @@
-{
-  "class:wp-includes/sodium_compat/namespaced/Core/Curve25519/Ge/P1p1.php:ParagonIE\\Sodium\\Core\\Curve25519\\Ge\\P1p1": {
-    "rust": "wprs_auth::sodium::curve25519::GeP1p1 (namespaced alias)",
-    "cases": [
-      "suite:ParagonIE_Sodium_Core_Curve25519_Ge_P1p1::__construct"
-    ],
-    "unverified": "The cited Rust module is only reached through development checks or vector replay."
-  }
-}

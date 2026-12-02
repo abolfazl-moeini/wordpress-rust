@@ -1,7 +1,0 @@
-{"reference_version":"7.1.4","reference":"wp-admin/includes/class-ftp.php::ftp_base::chmod","function":"ftp_base::chmod",
-"cases":[
-{"id":"golden:ftp_base::chmod:0000","input":{"calls":[["a path",493]],"replies":[[250,""]]},"expected":{"results":[true],"events":[["execute","SITE CHMOD 755 a path","chmod"]],"output":"","code":250,"message":"","features":[],"errors":[],"passive":true,"type":-1,"current_type":null,"timeout":30,"connected":false,"ready":false}},
-{"id":"golden:ftp_base::chmod:0001","input":{"calls":[["a path",493]],"replies":[[550,""]]},"expected":{"results":[false],"events":[["execute","SITE CHMOD 755 a path","chmod"]],"output":"","code":550,"message":"","features":[],"errors":[],"passive":true,"type":-1,"current_type":null,"timeout":30,"connected":false,"ready":false}},
-{"id":"golden:ftp_base::chmod:0002","input":{"calls":[["a path",493]],"replies":[null]},"expected":{"results":[false],"events":[["execute","SITE CHMOD 755 a path","chmod"]],"output":"","code":0,"message":"","features":[],"errors":[],"passive":true,"type":-1,"current_type":null,"timeout":30,"connected":false,"ready":false}},
-{"id":"golden:ftp_base::chmod:0003","input":{"calls":[["file",0]],"replies":[[200,""]]},"expected":{"results":[true],"events":[["execute","SITE CHMOD 0 file","chmod"]],"output":"","code":200,"message":"","features":[],"errors":[],"passive":true,"type":-1,"current_type":null,"timeout":30,"connected":false,"ready":false}}
-]}

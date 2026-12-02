@@ -1,200 +1,111 @@
-# WordPress Rust (`wprs`)
+<p align="center"><img src="docs/logo.svg" width="440" alt="WordPress Rust Logo"></p>
 
-A ground-up native Rust reimplementation of **WordPress 7.1.4** core under GPLv2-or-later — **zero PHP runtime**, single self-contained binary, drop-in WordPress MySQL/MariaDB database and static asset compatibility. The technical contract is [SPEC.md](SPEC.md).
+## About WordPress Rust
 
-- **3.6× – 15× faster raw uncached** than PHP 8.3 (OPcache + 64M tracing JIT) hitting MySQL on every request
-- **8× – 66× faster dynamic rendering** with built-in 64-shard `SharedObjectCache` (0-SQL warm reads, 53× faster Gutenberg editor)
-- **Up to 178,000 req/s** (**538× – 837× PHP**) with coherent full-page cache, pre-compressed Brotli/Gzip, single-flight anti-stampede, and zero-stat static assets
-- **9.7× less memory** (**70.6 MiB** peak RSS vs **686 MiB** PHP) and **46 ms** cold start
+WordPress Rust (`wprs`) is a native Rust reimplementation of WordPress 7.1.4 core. It compiles the web server, block and classic themes, plugins, REST API, and WP-CLI into a single binary that runs directly against standard WordPress MySQL 8.0 or MariaDB 10.6+ databases and static assets—with no PHP runtime, PHP-FPM, or reverse proxy required.
 
----
+`wprs` includes the full single-site and multisite WordPress stack out of the box:
 
-## Performance Benchmarks (Rust vs WordPress 7.1.4 PHP 8.3)
+- Core WordPress 7.1.4 schema (`db_version 61833`), `WP_Query`, pretty permalinks, feeds, XML sitemaps, comments, revisions, cron, WXR import/export, and native `wp_mail` (SMTP, Sendmail, or log).
+- Full `wp-admin`, the Gutenberg Block Editor, Site Editor, Media Library, and bundled themes (Twenty Twenty-Five, Twenty Twenty-Four, Twenty Twenty-Three, and compiled classic Twenty Twenty-One).
+- All 257 core REST API routes with Application Passwords, 77 XML-RPC methods, Multisite Network Admin, and a built-in WP-CLI 2.11.0 (`wprs wp`).
+- A built-in 64-shard object and SQL query cache, a write-coherent anonymous full-page cache with single-flight anti-stampede, pre-compressed Brotli and Gzip, and `wp-admin` script bundling.
+- A compile-time Rust extension SDK (`wprs-sdk`) shipping with Hello Dolly and WPRS-CF (an SCF/ACF-compatible Custom Fields plugin with a visual builder, Block Bindings, REST API, and JSON sync).
 
-Measured on an **Apple M1 Pro (10 cores, 16 GiB RAM)** against an identical **10,000-post / 50,000-comment / 2,000-term / 1,000-user** MySQL 8.0 database (`scale` fixture, Twenty Twenty-Five, `/%postname%/` pretty permalinks). Both stacks ran **10 workers**: PHP 8.3.20 with OPcache + 64M tracing JIT + PCRE JIT (`validate_timestamps=0`) vs `wprs --release` (`opt-level=3`, fat LTO, `mimalloc`), driven by a compiled Rust HTTP/1.1 keep-alive load generator with **0 errors** across 22.8M+ requests.
+## Benchmarks
 
-### 1. Dynamic Rendering Throughput (No Full-Page Cache)
+Measured on an Apple M1 Pro (10 cores, 16 GiB RAM) against an identical 10,000-post, 50,000-comment, 2,000-term, 1,000-user MySQL 8.0 database using Twenty Twenty-Five and `/%postname%/` permalinks. Both stacks ran 10 workers; PHP 8.3.20 ran with OPcache, 64M tracing JIT, and PCRE JIT (`validate_timestamps=0`).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/perf/charts/throughput-dynamic-vs-php-dark.svg" />
   <source media="(prefers-color-scheme: light)" srcset="docs/perf/charts/throughput-dynamic-vs-php-light.svg" />
-  <img alt="Dynamic Rendering Throughput: Rust vs PHP 8.3" src="docs/perf/charts/throughput-dynamic-vs-php-dark.svg" />
+  <img alt="Dynamic rendering throughput: wprs vs PHP 8.3" src="docs/perf/charts/throughput-dynamic-vs-php-dark.svg" />
 </picture>
-
-### 2. Production Full Stack (`PageCache` + Brotli + Zero-Stat Assets + Live Writes)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/perf/charts/throughput-fullstack-dark.svg" />
   <source media="(prefers-color-scheme: light)" srcset="docs/perf/charts/throughput-fullstack-light.svg" />
-  <img alt="Production Full Stack Throughput: Coherent PageCache + Brotli" src="docs/perf/charts/throughput-fullstack-dark.svg" />
+  <img alt="Full-stack throughput with coherent page cache and Brotli" src="docs/perf/charts/throughput-fullstack-dark.svg" />
 </picture>
-
-> **Live write coherence under load:** With **32 concurrent readers** hitting mixed front-end, archive, RSS, and REST routes while a background writer fires live `POST /wp-json/wp/v2/posts/1` updates every 80 ms, `wprs` sustained **61,888 req/s** (`0.25 ms` p50, `6.04 ms` p99, **0 errors**), coalesced **5,446** concurrent cache misses via single-flight, and served fresh post updates with **0 stale reads**.
-
-### 3. Concurrency Scaling (`c=1 → c=128`) & `p99` Tail Latency
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/perf/charts/scaling-and-latency-dark.svg" />
   <source media="(prefers-color-scheme: light)" srcset="docs/perf/charts/scaling-and-latency-light.svg" />
-  <img alt="Concurrency Scaling and p99 Tail Latency at c=128" src="docs/perf/charts/scaling-and-latency-dark.svg" />
-</picture>
-
-### 4. WP-CLI Speed, Memory Footprint & Cold Start
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/perf/charts/cli-and-memory-dark.svg" />
-  <source media="(prefers-color-scheme: light)" srcset="docs/perf/charts/cli-and-memory-light.svg" />
-  <img alt="WP-CLI Speed and Peak Memory Footprint" src="docs/perf/charts/cli-and-memory-dark.svg" />
+  <img alt="Concurrency scaling and p99 tail latency at c=128" src="docs/perf/charts/scaling-and-latency-dark.svg" />
 </picture>
 
 <details>
-<summary><strong>Full 12-Route Numbers (c=1 latency, c=10 throughput, SQL query counts)</strong></summary>
+<summary>Full 12-route numbers (latency, throughput, SQL counts, memory, and WP-CLI)</summary>
 
-| Route | SQL (Raw → Shared) | PHP 8.3 JIT `c=10` (p50 `c=1`) | Rust Raw `c=10` (p50 `c=1`) | Rust Shared `c=10` (p50 `c=1`) | Rust Prod Brotli `c=10` | Peak Speedup |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| **Front Page (`/`)** | 15 → 0 | 190.5/s (60.9 ms) | **755.6/s** (9.9 ms) | **1,558/s** (3.7 ms) | **143,246/s** | **752×** |
-| **Single Post** | 30 → 0 | 182.8/s (67.3 ms) | **657.9/s** (12.7 ms) | **1,539/s** (3.6 ms) | **151,010/s** | **826×** |
-| **Category Archive** | 21 → 0 | 196.8/s (52.2 ms) | **843.0/s** (8.8 ms) | **1,430/s** (4.0 ms) | **164,742/s** | **837×** |
-| **Search (`/?s=alpha`)** | 21 → 0 | 98.5/s (71.8 ms) | **168.6/s** (42.8 ms) | **1,422/s** (4.3 ms) | — | **14.4×** |
-| **RSS 2.0 Feed (`/feed/`)** | 12 → 0 | 320.7/s (26.4 ms) | **467.8/s** (18.0 ms) | **2,741/s** (2.8 ms) | **177,882/s** | **555×** |
-| **404 Page** | 12 → 0 | 242.3/s (40.1 ms) | **1,216/s** (8.0 ms) | **2,058/s** (2.6 ms) | — | **8.5×** |
-| **REST `/wp/v2/posts`** | 17 → 0 | 322.2/s (34.1 ms) | **1,209/s** (7.0 ms) | **5,040/s** (1.4 ms) | **173,269/s** | **538×** |
-| **Login (`/wp-login.php`)** | 4 → 0 | 694.8/s (9.0 ms) | **10,450/s** (0.45 ms) | **35,731/s** (0.13 ms) | — | **51.4×** |
-| **Admin Posts (`edit.php`)** | 56 → 0 | 40.2/s (188.5 ms) | **52.9/s** (75.3 ms) | **574.0/s** (11.1 ms) | — | **14.3×** |
-| **Block Editor (`post.php`)** | 86 → 0 | 44.6/s (109.2 ms) | **302.6/s** (44.8 ms) | **2,375/s** (2.9 ms) | — | **53.3×** |
-| **Admin AJAX (`logged-in`)** | 10 → 0 | 893.9/s (7.3 ms) | **7,480/s** (0.59 ms) | **59,295/s** (0.08 ms) | — | **66.3×** |
-| **Static JS (`jquery.min.js`)** | 0 → 0 | 34.4/s (0.53 ms) | **92,940/s** (0.03 ms) | **159,016/s** (br) | **129,952/s** | **4,622×** |
+| Route | SQL (raw → shared) | PHP 8.3 `c=10` (`c=1` p50) | `wprs` raw `c=10` (`c=1` p50) | `wprs` shared `c=10` (`c=1` p50) | `wprs` prod `br` |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Front page (`/`) | 15 → 0 | 190.5/s (60.9 ms) | 755.6/s (9.9 ms) | 1,558/s (3.7 ms) | 143,246/s |
+| Single post | 30 → 0 | 182.8/s (67.3 ms) | 657.9/s (12.7 ms) | 1,539/s (3.6 ms) | 151,010/s |
+| Category archive | 21 → 0 | 196.8/s (52.2 ms) | 843.0/s (8.8 ms) | 1,430/s (4.0 ms) | 164,742/s |
+| Search (`/?s=alpha`) | 21 → 0 | 98.5/s (71.8 ms) | 168.6/s (42.8 ms) | 1,422/s (4.3 ms) | — |
+| RSS 2.0 feed | 12 → 0 | 320.7/s (26.4 ms) | 467.8/s (18.0 ms) | 2,741/s (2.8 ms) | 177,882/s |
+| 404 page | 12 → 0 | 242.3/s (40.1 ms) | 1,216/s (8.0 ms) | 2,058/s (2.6 ms) | — |
+| REST `/wp/v2/posts` | 17 → 0 | 322.2/s (34.1 ms) | 1,209/s (7.0 ms) | 5,040/s (1.4 ms) | 173,269/s |
+| Login | 4 → 0 | 694.8/s (9.0 ms) | 10,450/s (0.45 ms) | 35,731/s (0.13 ms) | — |
+| Admin posts (`edit.php`) | 56 → 0 | 40.2/s (188.5 ms) | 52.9/s (75.3 ms) | 574.0/s (11.1 ms) | — |
+| Block editor (`post.php`) | 86 → 0 | 44.6/s (109.2 ms) | 302.6/s (44.8 ms) | 2,375/s (2.9 ms) | — |
+| Admin AJAX | 10 → 0 | 893.9/s (7.3 ms) | 7,480/s (0.59 ms) | 59,295/s (0.08 ms) | — |
+| Static JS (`jquery.min.js`) | 0 → 0 | 34.4/s (0.53 ms) | 92,940/s (0.03 ms) | 159,016/s (br) | 129,952/s |
+
+- **Memory and cold start:** 70.6 MiB peak RSS in production mode vs 686.1 MiB for 10 PHP workers (9.7× less memory), 46.0 ms cold start to first HTTP 200.
+- **WP-CLI (`c=1` median):** `option get` 8.4 ms vs 205.0 ms (24.2×); `post list` 16.4 ms vs 220.1 ms (14.3×).
+- **Mixed read + live writes (`c=32` readers + REST post updates every 80 ms):** 61,888 req/s, 0.25 ms p50, 6.04 ms p99, 5,446 misses coalesced, 0 errors, 0 stale reads.
 
 </details>
 
-Benchmark your own hardware anytime with the built-in `wprs bench` subcommand. Historical optimization logs live in [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
+## Getting started
 
----
+### Linux VPS (no Docker)
 
-## How to Install
-
-### Option 1: One-Command Linux VPS Install (Zero Docker)
-
-On a **brand-new Ubuntu, Debian, Rocky/AlmaLinux, or Alpine VPS**, one command installs MariaDB, creates the database & credentials, downloads and SHA-256 verifies `wprs` + static assets, generates `/srv/wprs/wprs.toml` with 8 CSPRNG salts, enables `systemd`, and sets up automatic Let's Encrypt HTTPS with Caddy:
+On a fresh Ubuntu, Debian, Rocky/AlmaLinux, or Alpine server, run the installer to provision MariaDB, download `wprs` and static assets, write `/srv/wprs/wprs.toml`, enable `systemd`, and configure automatic HTTPS with Caddy:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/cullenwebber/wordpress-rust/main/deploy/install.sh \
-  | sudo bash -s -- \
-      --domain example.com \
-      --email you@example.com \
-      --install-mariadb \
-      --enable-caddy
+  | sudo bash -s -- --domain example.com --email you@example.com --install-mariadb --enable-caddy
 ```
 
-Already have MySQL 8.0+ or MariaDB 10.6+? Omit `--install-mariadb` and pass your database credentials instead:
+If you already have a MySQL or MariaDB server, omit `--install-mariadb` and pass `--db-host`, `--db-name`, `--db-user`, and `--db-pass` instead.
+
+### Local from source
+
+Requires stable Rust and a running MySQL 8.0+ or MariaDB 10.6+ database:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/cullenwebber/wordpress-rust/main/deploy/install.sh \
-  | sudo bash -s -- \
-      --domain example.com \
-      --email you@example.com \
-      --db-host 127.0.0.1 \
-      --db-name wprs \
-      --db-user wprs \
-      --db-pass 'CHANGE_ME_STRONG_PASSWORD' \
-      --enable-caddy
-```
-
-Preview every action safely before running with `--dry-run`. For future zero-downtime SSH deploys from your laptop:
-
-```bash
-./deploy/dist.sh --slim
-./deploy/deploy-vps.sh user@my-server.com --domain example.com
-```
-
-### Option 2: Build & Run Locally from Source (macOS / Linux)
-
-Requires **Rust (stable)** and a running **MySQL 8.0+** or **MariaDB 10.6+** server.
-
-```bash
-# 1. Clone and build the optimized production binary
 git clone https://github.com/cullenwebber/wordpress-rust.git
 cd wordpress-rust
 cargo build --release --no-default-features --locked -p wprs --bin wprs
 
-# 2. Create your MySQL/MariaDB database
-mysql -u root -e "CREATE DATABASE wprs CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_520_ci;"
-
-# 3. Copy the production config template, edit [database] credentials & 8 salts
 cp deploy/wprs.toml.prod.example wprs.toml
-
-# 4. Initialize the WordPress 7.1.4 schema and admin user
-./target/release/wprs install \
-  --config wprs.toml \
-  --url http://127.0.0.1:8080 \
-  --title "My WordPress Rust Site" \
-  --admin-user admin \
-  --admin-email you@example.test
-
-# 5. Start the server (serves static assets from ./assets)
-./target/release/wprs serve \
-  --config wprs.toml \
-  --root ./assets \
-  --listen 127.0.0.1:8080
+./target/release/wprs install --config wprs.toml --url http://127.0.0.1:8080 \
+  --title "My Site" --admin-user admin --admin-email you@example.test
+./target/release/wprs serve --config wprs.toml --root ./assets --listen 127.0.0.1:8080
 ```
 
-Open **`http://127.0.0.1:8080/`**, **`http://127.0.0.1:8080/wp-admin/`**, or health/cache metrics at **`http://127.0.0.1:8080/__wprs/health`**.
+Visit `http://127.0.0.1:8080/` for the site, `http://127.0.0.1:8080/wp-admin/` for the dashboard, or `http://127.0.0.1:8080/__wprs/health` for health and cache metrics. To run with Docker instead, run `docker compose up -d` inside `deploy/`.
 
-> **Interactive Web Installer:** Starting `wprs serve` without an existing `wprs.toml` serves `/wp-admin/setup-config.php`; starting against an empty database serves `/wp-admin/install.php`. Both transition live without restarting.
+## Configuration
 
-### Option 3: Docker Compose
-
-```bash
-cd deploy
-docker compose up -d
-```
-
-See **[docs/DEPLOY.md](docs/DEPLOY.md)** for Caddy, Nginx, Cloudflare CDN / Containers, Multisite, backups, upgrades, and `systemd` hardening.
-
----
-
-## Production Performance Configuration (`wprs.toml`)
-
-`wprs` replaces `wp-config.php` with a single TOML file ([deploy/wprs.toml.prod.example](deploy/wprs.toml.prod.example)). Enable all built-in accelerators in production:
+Runtime configuration lives in [wprs.toml](deploy/wprs.toml.prod.example) instead of `wp-config.php`. For production deployments, enable caching, compression, and admin script bundling:
 
 ```toml
 [cache]
-shared = true                  # 64-shard process-wide object & SQL query cache (0-SQL warm reads)
-max_entries = 50000
-ttl_secs = 300
-page_cache = true              # Coherent anonymous full-page cache + single-flight anti-stampede
-page_cache_max_entries = 4096
-page_cache_ttl_secs = 300
+shared = true
+page_cache = true
 
 [server]
-compression = true             # Pre-compressed Brotli & Gzip (RFC 9110 Accept-Encoding negotiation)
-bundle_admin_scripts = true    # Combines wp-admin/Gutenberg <script> tags into immutable Brotli bundles
+compression = true
+bundle_admin_scripts = true
 ```
 
----
+## Documentation
 
-## Included Features & Native Extensions
-
-- **WordPress 7.1.4 Core Parity** — Full MySQL/MariaDB schema (`db_version 61833`), `WP_Query`, pretty permalinks, feeds, XML sitemaps, comments, revisions, cron, WXR import/export, and native `wp_mail` (Log, SMTP/STARTTLS/SMTPS, Sendmail).
-- **Block & Classic Themes** — Full Gutenberg block parser/renderer, Site Editor, `WP_Theme_JSON` global styles, bundled **Twenty Twenty-Five / Twenty-Four / Twenty-Three**, and compiled classic **Twenty Twenty-One**.
-- **Complete API Surface** — REST API (257/257 core routes + Application Passwords), Multisite Network Admin, XML-RPC (77/77 methods), and built-in **WP-CLI 2.11.0** (`wprs wp ...`).
-- **Native Rust Plugins (`wprs-sdk`)** — Ships with **Hello Dolly** (`extensions/plugins/hello-dolly`) and **WPRS-CF** (`extensions/plugins/wprs-cf`, SCF/ACF-compatible Custom Fields with visual Field Group Builder, Block Bindings, Shortcodes, REST API, and JSON sync). Activate from `wp-admin` or via `wprs wp plugin activate wprs-cf`. Scaffold your own with `wprs new plugin <slug>`.
-
----
-
-## Repository Layout & Parity Testing
-
-```text
-crates/        # 25 core Rust workspace crates + main `wprs` server & CLI binary
-assets/        # Pure static WordPress 7.1.4 runtime assets (JS, CSS, images, fonts, block.json)
-extensions/    # Compiled Rust plugins (hello-dolly, wprs-cf) & classic themes (twentytwentyone)
-deploy/        # Zero-Docker packager, VPS installer/deployer, systemd, Caddy, Nginx, Docker Compose
-docs/          # Deployment guide, performance benchmarks & SVG charts, parity ledger, ADRs
-harness/       # Native PHP 8.3 + MySQL 8.0 differential parity test harness
-```
-
-No PHP is read, interpreted, or executed by `wprs`. Development tests `wprs` differentially against native WordPress 7.1.4 PHP + MySQL — see [harness/README.md](harness/README.md), [AGENTS.md](AGENTS.md), and [docs/STATUS.md](docs/STATUS.md).
+The [deployment guide](docs/DEPLOY.md) covers VPS installs, SSH push deploys, Caddy, Nginx, Cloudflare, Multisite, backups, and `systemd` hardening.
 
 ## License
 
-GPLv2-or-later. See [LICENSE](LICENSE).
+WordPress Rust is open-source software licensed under [GPLv2-or-later](LICENSE).

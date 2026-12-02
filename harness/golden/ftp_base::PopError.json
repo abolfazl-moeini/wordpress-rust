@@ -1,5 +1,0 @@
-{"reference_version":"7.1.4","reference":"wp-admin/includes/class-ftp.php::ftp_base::PopError","function":"ftp_base::PopError",
-"cases":[
-{"id":"golden:ftp_base::PopError:0000","input":{"calls":[[]],"replies":[]},"expected":{"results":[false],"events":[],"output":"","code":0,"message":"","features":[],"errors":[],"passive":true,"type":-1,"current_type":null,"timeout":30,"connected":false,"ready":false}},
-{"id":"golden:ftp_base::PopError:0001","input":{"calls":[[],[],[]],"errors":[["one","first"],["two","last","detail"]]},"expected":{"results":[{"time":true,"fctname":"two","msg":"last","desc":"detail"},{"time":true,"fctname":"one","msg":"first","desc":false},false],"events":[],"output":"","code":0,"message":"","features":[],"errors":[],"passive":true,"type":-1,"current_type":null,"timeout":30,"connected":false,"ready":false}}
-]}

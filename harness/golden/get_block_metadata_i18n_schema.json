@@ -1,4 +1,0 @@
-{"reference_version":"7.1.4","function":"get_block_metadata_i18n_schema","reference":"wp-includes/blocks.php::get_block_metadata_i18n_schema",
-"cases":[
-{"id":"golden:get_block_metadata_i18n_schema:0000","input":[],"expected":"{\"title\":\"block title\",\"description\":\"block description\",\"keywords\":[\"block keyword\"],\"styles\":[{\"label\":\"block style label\"}],\"variations\":[{\"title\":\"block variation title\",\"description\":\"block variation description\",\"keywords\":[\"block variation keyword\"]}]}"}
-]}

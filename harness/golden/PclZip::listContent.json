@@ -1,5 +1,0 @@
-{"reference_version":"7.1.4","reference":"wp-admin/includes/class-pclzip.php::PclZip::listContent","function":"PclZip::listContent",
-"cases":[
-{"id":"golden:PclZip::listContent:0000","input":{"files":[{"name":"one.txt","content":"first","mtime":1700000000},{"name":"two.txt","content":"second","mtime":1700000000}]},"expected":{"result":[{"filename":"one.txt","stored_filename":"one.txt","size":5,"compressed_size":5,"mtime":1700000000,"comment":"","folder":false,"index":0,"status":"ok","crc":2456940119},{"filename":"two.txt","stored_filename":"two.txt","size":6,"compressed_size":6,"mtime":1700000000,"comment":"","folder":false,"index":1,"status":"ok","crc":3055489385}],"code":0,"err":""}},
-{"id":"golden:PclZip::listContent:0001","input":{"missing":true},"expected":{"result":0,"code":-4,"err":"Missing archive file '<TMP>/lc.zip'"}}
-]}

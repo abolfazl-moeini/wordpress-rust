@@ -1,7 +1,0 @@
-{"reference_version":"7.1.4","reference":"wp-includes/Requests/src/Auth/Basic.php::WpOrg\\Requests\\Auth\\Basic::curl_before_send","function":"WpOrg\\Requests\\Auth\\Basic::curl_before_send",
-"cases":[
-{"id":"golden:WpOrg\\Requests\\Auth\\Basic::curl_before_send:0000","input":{"args":["alice","secret"],"handle":"curl"},"expected":{"ok":true,"auth":"alice:secret"}},
-{"id":"golden:WpOrg\\Requests\\Auth\\Basic::curl_before_send:0001","input":{"args":["",""],"handle":"curl"},"expected":{"ok":true,"auth":":"}},
-{"id":"golden:WpOrg\\Requests\\Auth\\Basic::curl_before_send:0002","input":{"args":["alice","secret"],"handle":"null"},"expected":{"exception":"TypeError","message":"curl_setopt(): Argument #1 ($handle) must be of type CurlHandle, null given"}},
-{"id":"golden:WpOrg\\Requests\\Auth\\Basic::curl_before_send:0003","input":{"args":["alice","secret"],"handle":"int"},"expected":{"exception":"TypeError","message":"curl_setopt(): Argument #1 ($handle) must be of type CurlHandle, int given"}}
-]}

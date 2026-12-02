@@ -1,4 +1,0 @@
-{"reference_version":"7.1.4","reference":"wp-includes/Requests/src/Requests.php::WpOrg\\Requests\\Requests::put","function":"WpOrg\\Requests\\Requests::put",
-"cases":[
-{"id":"golden:WpOrg\\Requests\\Requests::put:0000","input":{"url":"http://example.com/put","headers":[],"data":"raw-body","options":[],"responses":["HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nX-Test: yes\r\n\r\nhello world"]},"expected":{"response":{"body":"hello world","raw":"HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nX-Test: yes\r\n\r\nhello world","headers":{"content-type":["text/plain"],"x-test":["yes"]},"status_code":200,"protocol_version":1.1,"success":true,"redirects":0,"url":"http://example.com/put","history":[]},"recorded":[{"url":"http://example.com/put","headers":[],"data":"raw-body","method":"PUT","data_format":"body"}]}}
-]}

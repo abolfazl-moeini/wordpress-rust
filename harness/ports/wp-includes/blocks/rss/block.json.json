@@ -1,8 +1,0 @@
-{
-  "block:wp-includes/blocks/rss/block.json:core/rss": {
-    "rust": "wprs-theme::blocks::render (core/rss: empty feed, own-site loop notice, WP_HTTP_BLOCK_EXTERNAL fetch errors; feeds with items refuse)",
-    "cases": [
-      "theme:rss-blocks"
-    ]
-  }
-}

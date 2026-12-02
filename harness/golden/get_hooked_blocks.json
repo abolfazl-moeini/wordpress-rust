@@ -1,4 +1,0 @@
-{"reference_version":"7.1.4","function":"get_hooked_blocks","reference":"wp-includes/blocks.php::get_hooked_blocks",
-"cases":[
-{"id":"golden:get_hooked_blocks:0000","input":[],"expected":{"array":[]}}
-]}

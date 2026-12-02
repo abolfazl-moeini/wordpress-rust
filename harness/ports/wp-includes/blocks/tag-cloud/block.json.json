@@ -1,8 +1,0 @@
-{
-  "block:wp-includes/blocks/tag-cloud/block.json:core/tag-cloud": {
-    "rust": "wprs-theme::tag_cloud::renderers",
-    "cases": [
-      "theme:widget-blocks"
-    ]
-  }
-}

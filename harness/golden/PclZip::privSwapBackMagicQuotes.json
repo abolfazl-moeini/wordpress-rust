@@ -1,4 +1,0 @@
-{"reference_version":"7.1.4","reference":"wp-admin/includes/class-pclzip.php::PclZip::privSwapBackMagicQuotes","function":"PclZip::privSwapBackMagicQuotes",
-"cases":[
-{"id":"golden:PclZip::privSwapBackMagicQuotes:0000","input":{"op":"swap"},"expected":{"ret":1}}
-]}

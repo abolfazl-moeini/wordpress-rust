@@ -1,5 +1,0 @@
-{"reference_version":"7.1.4","reference":"wp-admin/includes/class-ftp.php::ftp_base::SetType","function":"ftp_base::SetType",
-"cases":[
-{"id":"golden:ftp_base::SetType:0000","input":{"calls":[[],[0],[1],[88],[-1]]},"expected":{"results":[true,true,true,false,true],"events":[],"output":"Transfer type: auto ASCII\r\nTransfer type: ASCII\r\nTransfer type: binary\r\nWrong type\r\nTransfer type: auto ASCII\r\n","code":0,"message":"","features":[],"errors":[],"passive":true,"type":-1,"current_type":null,"timeout":30,"connected":false,"ready":false}},
-{"id":"golden:ftp_base::SetType:0001","input":{"calls":[[88]],"replies":[],"verbose":false},"expected":{"results":[false],"events":[],"output":"","code":0,"message":"","features":[],"errors":[],"passive":true,"type":-1,"current_type":null,"timeout":30,"connected":false,"ready":false}}
-]}

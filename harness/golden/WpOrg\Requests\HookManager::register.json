@@ -1,6 +1,0 @@
-{"reference_version":"7.1.4","reference":"wp-includes/Requests/src/HookManager.php::WpOrg\\Requests\\HookManager::register","function":"WpOrg\\Requests\\HookManager::register",
-"cases":[
-{"id":"golden:WpOrg\\Requests\\HookManager::register:0000","input":{"hook":"requests.before_request","priority":0},"expected":{"implements":true,"hooks":{"requests.before_request":[["callable"]]}}},
-{"id":"golden:WpOrg\\Requests\\HookManager::register:0001","input":{"hook":"requests.after_request","priority":10},"expected":{"implements":true,"hooks":{"requests.after_request":{"10":["callable"]}}}},
-{"id":"golden:WpOrg\\Requests\\HookManager::register:0002","input":{"hook":123,"priority":0},"expected":{"exception":"WpOrg\\Requests\\Exception\\InvalidArgument","message":"WpOrg\\Requests\\Hooks::register(): Argument #1 ($hook) must be of type string, integer given"}}
-]}

@@ -1,8 +1,0 @@
-{
-  "admin-entry:wp-admin/credits.php:wp-admin/credits.php": {
-    "rust": "crates/wprs/src/admin/about.rs::serve",
-    "cases": [
-      "admin:core"
-    ]
-  }
-}

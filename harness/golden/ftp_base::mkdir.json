@@ -1,6 +1,0 @@
-{"reference_version":"7.1.4","reference":"wp-admin/includes/class-ftp.php::ftp_base::mkdir","function":"ftp_base::mkdir",
-"cases":[
-{"id":"golden:ftp_base::mkdir:0000","input":{"calls":[["a path"]],"replies":[[250,""]]},"expected":{"results":[true],"events":[["execute","MKD a path","mkdir"]],"output":"","code":250,"message":"","features":[],"errors":[],"passive":true,"type":-1,"current_type":null,"timeout":30,"connected":false,"ready":false}},
-{"id":"golden:ftp_base::mkdir:0001","input":{"calls":[["a path"]],"replies":[[550,""]]},"expected":{"results":[false],"events":[["execute","MKD a path","mkdir"]],"output":"","code":550,"message":"","features":[],"errors":[],"passive":true,"type":-1,"current_type":null,"timeout":30,"connected":false,"ready":false}},
-{"id":"golden:ftp_base::mkdir:0002","input":{"calls":[["a path"]],"replies":[null]},"expected":{"results":[false],"events":[["execute","MKD a path","mkdir"]],"output":"","code":0,"message":"","features":[],"errors":[],"passive":true,"type":-1,"current_type":null,"timeout":30,"connected":false,"ready":false}}
-]}

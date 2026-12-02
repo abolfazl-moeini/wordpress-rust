@@ -1,5 +1,0 @@
-{"reference_version":"7.1.4","reference":"wp-includes/Requests/src/Transport.php::WpOrg\\Requests\\Transport::request","function":"WpOrg\\Requests\\Transport::request",
-"cases":[
-{"id":"golden:WpOrg\\Requests\\Transport::request:0000","input":{"transport":"curl","url":123,"headers":[],"data":[],"options":[]},"expected":{"exception":"WpOrg\\Requests\\Exception\\InvalidArgument","message":"WpOrg\\Requests\\Transport\\Curl::request(): Argument #1 ($url) must be of type string|Stringable, integer given"}},
-{"id":"golden:WpOrg\\Requests\\Transport::request:0001","input":{"transport":"fsockopen","url":123,"headers":[],"data":[],"options":[]},"expected":{"exception":"WpOrg\\Requests\\Exception\\InvalidArgument","message":"WpOrg\\Requests\\Transport\\Fsockopen::request(): Argument #1 ($url) must be of type string|Stringable, integer given"}}
-]}

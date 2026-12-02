@@ -1,5 +1,0 @@
-{"reference_version":"7.1.4","reference":"wp-admin/includes/class-ftp-pure.php::ftp_pure::_data_write_block","function":"ftp_pure::_data_write_block",
-"cases":[
-{"id":"golden:ftp_pure::_data_write_block:0000","input":{"op":"_data_write_block","mode":0,"payload":"line1\r\nline2\r"},"expected":{"result":true,"output":"","code":0,"message":"","connected":false,"errors":[],"peer_received":"line1\nline2\n"}},
-{"id":"golden:ftp_pure::_data_write_block:0001","input":{"op":"_data_write_block","mode":1,"payload":"line1\r\nline2\r"},"expected":{"result":true,"output":"","code":0,"message":"","connected":false,"errors":[],"peer_received":"line1\r\nline2\r"}}
-]}

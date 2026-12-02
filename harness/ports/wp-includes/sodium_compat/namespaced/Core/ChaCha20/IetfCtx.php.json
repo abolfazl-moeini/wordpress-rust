@@ -1,9 +1,0 @@
-{
-  "class:wp-includes/sodium_compat/namespaced/Core/ChaCha20/IetfCtx.php:ParagonIE\\Sodium\\Core\\ChaCha20\\IetfCtx": {
-    "rust": "wprs_auth::sodium::chacha20::ChaCha20Ctx (namespaced alias)",
-    "cases": [
-      "suite:ParagonIE_Sodium_Core_ChaCha20_IetfCtx::__construct"
-    ],
-    "unverified": "The cited Rust module is only reached through development checks or vector replay."
-  }
-}
