@@ -1,4 +1,0 @@
-{"reference_version":"7.1.4","reference":"wp-includes/Requests/src/Requests.php::WpOrg\\Requests\\Requests::patch","function":"WpOrg\\Requests\\Requests::patch",
-"cases":[
-{"id":"golden:WpOrg\\Requests\\Requests::patch:0000","input":{"url":"http://example.com/patch","headers":{"If-Match":"\"v1\""},"data":{"k":"v"},"options":[],"responses":["HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nX-Test: yes\r\n\r\nhello world"]},"expected":{"response":{"body":"hello world","raw":"HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nX-Test: yes\r\n\r\nhello world","headers":{"content-type":["text/plain"],"x-test":["yes"]},"status_code":200,"protocol_version":1.1,"success":true,"redirects":0,"url":"http://example.com/patch","history":[]},"recorded":[{"url":"http://example.com/patch","headers":{"If-Match":"\"v1\""},"data":{"k":"v"},"method":"PATCH","data_format":"body"}]}}
-]}

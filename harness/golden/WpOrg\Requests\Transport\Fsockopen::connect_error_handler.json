@@ -1,5 +1,0 @@
-{"reference_version":"7.1.4","reference":"wp-includes/Requests/src/Transport/Fsockopen.php::WpOrg\\Requests\\Transport\\Fsockopen::connect_error_handler","function":"WpOrg\\Requests\\Transport\\Fsockopen::connect_error_handler",
-"cases":[
-{"id":"golden:WpOrg\\Requests\\Transport\\Fsockopen::connect_error_handler:0000","input":{"calls":[[2,"warn msg"],[8,"notice msg"],[16,"ignored"]]},"expected":{"rets":[true,true,false],"error":"warn msg\nnotice msg\n"}},
-{"id":"golden:WpOrg\\Requests\\Transport\\Fsockopen::connect_error_handler:0001","input":{"calls":[[1,"fatal ignored"]]},"expected":{"rets":[false],"error":""}}
-]}

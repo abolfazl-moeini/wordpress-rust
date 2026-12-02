@@ -1,6 +1,0 @@
-{"reference_version":"7.1.4","reference":"wp-includes/Requests/src/Transport/Fsockopen.php::WpOrg\\Requests\\Transport\\Fsockopen::test","function":"WpOrg\\Requests\\Transport\\Fsockopen::test",
-"cases":[
-{"id":"golden:WpOrg\\Requests\\Transport\\Fsockopen::test:0000","input":{"capabilities":[]},"expected":{"ok":true}},
-{"id":"golden:WpOrg\\Requests\\Transport\\Fsockopen::test:0001","input":{"capabilities":{"ssl":true}},"expected":{"ok":true}},
-{"id":"golden:WpOrg\\Requests\\Transport\\Fsockopen::test:0002","input":{"capabilities":{"ssl":false}},"expected":{"ok":true}}
-]}

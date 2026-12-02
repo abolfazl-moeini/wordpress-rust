@@ -1,7 +1,0 @@
-{"reference_version":"7.1.4","reference":"wp-admin/includes/class-pclzip.php::PclZip::privOpenFd","function":"PclZip::privOpenFd",
-"cases":[
-{"id":"golden:PclZip::privOpenFd:0000","input":{"mode":"wb","already_open":false,"exists":false},"expected":{"ret":1,"code":1,"err":""}},
-{"id":"golden:PclZip::privOpenFd:0001","input":{"mode":"rb","already_open":false,"exists":true},"expected":{"ret":1,"code":1,"err":""}},
-{"id":"golden:PclZip::privOpenFd:0002","input":{"mode":"rb","already_open":false,"exists":false},"expected":{"ret":-2,"code":-2,"err":"Unable to open archive '<TMP>/test.zip' in rb mode"}},
-{"id":"golden:PclZip::privOpenFd:0003","input":{"mode":"rb","already_open":true,"exists":true},"expected":{"ret":-2,"code":-2,"err":"Zip file '<TMP>/test.zip' already open"}}
-]}

@@ -1,9 +1,0 @@
-{
-  "block:wp-includes/blocks/comment-date/block.json:core/comment-date": {
-    "rust": "wprs-theme::comments::renderers (anonymous visitors; legacy comments and author avatars refuse)",
-    "cases": [
-      "blocks:registry",
-      "theme:comment-blocks"
-    ]
-  }
-}

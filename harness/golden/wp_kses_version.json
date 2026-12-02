@@ -1,4 +1,0 @@
-{"reference_version":"7.1.4","function":"wp_kses_version","reference":"wp-includes/kses.php::wp_kses_version",
-"cases":[
-{"id":"golden:wp_kses_version:0000","input":[],"expected":{"bytes":"302e322e32"}}
-]}

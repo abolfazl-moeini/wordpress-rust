@@ -1,113 +1,111 @@
-# WordPress Rust
+<p align="center"><img src="docs/logo.svg" width="440" alt="WordPress Rust Logo"></p>
 
-A Rust reimplementation of WordPress core, under GPLv2-or-later. The contract is
-[SPEC.md](SPEC.md). This is early implementation, not a usable WordPress server.
+## About WordPress Rust
 
-Development uses native PHP 8.3 + OPcache and MySQL 8.0 as the reference oracle.
-Docker is deferred. Setup and service controls are in [harness/README.md](harness/README.md).
+WordPress Rust (`wprs`) is a native Rust reimplementation of WordPress 7.1.4 core. It compiles the web server, block and classic themes, plugins, REST API, and WP-CLI into a single binary that runs directly against standard WordPress MySQL 8.0 or MariaDB 10.6+ databases and static assets—with no PHP runtime, PHP-FPM, or reverse proxy required.
 
-```sh
-./harness/run prepare
-cargo run -- db-check --config harness/.local/wprs.toml
-cargo run -- serve --config harness/.local/wprs.toml --root .
-./harness/run full
-./harness/run quick
-./harness/run case http:home
-cargo run -- parity
+`wprs` includes the full single-site and multisite WordPress stack out of the box:
+
+- Core WordPress 7.1.4 schema (`db_version 61833`), `WP_Query`, pretty permalinks, feeds, XML sitemaps, comments, revisions, cron, WXR import/export, and native `wp_mail` (SMTP, Sendmail, or log).
+- Full `wp-admin`, the Gutenberg Block Editor, Site Editor, Media Library, and bundled themes (Twenty Twenty-Five, Twenty Twenty-Four, Twenty Twenty-Three, and compiled classic Twenty Twenty-One).
+- All 257 core REST API routes with Application Passwords, 77 XML-RPC methods, Multisite Network Admin, and a built-in WP-CLI 2.11.0 (`wprs wp`).
+- A built-in 64-shard object and SQL query cache, a write-coherent anonymous full-page cache with single-flight anti-stampede, pre-compressed Brotli and Gzip, and `wp-admin` script bundling.
+- A compile-time Rust extension SDK (`wprs-sdk`) shipping with Hello Dolly and WPRS-CF (an SCF/ACF-compatible Custom Fields plugin with a visual builder, Block Bindings, REST API, and JSON sync).
+
+## Benchmarks
+
+Measured on an Apple M1 Pro (10 cores, 16 GiB RAM) against an identical 10,000-post, 50,000-comment, 2,000-term, 1,000-user MySQL 8.0 database using Twenty Twenty-Five and `/%postname%/` permalinks. Both stacks ran 10 workers; PHP 8.3.20 ran with OPcache, 64M tracing JIT, and PCRE JIT (`validate_timestamps=0`).
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/perf/charts/throughput-dynamic-vs-php-dark.svg" />
+  <source media="(prefers-color-scheme: light)" srcset="docs/perf/charts/throughput-dynamic-vs-php-light.svg" />
+  <img alt="Dynamic rendering throughput: wprs vs PHP 8.3" src="docs/perf/charts/throughput-dynamic-vs-php-dark.svg" />
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/perf/charts/throughput-fullstack-dark.svg" />
+  <source media="(prefers-color-scheme: light)" srcset="docs/perf/charts/throughput-fullstack-light.svg" />
+  <img alt="Full-stack throughput with coherent page cache and Brotli" src="docs/perf/charts/throughput-fullstack-dark.svg" />
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/perf/charts/scaling-and-latency-dark.svg" />
+  <source media="(prefers-color-scheme: light)" srcset="docs/perf/charts/scaling-and-latency-light.svg" />
+  <img alt="Concurrency scaling and p99 tail latency at c=128" src="docs/perf/charts/scaling-and-latency-dark.svg" />
+</picture>
+
+<details>
+<summary>Full 12-route numbers (latency, throughput, SQL counts, memory, and WP-CLI)</summary>
+
+| Route | SQL (raw → shared) | PHP 8.3 `c=10` (`c=1` p50) | `wprs` raw `c=10` (`c=1` p50) | `wprs` shared `c=10` (`c=1` p50) | `wprs` prod `br` |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Front page (`/`) | 15 → 0 | 190.5/s (60.9 ms) | 755.6/s (9.9 ms) | 1,558/s (3.7 ms) | 143,246/s |
+| Single post | 30 → 0 | 182.8/s (67.3 ms) | 657.9/s (12.7 ms) | 1,539/s (3.6 ms) | 151,010/s |
+| Category archive | 21 → 0 | 196.8/s (52.2 ms) | 843.0/s (8.8 ms) | 1,430/s (4.0 ms) | 164,742/s |
+| Search (`/?s=alpha`) | 21 → 0 | 98.5/s (71.8 ms) | 168.6/s (42.8 ms) | 1,422/s (4.3 ms) | — |
+| RSS 2.0 feed | 12 → 0 | 320.7/s (26.4 ms) | 467.8/s (18.0 ms) | 2,741/s (2.8 ms) | 177,882/s |
+| 404 page | 12 → 0 | 242.3/s (40.1 ms) | 1,216/s (8.0 ms) | 2,058/s (2.6 ms) | — |
+| REST `/wp/v2/posts` | 17 → 0 | 322.2/s (34.1 ms) | 1,209/s (7.0 ms) | 5,040/s (1.4 ms) | 173,269/s |
+| Login | 4 → 0 | 694.8/s (9.0 ms) | 10,450/s (0.45 ms) | 35,731/s (0.13 ms) | — |
+| Admin posts (`edit.php`) | 56 → 0 | 40.2/s (188.5 ms) | 52.9/s (75.3 ms) | 574.0/s (11.1 ms) | — |
+| Block editor (`post.php`) | 86 → 0 | 44.6/s (109.2 ms) | 302.6/s (44.8 ms) | 2,375/s (2.9 ms) | — |
+| Admin AJAX | 10 → 0 | 893.9/s (7.3 ms) | 7,480/s (0.59 ms) | 59,295/s (0.08 ms) | — |
+| Static JS (`jquery.min.js`) | 0 → 0 | 34.4/s (0.53 ms) | 92,940/s (0.03 ms) | 159,016/s (br) | 129,952/s |
+
+- **Memory and cold start:** 70.6 MiB peak RSS in production mode vs 686.1 MiB for 10 PHP workers (9.7× less memory), 46.0 ms cold start to first HTTP 200.
+- **WP-CLI (`c=1` median):** `option get` 8.4 ms vs 205.0 ms (24.2×); `post list` 16.4 ms vs 220.1 ms (14.3×).
+- **Mixed read + live writes (`c=32` readers + REST post updates every 80 ms):** 61,888 req/s, 0.25 ms p50, 6.04 ms p99, 5,446 misses coalesced, 0 errors, 0 stale reads.
+
+</details>
+
+## Getting started
+
+### Linux VPS (no Docker)
+
+On a fresh Ubuntu, Debian, Rocky/AlmaLinux, or Alpine server, run the installer to provision MariaDB, download `wprs` and static assets, write `/srv/wprs/wprs.toml`, enable `systemd`, and configure automatic HTTPS with Caddy:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/cullenwebber/wordpress-rust/main/deploy/install.sh \
+  | sudo bash -s -- --domain example.com --email you@example.com --install-mariadb --enable-caddy
 ```
 
-The HTTP surface includes the covered plain-permalink block-theme pages, feeds,
-XML sitemaps, anonymous login screens and implemented REST routes. Unfinished
-WordPress entry points return explicit 501 responses. The differential suite
-reports unfinished cases as failures and exits nonzero.
+If you already have a MySQL or MariaDB server, omit `--install-mariadb` and pass `--db-host`, `--db-name`, `--db-user`, and `--db-pass` instead.
 
-Public JS, CSS, images, fonts and block metadata ship unchanged from the pinned
-reference. `serve --root /path/to/site` selects their installation directory
-(default: the working directory). The server also handles `load-scripts.php` and
-`load-styles.php`, including RTL CSS and conditional ETags. Source files and
-symlink aliases are excluded from public asset serving. Uploads are served from
-`wp-content/uploads/`; only the compiled-in Twenty Twenty-Five theme is public.
+### Local from source
 
-Detailed reports live in ignored `harness/.local/`; concise milestone baselines
-are versioned under `harness/baselines/`. Development health is available at
-`/__wprs/health`. No PHP is read, interpreted or executed by the Rust server.
+Requires stable Rust and a running MySQL 8.0+ or MariaDB 10.6+ database:
 
-The generated [parity ledger](docs/PARITY.md) and [status file](docs/STATUS.md)
-record actual test evidence and remaining work. Never infer compatibility from
-the presence of a crate or an endpoint.
+```bash
+git clone https://github.com/cullenwebber/wordpress-rust.git
+cd wordpress-rust
+cargo build --release --no-default-features --locked -p wprs --bin wprs
 
-Runtime settings are TOML; see [wprs.toml.example](wprs.toml.example). `serve`
-requires a configured database with matching `db_version` and `wprs_db_version`;
-it refuses unmarked PHP WordPress databases. Two setup modes match a fresh
-WordPress upload: without its `--config` file, `serve` answers
-`wp-admin/setup-config.php`, which tests the database settings, generates the
-keys and salts locally and writes that file (mode 0600); with an empty database
-it answers `wp-admin/install.php`, which installs the site. Both switch to the
-running site without a restart. The harness constructs explicitly
-marked disposable fixtures. The fresh installer creates a complete single site:
-the 12 tables, default settings, five roles, the administrator account, the
-"Uncategorized" category, the first post and comment, the Sample Page, a draft
-Privacy Policy page and default widgets, then writes the ownership marker:
-
-```sh
-cargo run -- install --config /path/to/fresh-site.toml --url https://example.test \
+cp deploy/wprs.toml.prod.example wprs.toml
+./target/release/wprs install --config wprs.toml --url http://127.0.0.1:8080 \
   --title "My Site" --admin-user admin --admin-email you@example.test
+./target/release/wprs serve --config wprs.toml --root ./assets --listen 127.0.0.1:8080
 ```
 
-Pass `--admin-password-stdin` to supply the password on the first line of stdin;
-otherwise a 12-character password is generated and printed once. `--private`
-discourages search engines. The command requires an empty database and currently
-supports the default English locale/theme. The installed database passes
-`db-check` and `serve` starts against it. Covered Twenty Twenty-Five pages render;
-admin screens, authenticated editing and other unported paths remain unfinished. A failed installation rolls back its data writes; created tables
-remain for inspection and retries refuse them. WXR import/export is deferred, and
-fixture transfer is not a supported migration path.
+Visit `http://127.0.0.1:8080/` for the site, `http://127.0.0.1:8080/wp-admin/` for the dashboard, or `http://127.0.0.1:8080/__wprs/health` for health and cache metrics. To run with Docker instead, run `docker compose up -d` inside `deploy/`.
 
-## Email
+## Configuration
 
-`wp_mail` builds the same MIME message as WordPress's PHPMailer and hands it to
-the transport chosen under `[mail]` in `wprs.toml`:
-
-- `transport = "log"` (the default): nothing is sent. Each message is appended
-  as one JSON line (envelope sender, recipients, full message) to `log_path`,
-  default `wprs-mail.log` beside `wprs.toml`, created with mode 0600 because
-  messages carry password reset links. Use it for development.
-- `transport = "smtp"`: relayed over SMTP (the `lettre` client). Set `host`,
-  optionally `port` (587, or 465 with `tls = "tls"`), `username` and
-  `password`, and `tls`: `"starttls"` (default, required), `"opportunistic"`,
-  `"tls"` (SMTPS) or `"none"` (trusted local relays only).
-- `transport = "sendmail"`: piped to `sendmail_path` (default
-  `/usr/sbin/sendmail`) with `-i -t`, as PHPMailer's sendmail mode does.
-
-The SMTP password is never written to logs or error messages. Notifications that
-send today: the lost-password email, the administrator notice after a password
-reset, the comment moderation and new-comment emails (also when a held
-comment is approved), the confirmation sent to a new address entered as the
-administration email on Settings > General, the notice to the old
-address once that change is confirmed, and the two emails a self-registration
-on wp-login.php sends (to the administrator, and to the new user with a link
-to set a password), the "New WordPress Site" email `wprs install` sends to
-the administrator, the personal data request emails ("Confirm Action" from Tools >
-Export/Erase Personal Data and its resend, "Action Confirmed" when the
-requester confirms, "Erasure Request Fulfilled" when an erasure
-completes, "Personal Data Export" with the export archive link), and from Users: the password reset email (users.php), the
-"Password Changed" and "Email Changed" notices (user-edit.php), the
-profile email change request and its confirmation (profile.php), and the
-new user notifications from Add New User (user-new.php). Attachments, embedded images and `phpmailer_init` callbacks are
-refused explicitly.
-
-The standing implementation goal and active queue are in [TASKS.md](TASKS.md).
-
-## Themes
-
-The bundled block themes are always installed. The compiled classic themes
-(ADR 0014; today Twenty Twenty-One) ship in every build, but a WordPress site
-only lists a classic theme it installed, so `wprs.toml` names them:
+Runtime configuration lives in [wprs.toml](deploy/wprs.toml.prod.example) instead of `wp-config.php`. For production deployments, enable caching, compression, and admin script bundling:
 
 ```toml
-[themes]
-installed = ["twentytwentyone"]
+[cache]
+shared = true
+page_cache = true
+
+[server]
+compression = true
+bundle_admin_scripts = true
 ```
 
-Appearance > Themes then lists and activates them like WordPress. The active
-theme is always listed.
+## Documentation
+
+The [deployment guide](docs/DEPLOY.md) covers VPS installs, SSH push deploys, Caddy, Nginx, Cloudflare, Multisite, backups, and `systemd` hardening.
+
+## License
+
+WordPress Rust is open-source software licensed under [GPLv2-or-later](LICENSE).

@@ -1,9 +1,0 @@
-{
-  "function:wp-includes/sodium_compat/autoload.php:sodiumCompatAutoloader": {
-    "rust": "wprs_auth::sodium::core32_curve::sodium_compat_autoloader",
-    "cases": [
-      "suite:sodiumCompatAutoloader"
-    ],
-    "unverified": "The cited Rust module is only reached through development checks or vector replay."
-  }
-}

@@ -1,9 +1,0 @@
-{
-  "admin-entry:wp-admin/options-privacy.php:wp-admin/options-privacy.php": {
-    "rust": "src/admin/privacy.rs (prepare, render), src/admin/screens.rs (serve_privacy)",
-    "cases": [
-      "admin:settings",
-      "admin:settings-writes"
-    ]
-  }
-}

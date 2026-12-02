@@ -1,8 +1,0 @@
-{
-  "hook:wp-includes/theme-compat/header-embed.php:embed_head": {
-    "rust": "src/embed_template.rs::render_header_embed",
-    "cases": [
-      "taxonomy-api:term-data-embed-hooks"
-    ]
-  }
-}

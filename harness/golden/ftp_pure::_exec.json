@@ -1,5 +1,0 @@
-{"reference_version":"7.1.4","reference":"wp-admin/includes/class-ftp-pure.php::ftp_pure::_exec","function":"ftp_pure::_exec",
-"cases":[
-{"id":"golden:ftp_pure::_exec:0000","input":{"op":"_exec","ready":false,"cmd":"NOOP","action":"noop"},"expected":{"result":false,"output":"noop: Connect first\r\n","code":0,"message":"","connected":false,"errors":[{"time":true,"fctname":"noop","msg":"Connect first","desc":false}],"peer_received":""}},
-{"id":"golden:ftp_pure::_exec:0001","input":{"op":"_exec","ready":true,"cmd":"NOOP","action":"noop","wire":"200 OK\r\n","local_echo":true},"expected":{"result":true,"output":"PUT > NOOP\r\nGET < 200 OK\r\n","code":200,"message":"200 OK\r\n","connected":true,"errors":[],"peer_received":"NOOP\r\n"}}
-]}

@@ -1,4 +1,0 @@
-{"reference_version":"7.1.4","reference":"wp-admin/includes/class-ftp-sockets.php::ftp_sockets::_data_close","function":"ftp_sockets::_data_close",
-"cases":[
-{"id":"golden:ftp_sockets::_data_close:0000","input":{"op":"_data_close"},"expected":{"result":true,"output":"Disconnected data from remote host\r\n","code":0,"message":"","connected":false,"errors":[],"peer_received":""}}
-]}

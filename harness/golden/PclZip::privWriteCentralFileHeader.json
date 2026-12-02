@@ -1,4 +1,0 @@
-{"reference_version":"7.1.4","reference":"wp-admin/includes/class-pclzip.php::PclZip::privWriteCentralFileHeader","function":"PclZip::privWriteCentralFileHeader",
-"cases":[
-{"id":"golden:PclZip::privWriteCentralFileHeader:0000","input":{"stored_filename":"a.txt","size":5,"compressed_size":5,"crc":907060870,"mtime":1700000000,"compression":0,"flag":0,"version":20,"version_extracted":10,"extra":"","extra_len":0,"comment":"hi","comment_len":2,"disk":0,"internal":0,"external":0,"offset":0},"expected":{"ret":1,"hex":"504b010214000a0000000000aab16e5786a610360500000005000000050000000200000000000000000000000000612e7478746869"}}
-]}

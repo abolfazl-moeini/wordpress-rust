@@ -1,16 +1,8 @@
-# Native harness tools, databases, credentials, logs and disposable reference site.
-# No trailing slash: worktrees may hold these as links to the main checkout.
-/harness/.local
-/reference/wordpress
+# Build artifacts and release bundles.
 /target/
-
-# Python harness bytecode.
-__pycache__/
-*.pyc
+/dist/
 
 # Runtime configuration contains database passwords and authentication salts.
 /wprs.toml
-/wp-content/uploads
-
-# Backups that BSD `sed -i -E ...` (the -E taken as the suffix) leaves behind.
-*-E
+/wp-content/
+/assets/wp-content/uploads

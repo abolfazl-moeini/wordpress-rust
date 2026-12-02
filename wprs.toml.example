@@ -1,8 +1,7 @@
-# Runtime replacement for wp-config.php. Do not commit your actual wprs.toml.
-# The fresh installer is not implemented yet. For development, use the ignored
-# configuration produced by ./harness/run prepare.
-# install-schema creates only tables in an empty DB; it does not write the
-# ownership marker or produce a ready-to-serve installation.
+# Runtime replacement for wp-config.php. Copy to wprs.toml and fill in your
+# database credentials and auth salts. Do not commit wprs.toml.
+# For production VPS defaults (page cache, compression, security headers), see
+# deploy/wprs.toml.prod.example.
 [database]
 host = "127.0.0.1"
 port = 3306

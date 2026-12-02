@@ -1,9 +1,0 @@
-{
-  "block:wp-includes/blocks/comments-pagination-previous/block.json:core/comments-pagination-previous": {
-    "rust": "wprs-theme::comments::renderers (anonymous visitors; legacy comments and author avatars refuse)",
-    "cases": [
-      "blocks:registry",
-      "theme:comment-blocks"
-    ]
-  }
-}

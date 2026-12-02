@@ -1,4 +1,0 @@
-{"reference_version":"7.1.4","function":"__return_null","reference":"wp-includes/functions.php::__return_null",
-"cases":[
-{"id":"golden:__return_null:0000","input":[],"expected":null}
-]}

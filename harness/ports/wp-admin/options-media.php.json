@@ -1,9 +1,0 @@
-{
-  "admin-entry:wp-admin/options-media.php:wp-admin/options-media.php": {
-    "rust": "src/admin/settings.rs (media_prepare, media_render), src/admin/screens.rs (serve)",
-    "cases": [
-      "admin:settings",
-      "admin:settings-writes"
-    ]
-  }
-}

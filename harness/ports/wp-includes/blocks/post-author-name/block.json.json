@@ -1,9 +1,0 @@
-{
-  "block:wp-includes/blocks/post-author-name/block.json:core/post-author-name": {
-    "rust": "wprs-theme::post_author::renderers",
-    "cases": [
-      "blocks:registry",
-      "theme:dynamic-blocks"
-    ]
-  }
-}

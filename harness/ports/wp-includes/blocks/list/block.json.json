@@ -1,9 +1,0 @@
-{
-  "block:wp-includes/blocks/list/block.json:core/list": {
-    "rust": "wprs-theme::button::renderers",
-    "cases": [
-      "blocks:registry",
-      "theme:dynamic-blocks"
-    ]
-  }
-}

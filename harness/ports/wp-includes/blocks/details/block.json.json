@@ -1,8 +1,0 @@
-{
-  "block:wp-includes/blocks/details/block.json:core/details": {
-    "rust": "wprs-blocks::render::register_defaults (render_block_core/details)",
-    "cases": [
-      "theme:static-blocks"
-    ]
-  }
-}

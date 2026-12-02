@@ -1,8 +1,0 @@
-{
-  "block:wp-includes/blocks/video/block.json:core/video": {
-    "rust": "wprs-theme::video::renderers",
-    "cases": [
-      "theme:media-blocks"
-    ]
-  }
-}

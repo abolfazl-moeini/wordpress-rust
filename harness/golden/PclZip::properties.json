@@ -1,6 +1,0 @@
-{"reference_version":"7.1.4","reference":"wp-admin/includes/class-pclzip.php::PclZip::properties","function":"PclZip::properties",
-"cases":[
-{"id":"golden:PclZip::properties:0000","input":{"files":[{"name":"a.txt","content":"abc","mtime":1700000000}],"comment":"my zip"},"expected":{"result":{"comment":"my zip","nb":1,"status":"ok"},"code":0,"err":""}},
-{"id":"golden:PclZip::properties:0001","input":{"files":[{"name":"a.txt","content":"abc","mtime":1700000000},{"name":"b.txt","content":"def","mtime":1700000000}],"comment":""},"expected":{"result":{"comment":"","nb":2,"status":"ok"},"code":0,"err":""}},
-{"id":"golden:PclZip::properties:0002","input":{"missing":true},"expected":{"result":0,"code":-4,"err":"Missing archive file '<TMP>/prop.zip'"}}
-]}

@@ -1,7 +1,8 @@
 # Production Compose stack: wprs + MySQL 8.0 (SPEC §9.7).
 # Before running `docker compose -f deploy/docker-compose.yml up -d`:
-#   1. Copy and edit `wprs.toml` with strong database credentials and 8 unique salts.
-#   2. Set `[cache] shared = true` in `wprs.toml` for single-writer production caching.
+#   1. Copy `deploy/wprs.toml.prod.example` to `wprs.toml`, set database host = "mysql",
+#      strong credentials, and 8 unique 64-hex salts (`openssl rand -hex 32`).
+#   2. Keep `[cache] shared = true` and `page_cache = true` for production caching.
 #   3. Set MYSQL_ROOT_PASSWORD and MYSQL_PASSWORD in your environment or `.env`.
 
 services:

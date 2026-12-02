@@ -1,9 +1,0 @@
-{
-  "block:wp-includes/blocks/latest-posts/block.json:core/latest-posts": {
-    "rust": "wprs-theme::latest_posts::renderers",
-    "cases": [
-      "blocks:registry",
-      "theme:dynamic-blocks"
-    ]
-  }
-}

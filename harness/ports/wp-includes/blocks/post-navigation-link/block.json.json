@@ -1,9 +1,0 @@
-{
-  "block:wp-includes/blocks/post-navigation-link/block.json:core/post-navigation-link": {
-    "rust": "wprs-theme::post_navigation::renderers",
-    "cases": [
-      "blocks:registry",
-      "theme:dynamic-blocks"
-    ]
-  }
-}

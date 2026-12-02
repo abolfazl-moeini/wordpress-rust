@@ -1,9 +1,0 @@
-{
-  "hook:wp-includes/ms-settings.php:ms_loaded": {
-    "cases": [
-      "taxonomy-api:ms-deprecated-network-hooks"
-    ],
-    "rust": "wp-admin/wprs-admin/src/screens/ms_deprecated_network_hooks_api.rs",
-    "unverified": "Multisite is deferred and the cited cases do not exercise enabled multisite."
-  }
-}

@@ -1,8 +1,0 @@
-{
-  "function:wp-includes/block-supports/block-visibility.php:wp_render_block_visibility_support": {
-    "rust": "wprs-theme::block_visibility::render (viewport branch)",
-    "cases": [
-      "theme:block-supports"
-    ]
-  }
-}

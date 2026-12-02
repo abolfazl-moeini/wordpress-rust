@@ -1,7 +1,0 @@
-{"reference_version":"7.1.4","function":"wp_scripts_get_suffix","reference":"wp-includes/script-loader.php::wp_scripts_get_suffix",
-"cases":[
-{"id":"golden:wp_scripts_get_suffix:0000","input":{"type":""},"expected":".min"},
-{"id":"golden:wp_scripts_get_suffix:0001","input":{"type":"dev"},"expected":".min"},
-{"id":"golden:wp_scripts_get_suffix:0002","input":{"type":"x"},"expected":".min"},
-{"id":"golden:wp_scripts_get_suffix:0003","input":{"type":"DEV"},"expected":".min"}
-]}

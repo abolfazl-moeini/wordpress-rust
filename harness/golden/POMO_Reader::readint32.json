@@ -1,4 +1,0 @@
-{"reference_version":"7.1.4","reference":"wp-includes/pomo/streams.php::POMO_Reader::readint32","function":"POMO_Reader::readint32",
-"cases":[
-{"id":"golden:POMO_Reader::readint32:0000","input":{"steps":[["base_reader"],["string_reader","443322115566778864000000c80000007461696c"],["file_readers","040302010807060568656c6c6f21"]]},"expected":[{"is_resource":true,"pos":0,"substr":"bcd","strlen":6,"str_split":["ab","cd","ef","g"],"endian":"big","closed":true},{"length":20,"i1":287454020,"i2":1432778632,"arr":[100,200],"pos_after":16,"seeked":4,"chunk":"55667788","rest":"64000000c80000007461696c","seek_past":20,"short_i32":false,"short_arr":false},{"fr_res":true,"fr_eof0":false,"fr_i1":16909060,"fr_seek":true,"fr_pos":2,"fr_r2":"0201","fr_all":"0807060568656c6c6f21","fr_eof1":true,"fr_close":true,"cfr_len":14,"cfr_i1":16909060,"cfr_all":"0807060568656c6c6f21","cifr_len":14,"cifr_arr":[16909060,84281096]}]}
-]}

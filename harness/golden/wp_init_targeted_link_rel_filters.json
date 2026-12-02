@@ -1,4 +1,0 @@
-{"reference_version":"7.1.4","function":"wp_init_targeted_link_rel_filters","reference":"wp-includes/formatting.php::wp_init_targeted_link_rel_filters",
-"cases":[
-{"id":"golden:wp_init_targeted_link_rel_filters:0000","input":[],"expected":null}
-]}

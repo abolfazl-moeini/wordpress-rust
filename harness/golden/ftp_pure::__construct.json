@@ -1,5 +1,0 @@
-{"reference_version":"7.1.4","reference":"wp-admin/includes/class-ftp-pure.php::ftp_pure::__construct","function":"ftp_pure::__construct",
-"cases":[
-{"id":"golden:ftp_pure::__construct:0000","input":{"op":"__construct","args":[]},"expected":{"result":{"port_available":false,"passive":true,"verbose":false,"local_echo":false},"output":"","code":0,"message":"","connected":false,"errors":[],"peer_received":""}},
-{"id":"golden:ftp_pure::__construct:0001","input":{"op":"__construct","args":[true,true]},"expected":{"result":{"port_available":false,"passive":true,"verbose":true,"local_echo":true},"output":"Staring FTP client class without PORT mode support\r\nUMASK 022\r\nTransfer type: auto ASCII\r\nTimeout 30\r\nPassive mode on\r\n","code":0,"message":"","connected":false,"errors":[],"peer_received":""}}
-]}

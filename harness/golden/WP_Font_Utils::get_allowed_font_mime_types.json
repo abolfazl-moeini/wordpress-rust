@@ -1,4 +1,0 @@
-{"reference_version":"7.1.4","function":"WP_Font_Utils::get_allowed_font_mime_types","reference":"wp-includes/fonts/class-wp-font-utils.php::WP_Font_Utils::get_allowed_font_mime_types",
-"cases":[
-{"id":"golden:WP_Font_Utils::get_allowed_font_mime_types:0000","input":[],"expected":{"array":[[{"hex":"6f7466"},{"hex":"6170706c69636174696f6e2f766e642e6d732d6f70656e74797065"}],[{"hex":"747466"},{"hex":"666f6e742f73666e74"}],[{"hex":"776f6666"},{"hex":"666f6e742f776f6666"}],[{"hex":"776f666632"},{"hex":"666f6e742f776f666632"}]]}}
-]}

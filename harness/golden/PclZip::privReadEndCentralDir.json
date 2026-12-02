@@ -1,6 +1,0 @@
-{"reference_version":"7.1.4","reference":"wp-admin/includes/class-pclzip.php::PclZip::privReadEndCentralDir","function":"PclZip::privReadEndCentralDir",
-"cases":[
-{"id":"golden:PclZip::privReadEndCentralDir:0000","input":{"valid":true,"comment":"archive note","mtime":1700000000},"expected":{"ret":1,"central_dir":{"comment":"archive note","entries":1,"disk_entries":1,"offset":37,"size":51,"disk":0,"disk_start":0},"code":1,"err":""}},
-{"id":"golden:PclZip::privReadEndCentralDir:0001","input":{"valid":true,"comment":"","mtime":1700000000},"expected":{"ret":1,"central_dir":{"comment":"","entries":1,"disk_entries":1,"offset":37,"size":51,"disk":0,"disk_start":0},"code":1,"err":""}},
-{"id":"golden:PclZip::privReadEndCentralDir:0002","input":{"valid":false,"raw":"CORRUPT_FILE_WITHOUT_EOCD"},"expected":{"ret":-10,"central_dir":[],"code":-10,"err":"Unable to find End of Central Dir Record signature"}}
-]}

@@ -1,9 +1,0 @@
-{
-  "function:wp-includes/js/tinymce/wp-tinymce.php:get_file": {
-    "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::tinymce_get_file",
-    "cases": [
-      "taxonomy-api:final-small-files-functions"
-    ],
-    "unverified": "The cited Rust module is only reached through development checks or vector replay."
-  }
-}

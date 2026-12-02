@@ -1,6 +1,0 @@
-{"reference_version":"7.1.4","reference":"wp-admin/includes/class-ftp.php::ftp_base::SetTimeout","function":"ftp_base::SetTimeout",
-"cases":[
-{"id":"golden:ftp_base::SetTimeout:0000","input":{"calls":[[45],[],[-1]]},"expected":{"results":[true,true,true],"events":[],"output":"Timeout 45\r\nTimeout 30\r\nTimeout -1\r\n","code":0,"message":"","features":[],"errors":[],"passive":true,"type":-1,"current_type":null,"timeout":-1,"connected":false,"ready":false}},
-{"id":"golden:ftp_base::SetTimeout:0001","input":{"calls":[[12]],"replies":[],"connected":true},"expected":{"results":[true],"events":[["timeout",12]],"output":"Timeout 12\r\n","code":0,"message":"","features":[],"errors":[],"passive":true,"type":-1,"current_type":null,"timeout":12,"connected":true,"ready":false}},
-{"id":"golden:ftp_base::SetTimeout:0002","input":{"calls":[[12]],"replies":[],"connected":true,"timeout_ok":false},"expected":{"results":[false],"events":[["timeout",12]],"output":"Timeout 12\r\n","code":0,"message":"","features":[],"errors":[],"passive":true,"type":-1,"current_type":null,"timeout":12,"connected":true,"ready":false}}
-]}

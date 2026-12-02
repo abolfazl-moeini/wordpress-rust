@@ -1,8 +1,0 @@
-{
-  "admin-entry:wp-admin/network/menu.php:wp-admin/network/menu.php": {
-    "cases": [
-      "admin:core"
-    ],
-    "rust": "wp-admin/wprs-admin/src/screens/pre_admin.rs (guarded direct-access check)"
-  }
-}

@@ -1,8 +1,0 @@
-{
-  "admin-entry:wp-admin/link.php:wp-admin/link.php": {
-    "rust": "admin::links::handle (Add, save, delete and bulk actions, Edit Link form and missing-link error)",
-    "cases": [
-      "admin:core-writes"
-    ]
-  }
-}

@@ -1,8 +1,0 @@
-{
-  "admin-entry:wp-admin/network/plugin-install.php:wp-admin/network/plugin-install.php": {
-    "cases": [
-      "admin:core"
-    ],
-    "rust": "wp-admin/wprs-admin/src/screens/multisite_entries.rs (wp-admin/network/plugin-install.php single-site handler)"
-  }
-}

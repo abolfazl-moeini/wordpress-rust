@@ -1,9 +1,0 @@
-{
-  "class:wp-includes/SimplePie/library/SimplePie/Author.php:SimplePie_Author": {
-    "cases": [
-      "taxonomy-api:simplepie-extras"
-    ],
-    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs",
-    "unverified": "The named Rust implementation is only reached by harness code."
-  }
-}

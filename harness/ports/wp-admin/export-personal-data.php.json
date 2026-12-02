@@ -1,8 +1,0 @@
-{
-  "admin-entry:wp-admin/export-personal-data.php:wp-admin/export-personal-data.php": {
-    "cases": [
-      "admin:privacy-requests"
-    ],
-    "rust": "src/admin/privacy_requests.rs (export_screen)"
-  }
-}

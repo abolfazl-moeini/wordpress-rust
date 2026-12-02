@@ -1,9 +1,0 @@
-{
-  "admin-entry:wp-admin/term.php:wp-admin/term.php": {
-    "rust": "src/admin/terms.rs::term_screen",
-    "cases": [
-      "admin:edit-tags",
-      "admin:term-writes"
-    ]
-  }
-}
