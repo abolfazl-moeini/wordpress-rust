@@ -35,7 +35,16 @@ pub fn redirect(ctx: &mut Ctx) -> Result<Option<Response>, String> {
     if !matches!(scheme,Value::String(ref scheme) if scheme.is_empty() || scheme == b"auth") {
         return Err("admin auth_redirect_scheme override".into());
     }
-    let redirect = [b"http://".as_slice(), &host, &uri].concat();
+    let site_https = matches!(
+        wprs_options::get(ctx, "siteurl", None),
+        Ok(Value::String(ref u)) if u.starts_with(b"https://")
+    );
+    let req_scheme: &[u8] = if ctx.is_ssl() || site_https {
+        b"https://"
+    } else {
+        b"http://"
+    };
+    let redirect = [req_scheme, &host, &uri].concat();
     let redirect = login::set_url_scheme(ctx, &redirect, None)?;
     let mut url = login::site_url(ctx, "wp-login.php", Some("login"))?;
     url = wprs_formatting::query_arg::add_query_arg(

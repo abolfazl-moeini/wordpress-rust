@@ -530,9 +530,22 @@ pub fn determine_current_user_grace<C: AuthContext + SessionStore>(
     is_admin: bool,
     grace: bool,
 ) -> Result<(u64, bool), AuthError> {
+    determine_current_user_grace_scheme(ctx, auth_cookie, "auth", logged_in_cookie, is_admin, grace)
+}
+
+/// determine_current_user_grace with an explicit auth cookie scheme (`"auth"`
+/// over plain HTTP, `"secure_auth"` over HTTPS).
+pub fn determine_current_user_grace_scheme<C: AuthContext + SessionStore>(
+    ctx: &mut C,
+    auth_cookie: Option<&[u8]>,
+    auth_scheme: &'static str,
+    logged_in_cookie: Option<&[u8]>,
+    is_admin: bool,
+    grace: bool,
+) -> Result<(u64, bool), AuthError> {
     let auth = auth_cookie.filter(|c| !c.is_empty() && *c != b"0");
     let user = match auth {
-        Some(cookie) => validate_auth_cookie(ctx, cookie, "auth", grace)?,
+        Some(cookie) => validate_auth_cookie(ctx, cookie, auth_scheme, grace)?,
         None => {
             do_action(ctx, "auth_cookie_malformed", &[text(b""), text(b"")]);
             None

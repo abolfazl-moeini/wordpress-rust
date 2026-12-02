@@ -12,12 +12,24 @@ const DAY: i64 = 86_400;
 const YEAR: i64 = 31_536_000;
 
 fn url_path(url: &[u8]) -> Vec<u8> {
-    let rest = url.get(7..).unwrap_or_default();
+    let off = if url.starts_with(b"https://") {
+        8
+    } else if url.starts_with(b"http://") {
+        7
+    } else {
+        0
+    };
+    let rest = url.get(off..).unwrap_or_default();
     let start = rest
         .iter()
         .position(|b| *b == b'/')
-        .map_or(url.len(), |i| i + 7);
-    [&url[start..], b"/"].concat()
+        .map_or(url.len(), |i| i + off);
+    let tail = &url[start..];
+    if tail.ends_with(b"/") {
+        tail.to_vec()
+    } else {
+        [tail, b"/"].concat()
+    }
 }
 
 fn encode(value: &str) -> String {
@@ -34,8 +46,9 @@ fn s(text: &[u8]) -> Value {
 pub fn refresh<C: RestContext>(ctx: &mut C, user_id: u64) -> Result<Vec<String>, RestError> {
     let site = string_of(wprs_options::get(ctx, "siteurl", None)?, "siteurl")?;
     let home = string_of(wprs_options::get(ctx, "home", None)?, "home")?;
-    if !site.starts_with(b"http://") || !home.starts_with(b"http://") {
-        return unsupported("auth cookies for a non-http site URL");
+    let is_http = |u: &[u8]| u.starts_with(b"http://") || u.starts_with(b"https://");
+    if !is_http(&site) || !is_http(&home) {
+        return unsupported("auth cookies for a non-http(s) site URL");
     }
     let names = CookieNames::new(&site);
     let logged_in = ctx.cookie(names.logged_in.as_bytes()).map(<[u8]>::to_vec);
@@ -130,23 +143,23 @@ pub fn refresh<C: RestContext>(ctx: &mut C, user_id: u64) -> Result<Vec<String>,
         .checked_add(lifetime)
         .ok_or_else(|| RestError::Unsupported("cookie expiration overflow".into()))?;
     let expire = if remember { expiration + 43_200 } else { 0 };
+    let default_secure = ctx.is_ssl() || site.starts_with(b"https://");
     let secure = apply_filters(
         ctx,
         "secure_auth_cookie",
-        Value::Bool(false),
+        Value::Bool(default_secure),
         &[Value::Int(user_id as i64)],
     )
     .to_bool();
+    let default_logged_secure = secure && home.starts_with(b"https://");
     let logged_secure = apply_filters(
         ctx,
         "secure_logged_in_cookie",
-        Value::Bool(false),
+        Value::Bool(default_logged_secure),
         &[Value::Int(user_id as i64), Value::Bool(secure)],
     )
     .to_bool();
-    if secure || logged_secure {
-        return unsupported("filtered secure login cookies");
-    }
+    let auth_scheme = if secure { "secure_auth" } else { "auth" };
     let prefix = ctx.table_prefix();
     let rows = wprs_query::QueryContext::query_rows(
         ctx,
@@ -165,12 +178,12 @@ pub fn refresh<C: RestContext>(ctx: &mut C, user_id: u64) -> Result<Vec<String>,
         login: column("user_login"),
         pass: column("user_pass"),
     };
-    let auth = wp_generate_auth_cookie(ctx, &user, expiration, "auth", &token)
+    let auth = wp_generate_auth_cookie(ctx, &user, expiration, auth_scheme, &token)
         .map_err(|e| RestError::Unsupported(e.to_string()))?;
     let logged = wp_generate_auth_cookie(ctx, &user, expiration, "logged_in", &token)
         .map_err(|e| RestError::Unsupported(e.to_string()))?;
     for (hook, value, scheme) in [
-        ("set_auth_cookie", &auth, "auth"),
+        ("set_auth_cookie", &auth, auth_scheme),
         ("set_logged_in_cookie", &logged, "logged_in"),
     ] {
         do_action(
@@ -194,7 +207,7 @@ pub fn refresh<C: RestContext>(ctx: &mut C, user_id: u64) -> Result<Vec<String>,
             Value::Int(expire),
             Value::Int(expiration),
             Value::Int(user_id as i64),
-            s(b"auth"),
+            s(auth_scheme.as_bytes()),
             s(&token),
         ],
     )
@@ -204,15 +217,20 @@ pub fn refresh<C: RestContext>(ctx: &mut C, user_id: u64) -> Result<Vec<String>,
     }
     let admin = [site_path.as_slice(), b"wp-admin"].concat();
     let plugins = [site_path.as_slice(), b"wp-content/plugins"].concat();
+    let auth_cookie_name = if secure {
+        &names.secure_auth
+    } else {
+        &names.auth
+    };
     let mut pairs = vec![
-        (&names.auth, &auth, plugins),
-        (&names.auth, &auth, admin),
-        (&names.logged_in, &logged, home_path.clone()),
+        (auth_cookie_name, &auth, plugins, secure),
+        (auth_cookie_name, &auth, admin, secure),
+        (&names.logged_in, &logged, home_path.clone(), logged_secure),
     ];
     if home_path != site_path {
-        pairs.push((&names.logged_in, &logged, site_path));
+        pairs.push((&names.logged_in, &logged, site_path, logged_secure));
     }
-    for (name, value, path) in pairs {
+    for (name, value, path, is_secure) in pairs {
         let value = std::str::from_utf8(value)
             .map_err(|_| RestError::Unsupported("non-UTF8 auth cookie".into()))?;
         let mut header = format!("{name}={}", encode(value));
@@ -227,11 +245,27 @@ pub fn refresh<C: RestContext>(ctx: &mut C, user_id: u64) -> Result<Vec<String>,
                 (expire - now).max(0)
             ));
         }
+        let secure_attr = if is_secure { "; Secure" } else { "" };
         header.push_str(&format!(
-            "; path={}; HttpOnly",
+            "; path={}{secure_attr}; HttpOnly",
             String::from_utf8_lossy(&path)
         ));
         out.push(header);
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::url_path;
+
+    #[test]
+    fn url_path_handles_http_and_https_root_and_subpath() {
+        assert_eq!(url_path(b"http://example.com"), b"/");
+        assert_eq!(url_path(b"https://example.com"), b"/");
+        assert_eq!(url_path(b"https://example.com/"), b"/");
+        assert_eq!(url_path(b"https://example.com/blog"), b"/blog/");
+        assert_eq!(url_path(b"https://example.com/blog/"), b"/blog/");
+        assert_eq!(url_path(b"http://127.0.0.1:8080/sub"), b"/sub/");
+    }
 }

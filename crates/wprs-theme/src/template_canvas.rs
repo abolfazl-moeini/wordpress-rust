@@ -68,8 +68,8 @@ pub(crate) fn home<C: ThemeContext>(ctx: &mut C, path: &str) -> Result<Vec<u8>, 
 pub(crate) fn site_url<C: ThemeContext>(ctx: &mut C, path: &str) -> Result<Vec<u8>, ThemeError> {
     require_unhooked(ctx, "site_url")?;
     let mut url = option(ctx, "siteurl")?;
-    if !url.starts_with(b"http://") {
-        return unsupported("non-HTTP siteurl in the page head");
+    if !(url.starts_with(b"http://") || url.starts_with(b"https://")) {
+        return unsupported("non-HTTP(S) siteurl in the page head");
     }
     if !path.is_empty() {
         url.push(b'/');

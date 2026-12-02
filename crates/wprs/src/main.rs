@@ -425,6 +425,15 @@ struct Ctx {
 }
 
 impl Ctx {
+    /// Whether the incoming request arrived over HTTPS (`is_ssl()`), including
+    /// reverse-proxy termination via `X-Forwarded-Proto: https`.
+    pub(crate) fn is_ssl(&self) -> bool {
+        self.request_headers
+            .iter()
+            .find(|(n, _)| n == "x-forwarded-proto")
+            .is_some_and(|(_, v)| v.eq_ignore_ascii_case(b"https"))
+    }
+
     /// A logged-out context with no client input, no hooks and no configured
     /// constants. Every context starts here (or at [`Ctx::booted`]), so a new
     /// field is added in one place.

@@ -264,8 +264,8 @@ fn meta<C: ThemeContext>(
     let Value::String(site) = wprs_options::get(ctx, "siteurl", None)? else {
         return unsupported("non-string siteurl");
     };
-    if !site.starts_with(b"http://") {
-        return unsupported("non-HTTP siteurl for the meta widget links");
+    if !(site.starts_with(b"http://") || site.starts_with(b"https://")) {
+        return unsupported("non-HTTP(S) siteurl for the meta widget links");
     }
     let logged_in = ctx.current_user_id() != 0;
     echo(ctx, b"\n\t\t<ul>\n\t\t\t");

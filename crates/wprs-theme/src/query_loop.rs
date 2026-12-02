@@ -725,7 +725,10 @@ pub(crate) fn pagenum_url<C: ThemeContext>(
     // remove_query_arg('paged') on REQUEST_URI.
     let request = add_query_arg(ctx, &[(b"paged".to_vec(), Value::Bool(false))], &uri)?;
     let home = content::home_url(ctx, b"")?;
-    let without_scheme = home.strip_prefix(b"http://").unwrap_or(&home);
+    let without_scheme = home
+        .strip_prefix(b"https://")
+        .or_else(|| home.strip_prefix(b"http://"))
+        .unwrap_or(&home);
     let home_root = without_scheme
         .iter()
         .position(|c| *c == b'/')

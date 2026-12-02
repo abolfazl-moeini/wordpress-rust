@@ -33,9 +33,13 @@ pub fn plain_front_page<C: FeedContext>(
         return Ok(None);
     }
     let home = bytes(wprs_options::get(ctx, "home", None)?)?;
-    if !home.starts_with(b"http://") {
+    let scheme: &[u8] = if home.starts_with(b"https://") {
+        b"https://"
+    } else if home.starts_with(b"http://") {
+        b"http://"
+    } else {
         return unsupported("canonical front-page redirects on other schemes");
-    }
+    };
     let parsed = wprs_formatting::url_parse::wp_parse_url(&home, -1);
     let Value::Array(parts) = parsed else {
         return unsupported("canonical home URL parsing");
@@ -49,7 +53,7 @@ pub fn plain_front_page<C: FeedContext>(
     if host.is_empty() {
         return unsupported("canonical home host");
     }
-    let mut origin = [b"http://".as_slice(), &host].concat();
+    let mut origin = [scheme, &host].concat();
     let port = field(b"port");
     if !port.is_empty() {
         origin.push(b':');

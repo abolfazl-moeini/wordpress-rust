@@ -830,19 +830,21 @@ pub fn serve<C: FeedContext>(ctx: &mut C, wp: &Wp, query: &WpQuery) -> Result<Re
     })
 }
 
-/// feed.php::self_link output (escaped) for an http home URL.
+/// feed.php::self_link output (escaped) for an http(s) home URL.
 pub fn self_link<C: FeedContext>(ctx: &mut C) -> Result<Vec<u8>, FeedError> {
     let home = option(ctx, "home")?;
-    let domain = home.strip_prefix(b"http://").map(|rest| {
-        rest.split(|c| *c == b'/')
-            .next()
-            .unwrap_or_default()
-            .to_vec()
-    });
-    let Some(domain) = domain else {
-        return unsupported("self links for https or relative home URLs");
+    let parsed = home
+        .strip_prefix(b"https://")
+        .map(|rest| (b"https://".as_slice(), rest))
+        .or_else(|| {
+            home.strip_prefix(b"http://")
+                .map(|rest| (b"http://".as_slice(), rest))
+        });
+    let Some((scheme, rest)) = parsed else {
+        return unsupported("self links for non-http(s) home URLs");
     };
-    let link = [b"http://".as_slice(), &domain, &ctx.request_uri()].concat();
+    let domain = rest.split(|c| *c == b'/').next().unwrap_or_default();
+    let link = [scheme, domain, &ctx.request_uri()].concat();
     let link = bytes(&apply_filters(ctx, "self_link", text(&link), &[]));
     esc_url(ctx, &link)
 }

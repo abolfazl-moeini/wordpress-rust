@@ -2633,8 +2633,8 @@ pub(crate) fn reply_id<C: ThemeContext>(ctx: &mut C, post: &Row) -> Result<i64, 
 /// site_url( $path ) with the default scheme on an http request.
 pub(crate) fn site_url<C: ThemeContext>(ctx: &mut C, path: &[u8]) -> Result<Vec<u8>, ThemeError> {
     let mut url = option_bytes(ctx, "siteurl")?;
-    if !url.starts_with(b"http://") {
-        return unsupported("non-HTTP siteurl for site_url");
+    if !(url.starts_with(b"http://") || url.starts_with(b"https://")) {
+        return unsupported("non-HTTP(S) siteurl for site_url");
     }
     if !path.is_empty() && path != b"0" {
         let start = path.iter().position(|c| *c != b'/').unwrap_or(path.len());

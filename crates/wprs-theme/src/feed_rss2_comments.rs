@@ -680,8 +680,8 @@ pub fn pingback_header<C: ThemeContext>(
         return Ok(None);
     }
     let site = option_bytes(ctx, "siteurl")?;
-    if !site.starts_with(b"http://") {
-        return unsupported("non-HTTP siteurl for pingback URLs");
+    if !(site.starts_with(b"http://") || site.starts_with(b"https://")) {
+        return unsupported("non-HTTP(S) siteurl for pingback URLs");
     }
     let url = [site.as_slice(), b"/xmlrpc.php"].concat();
     let url = filter_string(

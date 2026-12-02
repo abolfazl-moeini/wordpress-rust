@@ -118,8 +118,8 @@ fn serve_multipart_upload(
         return Err(format!("admin-ajax.php with {constant}"));
     }
     match option(ctx, "siteurl")? {
-        Value::String(url) if url.starts_with(b"http://") => (),
-        _ => return unsupported("admin-ajax.php for HTTPS or non-string site URLs"),
+        Value::String(url) if url.starts_with(b"http://") || url.starts_with(b"https://") => (),
+        _ => return unsupported("admin-ajax.php for non-HTTP(S) site URLs"),
     }
     for hook in [
         "determine_current_user",
@@ -130,19 +130,7 @@ fn serve_multipart_upload(
     ] {
         require_unhooked(ctx, hook)?;
     }
-    let siteurl = option_bytes(ctx, "siteurl")?;
-    let names = wprs_auth::cookie::CookieNames::new(&siteurl);
-    let auth = ctx
-        .cookies
-        .iter()
-        .find(|(n, _)| n == names.auth.as_bytes())
-        .map(|(_, v)| v.clone())
-        .filter(|v| !v.is_empty());
-    let user_id = match auth {
-        Some(cookie) => wprs_auth::cookie::wp_validate_auth_cookie(ctx, &cookie, "auth", false)
-            .map_err(|e| e.to_string())?,
-        None => None,
-    };
+    let user_id = super::auth_cookie_user(ctx)?;
     let Some(user_id) = user_id else {
         return unsupported("admin-ajax.php with invalid authentication cookies");
     };
@@ -280,8 +268,8 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
         return Err(format!("admin-ajax.php with {constant}"));
     }
     match option(ctx, "siteurl")? {
-        Value::String(url) if url.starts_with(b"http://") => (),
-        _ => return unsupported("admin-ajax.php for HTTPS or non-string site URLs"),
+        Value::String(url) if url.starts_with(b"http://") || url.starts_with(b"https://") => (),
+        _ => return unsupported("admin-ajax.php for non-HTTP(S) site URLs"),
     }
     for hook in [
         "determine_current_user",
@@ -299,19 +287,7 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
         require_unhooked(ctx, hook)?;
     }
     // is_user_logged_in(): in wp-admin the auth cookie decides.
-    let siteurl = option_bytes(ctx, "siteurl")?;
-    let names = wprs_auth::cookie::CookieNames::new(&siteurl);
-    let auth = ctx
-        .cookies
-        .iter()
-        .find(|(n, _)| n == names.auth.as_bytes())
-        .map(|(_, v)| v.clone())
-        .filter(|v| !v.is_empty());
-    let user_id = match auth {
-        Some(cookie) => wprs_auth::cookie::wp_validate_auth_cookie(ctx, &cookie, "auth", false)
-            .map_err(|e| e.to_string())?,
-        None => None,
-    };
+    let user_id = super::auth_cookie_user(ctx)?;
     let Some(user_id) = user_id else {
         return unsupported("admin-ajax.php with invalid authentication cookies");
     };

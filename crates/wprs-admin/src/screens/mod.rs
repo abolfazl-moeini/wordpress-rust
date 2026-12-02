@@ -280,11 +280,11 @@ pub fn serve(ctx: &mut Ctx, path: &str, query: &str) -> Result<Option<Response>>
         return unsupported("admin nocache_headers filter");
     }
     match wprs_options::get(ctx, "siteurl", None).map_err(|e| e.to_string())? {
-        Value::String(url) if url.starts_with(b"http://") => (),
-        _ => return unsupported("admin redirect for HTTPS or non-string site URLs"),
+        Value::String(url) if url.starts_with(b"http://") || url.starts_with(b"https://") => (),
+        _ => return unsupported("admin redirect for non-HTTP(S) site URLs"),
     };
-    // auth_redirect(): wp_validate_auth_cookie( '', '' ) reads AUTH_COOKIE
-    // over plain HTTP.
+    // auth_redirect(): wp_validate_auth_cookie( '', '' ) reads SECURE_AUTH_COOKIE
+    // on HTTPS and AUTH_COOKIE over plain HTTP.
     require_unhooked(ctx, "secure_auth_redirect")?;
     require_unhooked(ctx, "auth_redirect_scheme")?;
     let Some(user_id) = auth_cookie_user(ctx)? else {
@@ -315,33 +315,55 @@ pub fn serve(ctx: &mut Ctx, path: &str, query: &str) -> Result<Option<Response>>
     (screen.handler)(ctx, screen.file, query).map(Some)
 }
 
-/// wp_validate_auth_cookie( '', '' ) in wp-admin over plain HTTP: the user
-/// of a valid AUTH_COOKIE.
-fn auth_cookie_user(ctx: &mut Ctx) -> Result<Option<u64>> {
+/// wp_validate_auth_cookie( '', '' ) in wp-admin: checks SECURE_AUTH_COOKIE
+/// on HTTPS (or HTTPS siteurl) and AUTH_COOKIE over plain HTTP.
+pub(crate) fn auth_cookie_user(ctx: &mut Ctx) -> Result<Option<u64>> {
     require_unhooked(ctx, "determine_current_user")?;
     let siteurl = page::option_bytes(ctx, "siteurl")?;
     let names = wprs_auth::cookie::CookieNames::new(&siteurl);
-    let mut auth = ctx
-        .cookies
-        .iter()
-        .find(|(n, _)| n == names.auth.as_bytes())
-        .map(|(_, v)| v.clone())
-        .filter(|v| !v.is_empty());
-    // In WordPress Multisite, COOKIEHASH is derived from the network's siteurl
-    // (wp-includes/ms-default-constants.php::ms_cookie_constants). Fall back to
-    // the network siteurl cookie when accessing a sub-site wp-admin.
-    if auth.is_none() && ctx.is_multisite {
+    let net_names = if ctx.is_multisite {
         let net_url = multisite_ops::network_site_url(ctx, "");
         let net_trimmed = net_url.trim_end_matches('/');
-        let net_names = wprs_auth::cookie::CookieNames::new(net_trimmed.as_bytes());
-        auth = ctx
+        Some(wprs_auth::cookie::CookieNames::new(net_trimmed.as_bytes()))
+    } else {
+        None
+    };
+    let find_cookie = |ctx: &Ctx, cookie_name: &str, net_cookie: Option<&str>| -> Option<Vec<u8>> {
+        let direct = ctx
             .cookies
             .iter()
-            .find(|(n, _)| n == net_names.auth.as_bytes())
+            .find(|(n, _)| n == cookie_name.as_bytes())
             .map(|(_, v)| v.clone())
             .filter(|v| !v.is_empty());
+        if direct.is_some() {
+            return direct;
+        }
+        net_cookie.and_then(|net_name| {
+            ctx.cookies
+                .iter()
+                .find(|(n, _)| n == net_name.as_bytes())
+                .map(|(_, v)| v.clone())
+                .filter(|v| !v.is_empty())
+        })
+    };
+    let is_https = ctx.is_ssl() || siteurl.starts_with(b"https://");
+    if is_https
+        && let Some(cookie) = find_cookie(
+            ctx,
+            &names.secure_auth,
+            net_names.as_ref().map(|n| n.secure_auth.as_str()),
+        )
+        && let Some(uid) =
+            wprs_auth::cookie::wp_validate_auth_cookie(ctx, &cookie, "secure_auth", false)
+                .map_err(|e| e.to_string())?
+    {
+        return Ok(Some(uid));
     }
-    match auth {
+    match find_cookie(
+        ctx,
+        &names.auth,
+        net_names.as_ref().map(|n| n.auth.as_str()),
+    ) {
         Some(cookie) => wprs_auth::cookie::wp_validate_auth_cookie(ctx, &cookie, "auth", false)
             .map_err(|e| e.to_string()),
         None => Ok(None),
@@ -362,8 +384,8 @@ pub fn ajax(ctx: &mut Ctx, query: &str) -> Result<Response> {
         return unsupported("admin-ajax.php after a database upgrade");
     }
     match wprs_options::get(ctx, "siteurl", None).map_err(|e| e.to_string())? {
-        Value::String(url) if url.starts_with(b"http://") => (),
-        _ => return unsupported("admin-ajax.php for HTTPS or non-string site URLs"),
+        Value::String(url) if url.starts_with(b"http://") || url.starts_with(b"https://") => (),
+        _ => return unsupported("admin-ajax.php for non-HTTP(S) site URLs"),
     };
     let Some(user_id) = auth_cookie_user(ctx)? else {
         return unsupported("admin-ajax.php with an invalid auth cookie");

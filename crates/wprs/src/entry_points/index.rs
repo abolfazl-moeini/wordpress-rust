@@ -654,34 +654,53 @@ pub(crate) fn serve(
     if ctx.method != "GET" && ctx.method != "POST" {
         return Ok(None);
     }
-    let names = wprs_auth::cookie::CookieNames::new(&option_text(ctx, "siteurl"));
+    let siteurl = option_text(ctx, "siteurl");
+    let names = wprs_auth::cookie::CookieNames::new(&siteurl);
     let find_cookie = |cookies: &[(Vec<u8>, Vec<u8>)], name: &str| {
         cookies
             .iter()
             .find(|(n, _)| n == name.as_bytes())
             .map(|(_, v)| v.clone())
     };
-    let mut auth = find_cookie(&ctx.cookies, &names.auth);
+    let is_https = ctx.is_ssl() || siteurl.starts_with(b"https://");
+    let (mut auth, mut auth_scheme) = if is_https {
+        if let Some(sec) = find_cookie(&ctx.cookies, &names.secure_auth) {
+            (Some(sec), "secure_auth")
+        } else {
+            (find_cookie(&ctx.cookies, &names.auth), "auth")
+        }
+    } else {
+        (find_cookie(&ctx.cookies, &names.auth), "auth")
+    };
     let mut logged = find_cookie(&ctx.cookies, &names.logged_in);
     if ctx.is_multisite && (auth.is_none() || logged.is_none()) {
         let net_url = crate::admin::multisite_ops::network_site_url(ctx, "");
         let net_names =
             wprs_auth::cookie::CookieNames::new(net_url.trim_end_matches('/').as_bytes());
         if auth.is_none() {
-            auth = find_cookie(&ctx.cookies, &net_names.auth);
+            if is_https && let Some(sec) = find_cookie(&ctx.cookies, &net_names.secure_auth) {
+                auth = Some(sec);
+                auth_scheme = "secure_auth";
+            }
+            if auth.is_none() {
+                auth = find_cookie(&ctx.cookies, &net_names.auth);
+                auth_scheme = "auth";
+            }
         }
         if logged.is_none() {
             logged = find_cookie(&ctx.cookies, &net_names.logged_in);
         }
     }
-    ctx.current_user = wprs_auth::cookie::determine_current_user(
+    ctx.current_user = wprs_auth::cookie::determine_current_user_grace_scheme(
         ctx,
         auth.as_deref(),
+        auth_scheme,
         logged.as_deref(),
         false,
         false,
     )
-    .map_err(|e| e.to_string())?;
+    .map_err(|e| e.to_string())?
+    .0;
     // _show_post_preview() on init: a preview_id/preview_nonce pair must
     // verify for the current session, or the request dies.
     if let Some(response) = show_post_preview(ctx, &get, logged.as_deref())? {
