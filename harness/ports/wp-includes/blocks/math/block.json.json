@@ -1,8 +1,0 @@
-{
-  "block:wp-includes/blocks/math/block.json:core/math": {
-    "rust": "wprs-blocks::render::register_defaults (render_block filters)",
-    "cases": [
-      "theme:site-blocks"
-    ]
-  }
-}

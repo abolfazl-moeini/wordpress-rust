@@ -1,9 +1,0 @@
-{
-  "class:wp-includes/sodium_compat/src/Core32/Util.php:ParagonIE_Sodium_Core32_Util": {
-    "rust": "wprs_auth::sodium::util",
-    "cases": [
-      "suite:ParagonIE_Sodium_Core_Util::strlen"
-    ],
-    "unverified": "The cited Rust module is only reached through development checks or vector replay."
-  }
-}

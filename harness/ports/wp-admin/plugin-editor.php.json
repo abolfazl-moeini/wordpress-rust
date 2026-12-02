@@ -1,8 +1,0 @@
-{
-  "admin-entry:wp-admin/plugin-editor.php:wp-admin/plugin-editor.php": {
-    "rust": "crates/wprs/src/admin/misc.rs::plugin_editor",
-    "cases": [
-      "admin:core"
-    ]
-  }
-}

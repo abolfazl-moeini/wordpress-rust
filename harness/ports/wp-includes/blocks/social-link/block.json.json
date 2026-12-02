@@ -1,8 +1,0 @@
-{
-  "block:wp-includes/blocks/social-link/block.json:core/social-link": {
-    "rust": "wprs-theme::navigation_items::renderers",
-    "cases": [
-      "theme:widget-blocks"
-    ]
-  }
-}

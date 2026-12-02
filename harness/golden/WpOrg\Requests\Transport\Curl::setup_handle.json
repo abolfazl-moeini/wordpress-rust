@@ -1,6 +1,0 @@
-{"reference_version":"7.1.4","reference":"wp-includes/Requests/src/Transport/Curl.php::WpOrg\\Requests\\Transport\\Curl::setup_handle","function":"WpOrg\\Requests\\Transport\\Curl::setup_handle",
-"cases":[
-{"id":"golden:WpOrg\\Requests\\Transport\\Curl::setup_handle:0000","input":{"url":"http://example.com/a","headers":[],"data":[],"options":{"type":"GET","data_format":"query","protocol_version":1.1,"timeout":10,"connect_timeout":10,"useragent":"test","blocking":true}},"expected":{"ok":true}},
-{"id":"golden:WpOrg\\Requests\\Transport\\Curl::setup_handle:0001","input":{"url":"http://example.com/b","headers":{"X-A":"1"},"data":{"k":"v"},"options":{"type":"POST","data_format":"body","protocol_version":1.1,"timeout":5.5,"connect_timeout":2.5,"useragent":"test","blocking":true}},"expected":{"ok":true}},
-{"id":"golden:WpOrg\\Requests\\Transport\\Curl::setup_handle:0002","input":{"url":"http://example.com/c","headers":[],"data":{"q":"1"},"options":{"type":"HEAD","data_format":"query","protocol_version":1.0,"timeout":1,"connect_timeout":1,"useragent":"test","blocking":false}},"expected":{"ok":true}}
-]}

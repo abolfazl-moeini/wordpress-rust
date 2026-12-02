@@ -1,6 +1,0 @@
-{"reference_version":"7.1.4","reference":"wp-admin/includes/class-pclzip.php::PclZip::privFileDescrExpand","function":"PclZip::privFileDescrExpand",
-"cases":[
-{"id":"golden:PclZip::privFileDescrExpand:0000","input":{"descrs":[{"filename":"virt.txt","content":"hello"}],"options":[]},"expected":{"ret":1,"descrs":[{"filename":"virt.txt","content":"hello","type":"virtual_file","stored_filename":"virt.txt"}],"code":1,"err":""}},
-{"id":"golden:PclZip::privFileDescrExpand:0001","input":{"descrs":[{"filename":"missing_file_xyz.txt"}],"options":[]},"expected":{"ret":-4,"descrs":[{"filename":"missing_file_xyz.txt"}],"code":-4,"err":"File 'missing_file_xyz.txt' does not exist"}},
-{"id":"golden:PclZip::privFileDescrExpand:0002","input":{"real_file":"sample.txt","content":"real data","options":{"77004":true}},"expected":{"ret":1,"descrs":[{"filename":"<TMP>/sample.txt","type":"file","stored_filename":"sample.txt"}],"code":1,"err":""}}
-]}

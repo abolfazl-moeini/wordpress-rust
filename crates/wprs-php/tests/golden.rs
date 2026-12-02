@@ -20,17 +20,13 @@ fn check_vectors(document: &str, function: &str, apply: impl Fn(&Value) -> Value
 
 #[test]
 fn wordpress_absint_golden_vectors() {
-    check_vectors(
-        include_str!("../../../harness/golden/absint.json"),
-        "absint",
-        absint,
-    );
+    check_vectors(include_str!("fixtures/absint.json"), "absint", absint);
 }
 
 #[test]
 fn wordpress_validate_boolean_golden_vectors() {
     check_vectors(
-        include_str!("../../../harness/golden/wp_validate_boolean.json"),
+        include_str!("fixtures/wp_validate_boolean.json"),
         "wp_validate_boolean",
         |value| Value::Bool(wp_validate_boolean(value)),
     );

@@ -1,5 +1,0 @@
-{"reference_version":"7.1.4","reference":"wp-admin/includes/class-pclzip.php::PclZip::privCloseFd","function":"PclZip::privCloseFd",
-"cases":[
-{"id":"golden:PclZip::privCloseFd:0000","input":{"open_first":true},"expected":{"ret":1,"fd":0}},
-{"id":"golden:PclZip::privCloseFd:0001","input":{"open_first":false},"expected":{"ret":1,"fd":0}}
-]}

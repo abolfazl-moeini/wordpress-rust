@@ -1,8 +1,0 @@
-{
-  "block:wp-includes/blocks/breadcrumbs/block.json:core/breadcrumbs": {
-    "rust": "wprs-theme::breadcrumbs::render",
-    "cases": [
-      "theme:site-blocks"
-    ]
-  }
-}

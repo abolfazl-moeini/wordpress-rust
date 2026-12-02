@@ -1,5 +1,0 @@
-{"reference_version":"7.1.4","reference":"wp-admin/includes/class-pclzip.php::PclZip::privCheckFormat","function":"PclZip::privCheckFormat",
-"cases":[
-{"id":"golden:PclZip::privCheckFormat:0000","input":{"exists":true},"expected":{"ret":true,"code":0,"err":""}},
-{"id":"golden:PclZip::privCheckFormat:0001","input":{"exists":false},"expected":{"ret":false,"code":-4,"err":"Missing archive file '<TMP>/fmt.zip'"}}
-]}

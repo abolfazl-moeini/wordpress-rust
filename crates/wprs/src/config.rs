@@ -503,7 +503,7 @@ mod tests {
     #[test]
     fn single_site_guard_matches_pinned_wordpress_detection() {
         let document: serde_json::Value =
-            serde_json::from_str(include_str!("../../../harness/golden/config.json")).unwrap();
+            serde_json::from_str(include_str!("../tests/fixtures/config.json")).unwrap();
         assert_eq!(document["reference_version"], "7.1.4");
         assert_eq!(document["source"], "wp-includes/load.php::is_multisite");
         let cases = document["cases"].as_array().unwrap();

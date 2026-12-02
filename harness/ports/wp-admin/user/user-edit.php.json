@@ -1,8 +1,0 @@
-{
-  "admin-entry:wp-admin/user/user-edit.php:wp-admin/user/user-edit.php": {
-    "cases": [
-      "admin:core"
-    ],
-    "rust": "crates/wprs-admin/src/screens/multisite_entries.rs (wp-admin/user/user-edit.php single-site handler)"
-  }
-}

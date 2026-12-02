@@ -3,7 +3,7 @@ use wprs_db::{compatible_sql_modes, determine_charset};
 #[test]
 fn pinned_wpdb_charset_and_sql_mode_vectors() {
     let document: serde_json::Value =
-        serde_json::from_str(include_str!("../../../harness/golden/database.json")).unwrap();
+        serde_json::from_str(include_str!("fixtures/database.json")).unwrap();
     assert_eq!(document["reference_version"], "7.1.4");
     assert_eq!(document["source"], "wp-includes/class-wpdb.php");
     let cases = document["cases"].as_array().unwrap();

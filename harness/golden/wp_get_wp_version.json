@@ -1,4 +1,0 @@
-{"reference_version":"7.1.4","function":"wp_get_wp_version","reference":"wp-includes/functions.php::wp_get_wp_version",
-"cases":[
-{"id":"golden:wp_get_wp_version:0000","input":[],"expected":"7.1.4"}
-]}

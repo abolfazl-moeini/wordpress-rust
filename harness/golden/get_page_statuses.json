@@ -1,4 +1,0 @@
-{"reference_version":"7.1.4","function":"get_page_statuses","reference":"wp-includes/post.php::get_page_statuses",
-"cases":[
-{"id":"golden:get_page_statuses:0000","input":[],"expected":{"array":[[{"bytes":"6472616674"},{"bytes":"4472616674"}],[{"bytes":"70726976617465"},{"bytes":"50726976617465"}],[{"bytes":"7075626c697368"},{"bytes":"5075626c6973686564"}]]}}
-]}

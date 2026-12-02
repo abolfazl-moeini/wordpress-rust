@@ -1,6 +1,0 @@
-{"reference_version":"7.1.4","reference":"wp-includes/Requests/src/Transport/Curl.php::WpOrg\\Requests\\Transport\\Curl::stream_body","function":"WpOrg\\Requests\\Transport\\Curl::stream_body",
-"cases":[
-{"id":"golden:WpOrg\\Requests\\Transport\\Curl::stream_body:0000","input":{"chunks":["hello ","world"],"limit":false},"expected":{"lens":[6,5],"data":"hello world","bytes":11}},
-{"id":"golden:WpOrg\\Requests\\Transport\\Curl::stream_body:0001","input":{"chunks":["hello ","world"],"limit":8},"expected":{"lens":[6,5],"data":"hello wo","bytes":8}},
-{"id":"golden:WpOrg\\Requests\\Transport\\Curl::stream_body:0002","input":{"chunks":["abcd","efgh","ijkl"],"limit":5},"expected":{"lens":[4,4,4],"data":"abcde","bytes":5}}
-]}

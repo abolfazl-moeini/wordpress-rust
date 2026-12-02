@@ -3,7 +3,7 @@ use wprs_php::{Key, PhpArray, StorageError, Value, decode_stored, encode_stored}
 #[test]
 fn php_backed_storage_vectors() {
     let document: serde_json::Value =
-        serde_json::from_str(include_str!("../../../harness/golden/storage.json")).unwrap();
+        serde_json::from_str(include_str!("fixtures/storage.json")).unwrap();
     assert_eq!(document["reference_version"], "7.1.4");
     assert_eq!(document["contract"], "SPEC.md §5.3");
     let cases = document["cases"].as_array().unwrap();

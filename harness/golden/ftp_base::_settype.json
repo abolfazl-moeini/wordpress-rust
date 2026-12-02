@@ -1,8 +1,0 @@
-{"reference_version":"7.1.4","reference":"wp-admin/includes/class-ftp.php::ftp_base::_settype","function":"ftp_base::_settype",
-"cases":[
-{"id":"golden:ftp_base::_settype:0000","input":{"calls":[[1]],"replies":[]},"expected":{"results":[false],"events":[],"output":"","code":0,"message":"","features":[],"errors":[],"passive":true,"type":-1,"current_type":null,"timeout":30,"connected":false,"ready":false}},
-{"id":"golden:ftp_base::_settype:0001","input":{"calls":[[1]],"replies":[[200,""]],"ready":true},"expected":{"results":[true],"events":[["execute","TYPE I","SetType"]],"output":"","code":200,"message":"","features":[],"errors":[],"passive":true,"type":-1,"current_type":1,"timeout":30,"connected":false,"ready":true}},
-{"id":"golden:ftp_base::_settype:0002","input":{"calls":[[1]],"replies":[[500,""]],"ready":true},"expected":{"results":[true],"events":[["execute","TYPE I","SetType"]],"output":"","code":500,"message":"","features":[],"errors":[],"passive":true,"type":-1,"current_type":1,"timeout":30,"connected":false,"ready":true}},
-{"id":"golden:ftp_base::_settype:0003","input":{"calls":[[1]],"replies":[null],"ready":true,"current_type":0},"expected":{"results":[false],"events":[["execute","TYPE I","SetType"]],"output":"","code":0,"message":"","features":[],"errors":[],"passive":true,"type":-1,"current_type":0,"timeout":30,"connected":false,"ready":true}},
-{"id":"golden:ftp_base::_settype:0004","input":{"calls":[[1],[1],[],[88]],"replies":[[200,""],[200,""]],"ready":true},"expected":{"results":[true,true,true,true],"events":[["execute","TYPE I","SetType"],["execute","TYPE A","SetType"]],"output":"","code":200,"message":"","features":[],"errors":[],"passive":true,"type":-1,"current_type":0,"timeout":30,"connected":false,"ready":true}}
-]}

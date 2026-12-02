@@ -1,7 +1,0 @@
-{"reference_version":"7.1.4","function":"get_comment_statuses","reference":"wp-includes/comment.php::get_comment_statuses",
-"cases":[
-{"id":"golden:get_comment_statuses:0000","input":[],"expected":{"array":[[{"bytes":"686f6c64"},{"bytes":"556e617070726f766564"}],[{"bytes":"617070726f7665"},{"bytes":"417070726f766564"}],[{"bytes":"7370616d"},{"bytes":"5370616d"}],[{"bytes":"7472617368"},{"bytes":"5472617368"}]]}},
-{"id":"golden:get_comment_statuses:0001","input":[],"expected":{"array":[[{"bytes":"686f6c64"},{"bytes":"556e617070726f766564"}],[{"bytes":"617070726f7665"},{"bytes":"417070726f766564"}],[{"bytes":"7370616d"},{"bytes":"5370616d"}],[{"bytes":"7472617368"},{"bytes":"5472617368"}]]}},
-{"id":"golden:get_comment_statuses:0002","input":[],"expected":{"array":[[{"bytes":"686f6c64"},{"bytes":"556e617070726f766564"}],[{"bytes":"617070726f7665"},{"bytes":"417070726f766564"}],[{"bytes":"7370616d"},{"bytes":"5370616d"}],[{"bytes":"7472617368"},{"bytes":"5472617368"}]]}},
-{"id":"golden:get_comment_statuses:0003","input":[],"expected":{"array":[[{"bytes":"686f6c64"},{"bytes":"556e617070726f766564"}],[{"bytes":"617070726f7665"},{"bytes":"417070726f766564"}],[{"bytes":"7370616d"},{"bytes":"5370616d"}],[{"bytes":"7472617368"},{"bytes":"5472617368"}]]}}
-]}

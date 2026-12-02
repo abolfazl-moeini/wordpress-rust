@@ -1,9 +1,0 @@
-{
-  "admin-entry:wp-admin/link-add.php:wp-admin/link-add.php": {
-    "rust": "admin::links::form::add (Add Link, prefill, added notice and access checks)",
-    "cases": [
-      "admin:core",
-      "admin:core-writes"
-    ]
-  }
-}

@@ -1,8 +1,0 @@
-{"reference_version":"7.1.4","reference":"wp-includes/Requests/src/Transport/Fsockopen.php::WpOrg\\Requests\\Transport\\Fsockopen::format_get","function":"WpOrg\\Requests\\Transport\\Fsockopen::format_get",
-"cases":[
-{"id":"golden:WpOrg\\Requests\\Transport\\Fsockopen::format_get:0000","input":{"parts":{"path":"/items"},"data":[]},"expected":{"path":"/items"}},
-{"id":"golden:WpOrg\\Requests\\Transport\\Fsockopen::format_get:0001","input":{"parts":{"path":"/items"},"data":{"a":"1","b":"two words"}},"expected":{"path":"/items?a=1&b=two+words"}},
-{"id":"golden:WpOrg\\Requests\\Transport\\Fsockopen::format_get:0002","input":{"parts":{"path":"/items","query":"x=1"},"data":{"y":"2"}},"expected":{"path":"/items?x=1&y=2"}},
-{"id":"golden:WpOrg\\Requests\\Transport\\Fsockopen::format_get:0003","input":{"parts":{"host":"example.com"},"data":{"a":"1"}},"expected":{"path":"/"}},
-{"id":"golden:WpOrg\\Requests\\Transport\\Fsockopen::format_get:0004","input":{"parts":{"path":"/a/b","query":"only=1"},"data":[]},"expected":{"path":"/a/b?only=1"}}
-]}

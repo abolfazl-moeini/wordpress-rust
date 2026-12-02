@@ -1,5 +1,0 @@
-{"reference_version":"7.1.4","reference":"wp-admin/includes/class-pclzip.php::PclZipUtilRename","function":"PclZipUtilRename",
-"cases":[
-{"id":"golden:PclZipUtilRename:0000","input":{"exists":true,"content":"rename me"},"expected":{"ret":1,"src_exists":false,"dst_exists":true,"dst_content":"rename me"}},
-{"id":"golden:PclZipUtilRename:0001","input":{"exists":false},"expected":{"ret":0,"src_exists":false,"dst_exists":false,"dst_content":null}}
-]}

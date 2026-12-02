@@ -215,7 +215,7 @@ pub(crate) fn add_thickbox(
     scripts.enqueue(&["thickbox".to_string()]);
     styles.enqueue(&["thickbox".to_string()]);
     if network_admin {
-        let noop: crate::theme_api_check::FilterFn =
+        let noop: crate::vars::FilterFn =
             std::sync::Arc::new(|_, args| args.first().cloned().unwrap_or(Value::Null));
         wprs_hooks::HookContext::hooks(ctx).add(
             "admin_head",

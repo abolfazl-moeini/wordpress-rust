@@ -1,9 +1,0 @@
-{
-  "class:wp-includes/sodium_compat/namespaced/Core/Curve25519/Ge/Cached.php:ParagonIE\\Sodium\\Core\\Curve25519\\Ge\\Cached": {
-    "rust": "wprs_auth::sodium::curve25519::GeCached (namespaced alias)",
-    "cases": [
-      "suite:ParagonIE_Sodium_Core_Curve25519_Ge_Cached::__construct"
-    ],
-    "unverified": "The cited Rust module is only reached through development checks or vector replay."
-  }
-}

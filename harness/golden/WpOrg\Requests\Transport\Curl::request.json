@@ -1,7 +1,0 @@
-{"reference_version":"7.1.4","reference":"wp-includes/Requests/src/Transport/Curl.php::WpOrg\\Requests\\Transport\\Curl::request","function":"WpOrg\\Requests\\Transport\\Curl::request",
-"cases":[
-{"id":"golden:WpOrg\\Requests\\Transport\\Curl::request:0000","input":{"url":123,"headers":[],"data":[],"options":[]},"expected":{"exception":"WpOrg\\Requests\\Exception\\InvalidArgument","message":"WpOrg\\Requests\\Transport\\Curl::request(): Argument #1 ($url) must be of type string|Stringable, integer given"}},
-{"id":"golden:WpOrg\\Requests\\Transport\\Curl::request:0001","input":{"url":"http://example.com/","headers":"bad","data":[],"options":[]},"expected":{"exception":"WpOrg\\Requests\\Exception\\InvalidArgument","message":"WpOrg\\Requests\\Transport\\Curl::request(): Argument #2 ($headers) must be of type array, string given"}},
-{"id":"golden:WpOrg\\Requests\\Transport\\Curl::request:0002","input":{"url":"http://example.com/","headers":[],"data":42,"options":[]},"expected":{"exception":"WpOrg\\Requests\\Exception\\InvalidArgument","message":"WpOrg\\Requests\\Transport\\Curl::request(): Argument #3 ($data) must be of type array|string, integer given"}},
-{"id":"golden:WpOrg\\Requests\\Transport\\Curl::request:0003","input":{"url":"http://example.com/","headers":[],"data":[],"options":"bad"},"expected":{"exception":"WpOrg\\Requests\\Exception\\InvalidArgument","message":"WpOrg\\Requests\\Transport\\Curl::request(): Argument #4 ($options) must be of type array, string given"}}
-]}

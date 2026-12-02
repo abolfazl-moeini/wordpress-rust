@@ -1,9 +1,0 @@
-{
-  "block:wp-includes/blocks/loginout/block.json:core/loginout": {
-    "rust": "wprs-theme::loginout::renderers",
-    "cases": [
-      "blocks:registry",
-      "theme:dynamic-blocks"
-    ]
-  }
-}

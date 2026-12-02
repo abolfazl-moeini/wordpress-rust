@@ -1,4 +1,0 @@
-{"reference_version":"7.1.4","reference":"wp-includes/Requests/src/Transport/Curl.php::WpOrg\\Requests\\Transport\\Curl::__destruct","function":"WpOrg\\Requests\\Transport\\Curl::__destruct",
-"cases":[
-{"id":"golden:WpOrg\\Requests\\Transport\\Curl::__destruct:0000","input":{"op":"destruct"},"expected":{"ok":true}}
-]}

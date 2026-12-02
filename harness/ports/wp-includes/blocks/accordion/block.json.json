@@ -1,9 +1,0 @@
-{
-  "block:wp-includes/blocks/accordion/block.json:core/accordion": {
-    "rust": "wprs-theme::accordion::renderers",
-    "cases": [
-      "blocks:registry",
-      "theme:dynamic-blocks"
-    ]
-  }
-}

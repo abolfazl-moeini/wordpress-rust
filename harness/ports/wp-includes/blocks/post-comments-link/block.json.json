@@ -1,8 +1,0 @@
-{
-  "block:wp-includes/blocks/post-comments-link/block.json:core/post-comments-link": {
-    "rust": "wprs-theme::blocks::render (core/post-comments-link arm)",
-    "cases": [
-      "theme:post-meta-blocks"
-    ]
-  }
-}

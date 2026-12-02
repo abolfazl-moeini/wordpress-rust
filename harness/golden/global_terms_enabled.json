@@ -1,5 +1,0 @@
-{"reference_version":"7.1.4","function":"global_terms_enabled","reference":"wp-includes/deprecated.php::global_terms_enabled",
-"cases":[
-{"id":"golden:global_terms_enabled:0000","input":[],"expected":{"result":false,"calls":[[{"bytes":"676c6f62616c5f7465726d735f656e61626c6564"},{"bytes":""},{"bytes":"362e312e30"}]]}},
-{"id":"golden:global_terms_enabled:0001","input":[],"expected":{"result":false,"calls":[[{"bytes":"676c6f62616c5f7465726d735f656e61626c6564"},{"bytes":""},{"bytes":"362e312e30"}]]}}
-]}

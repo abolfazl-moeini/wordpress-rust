@@ -1,8 +1,0 @@
-{
-  "admin-entry:wp-admin/privacy.php:wp-admin/privacy.php": {
-    "rust": "crates/wprs/src/admin/about.rs (serve)",
-    "cases": [
-      "admin:core"
-    ]
-  }
-}

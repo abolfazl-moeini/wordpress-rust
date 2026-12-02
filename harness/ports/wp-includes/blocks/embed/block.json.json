@@ -1,8 +1,0 @@
-{
-  "block:wp-includes/blocks/embed/block.json:core/embed": {
-    "rust": "static block; WP_Embed::autoembed through the_content (wprs-feeds::content::autoembed)",
-    "cases": [
-      "synced_blocks_check:embed"
-    ]
-  }
-}

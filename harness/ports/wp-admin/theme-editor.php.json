@@ -1,9 +1,0 @@
-{
-  "admin-entry:wp-admin/theme-editor.php:wp-admin/theme-editor.php": {
-    "rust": "crates/wprs/src/admin/theme_editor.rs::serve",
-    "cases": [
-      "admin:core",
-      "admin:core-writes"
-    ]
-  }
-}

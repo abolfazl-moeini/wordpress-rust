@@ -1,8 +1,0 @@
-{
-  "admin-entry:wp-admin/privacy-policy-guide.php:wp-admin/privacy-policy-guide.php": {
-    "rust": "crates/wprs/src/admin/privacy.rs (render_guide)",
-    "cases": [
-      "admin:settings"
-    ]
-  }
-}

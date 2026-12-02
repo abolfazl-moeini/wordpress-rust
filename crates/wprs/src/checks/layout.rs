@@ -2,7 +2,7 @@ use std::{ffi::OsStr, fs, path::Path};
 
 #[test]
 fn top_level_rust_sources_are_allowlisted() {
-    const ALLOWED: &[&str] = &["config.rs", "main.rs", "vectors.rs"];
+    const ALLOWED: &[&str] = &["config.rs", "main.rs"];
 
     let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let mut unexpected = Vec::new();

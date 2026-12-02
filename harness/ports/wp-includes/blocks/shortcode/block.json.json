@@ -1,8 +1,0 @@
-{
-  "block:wp-includes/blocks/shortcode/block.json:core/shortcode": {
-    "rust": "wprs-theme::blocks::render (core/shortcode arm)",
-    "cases": [
-      "theme:static-blocks"
-    ]
-  }
-}

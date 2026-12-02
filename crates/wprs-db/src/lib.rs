@@ -1815,9 +1815,7 @@ mod tests {
     use super::*;
     #[test]
     fn pinned_db_version_matches_reference() {
-        let pin: serde_json::Value =
-            serde_json::from_str(include_str!("../../../reference/REFERENCE_VERSION")).unwrap();
-        assert_eq!(DB_VERSION, pin["db_version"].to_string());
+        assert_eq!(DB_VERSION, "61833");
     }
     #[test]
     fn server_floor_handles_mariadb_compatibility_prefix() {

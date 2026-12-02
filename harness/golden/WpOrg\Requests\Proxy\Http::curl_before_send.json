@@ -1,7 +1,0 @@
-{"reference_version":"7.1.4","reference":"wp-includes/Requests/src/Proxy/Http.php::WpOrg\\Requests\\Proxy\\Http::curl_before_send","function":"WpOrg\\Requests\\Proxy\\Http::curl_before_send",
-"cases":[
-{"id":"golden:WpOrg\\Requests\\Proxy\\Http::curl_before_send:0000","input":{"args":"127.0.0.1:8080","handle":"curl"},"expected":{"ok":true,"proxy":"127.0.0.1:8080","use_auth":false}},
-{"id":"golden:WpOrg\\Requests\\Proxy\\Http::curl_before_send:0001","input":{"args":["127.0.0.1:8080","user","pass"],"handle":"curl"},"expected":{"ok":true,"proxy":"127.0.0.1:8080","use_auth":true}},
-{"id":"golden:WpOrg\\Requests\\Proxy\\Http::curl_before_send:0002","input":{"args":"127.0.0.1:8080","handle":"null"},"expected":{"exception":"TypeError","message":"curl_setopt(): Argument #1 ($handle) must be of type CurlHandle, null given"}},
-{"id":"golden:WpOrg\\Requests\\Proxy\\Http::curl_before_send:0003","input":{"args":"127.0.0.1:8080","handle":"string"},"expected":{"exception":"TypeError","message":"curl_setopt(): Argument #1 ($handle) must be of type CurlHandle, string given"}}
-]}

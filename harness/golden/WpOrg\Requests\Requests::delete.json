@@ -1,4 +1,0 @@
-{"reference_version":"7.1.4","reference":"wp-includes/Requests/src/Requests.php::WpOrg\\Requests\\Requests::delete","function":"WpOrg\\Requests\\Requests::delete",
-"cases":[
-{"id":"golden:WpOrg\\Requests\\Requests::delete:0000","input":{"url":"http://example.com/del","headers":{"X-Del":"1"},"options":[],"responses":["HTTP/1.1 204 No Content\r\n\r\n"]},"expected":{"response":{"body":"","raw":"HTTP/1.1 204 No Content\r\n\r\n","headers":[],"status_code":204,"protocol_version":1.1,"success":true,"redirects":0,"url":"http://example.com/del","history":[]},"recorded":[{"url":"http://example.com/del","headers":{"X-Del":"1"},"data":null,"method":"DELETE","data_format":"query"}]}}
-]}

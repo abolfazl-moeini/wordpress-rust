@@ -74,13 +74,48 @@ impl wprs_auth::capabilities::CapabilityContext for Ctx {
                     .to_vec(),
             ));
         }
-        cap_check::sql_comment_post_id(&self.database, &mut self.connection, id)
+        let prefix = self.database.prefix();
+        let rows = self
+            .database
+            .query_rows(
+                &mut self.connection,
+                &format!(
+                    "SELECT comment_post_ID FROM {prefix}comments WHERE comment_ID = {id} LIMIT 1"
+                ),
+            )
+            .map_err(|_| wprs_auth::capabilities::CapError::Database)?;
+        Ok(rows.first().map(|row| {
+            wprs_query::wp_query::post_field(row, "comment_post_ID")
+                .unwrap_or_default()
+                .to_vec()
+        }))
     }
     fn cap_term_rows(
         &mut self,
         id: i64,
     ) -> Result<Vec<wprs_auth::capabilities::CapTerm>, wprs_auth::capabilities::CapError> {
-        cap_check::sql_term_rows(&self.database, &mut self.connection, id)
+        let prefix = self.database.prefix();
+        let rows = self
+            .database
+            .query_rows(
+                &mut self.connection,
+                &format!(
+                    "SELECT t.term_id, tt.taxonomy FROM {prefix}terms AS t INNER JOIN {prefix}term_taxonomy AS tt ON t.term_id = tt.term_id WHERE t.term_id = {id}"
+                ),
+            )
+            .map_err(|_| wprs_auth::capabilities::CapError::Database)?;
+        Ok(rows
+            .iter()
+            .map(|row| wprs_auth::capabilities::CapTerm {
+                term_id: wprs_query::wp_query::post_field(row, "term_id")
+                    .and_then(|bytes| std::str::from_utf8(bytes).ok())
+                    .and_then(|s| s.parse::<u64>().ok())
+                    .unwrap_or(0),
+                taxonomy: wprs_query::wp_query::post_field(row, "taxonomy")
+                    .unwrap_or_default()
+                    .to_vec(),
+            })
+            .collect())
     }
     fn cap_user_exists(&mut self, id: u64) -> Result<bool, wprs_auth::capabilities::CapError> {
         Ok(wprs_query::cache::get_user(self, id as i64)

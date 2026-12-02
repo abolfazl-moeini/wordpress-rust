@@ -104,7 +104,7 @@ bundle_admin_scripts = true
 
 ## Documentation
 
-The [deployment guide](docs/DEPLOY.md) covers VPS installs, SSH push deploys, Caddy, Nginx, Cloudflare, Multisite, backups, and `systemd` hardening. For architecture, compatibility, and benchmarking details, see [SPEC.md](SPEC.md), [docs/PERFORMANCE.md](docs/PERFORMANCE.md), [docs/STATUS.md](docs/STATUS.md), and the differential parity harness in [harness/README.md](harness/README.md).
+The [deployment guide](docs/DEPLOY.md) covers VPS installs, SSH push deploys, Caddy, Nginx, Cloudflare, Multisite, backups, and `systemd` hardening.
 
 ## License
 

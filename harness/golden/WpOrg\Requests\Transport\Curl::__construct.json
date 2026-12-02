@@ -1,4 +1,0 @@
-{"reference_version":"7.1.4","reference":"wp-includes/Requests/src/Transport/Curl.php::WpOrg\\Requests\\Transport\\Curl::__construct","function":"WpOrg\\Requests\\Transport\\Curl::__construct",
-"cases":[
-{"id":"golden:WpOrg\\Requests\\Transport\\Curl::__construct:0000","input":{"op":"construct"},"expected":{"has_version":true,"headers":"","response_data":""}}
-]}

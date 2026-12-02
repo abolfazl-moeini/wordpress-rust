@@ -1,8 +1,0 @@
-{
-  "block:wp-includes/blocks/latest-comments/block.json:core/latest-comments": {
-    "rust": "wprs-theme::latest_comments::renderers",
-    "cases": [
-      "theme:widget-blocks"
-    ]
-  }
-}

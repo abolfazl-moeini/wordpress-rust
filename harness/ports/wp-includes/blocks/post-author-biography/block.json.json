@@ -1,8 +1,0 @@
-{
-  "block:wp-includes/blocks/post-author-biography/block.json:core/post-author-biography": {
-    "rust": "wprs-theme::post_author::renderers",
-    "cases": [
-      "theme:post-meta-blocks"
-    ]
-  }
-}

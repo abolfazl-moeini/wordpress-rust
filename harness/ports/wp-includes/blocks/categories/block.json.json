@@ -1,8 +1,0 @@
-{
-  "block:wp-includes/blocks/categories/block.json:core/categories": {
-    "rust": "wprs-theme::categories::renderers",
-    "cases": [
-      "theme:widget-blocks"
-    ]
-  }
-}
