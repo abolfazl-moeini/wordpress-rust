@@ -61,20 +61,9 @@ fn async_upload(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Res
     super::media::async_upload(ctx, &mut admin, query)
 }
 
-/// profile.php: user-edit.php's update and newuseremail/dismiss branches run
-/// before the form; the plain form is the generic screen.
+/// profile.php defines IS_PROFILE_PAGE and includes user-edit.php directly.
 fn profile(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Response> {
-    let email_change_link = wprs_php::functions::parse_str(query.as_bytes()).is_some_and(|get| {
-        get.get(&wprs_php::Key::from_bytes(b"newuseremail".to_vec()))
-            .is_some()
-            || get
-                .get(&wprs_php::Key::from_bytes(b"dismiss".to_vec()))
-                .is_some()
-    });
-    if ctx.method == "POST" || email_change_link {
-        return super::user_edit::serve(ctx, pagenow, query);
-    }
-    serve(ctx, pagenow, query)
+    super::user_edit::serve(ctx, pagenow, query)
 }
 
 fn error_notice(errors: &[&str]) -> String {
@@ -134,7 +123,6 @@ fn form_response(
 /// The screens rendered here from a prepare step and a content step.
 fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Response> {
     let mut settings_updated = false;
-    let mut profile_notices = String::new();
     let args = if pagenow == "edit.php" {
         super::edit::Args::parse(query)?
     } else if pagenow.starts_with("options-") && !query.is_empty() {
@@ -162,9 +150,6 @@ fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Response> 
             return unsupported("dashboard query arguments");
         }
         super::edit::Args::default()
-    } else if pagenow == "profile.php" && !query.is_empty() {
-        profile_notices = super::profile::query_notices(ctx, query)?;
-        super::edit::Args::default()
     } else if !query.is_empty() {
         return unsupported("admin screens with query arguments");
     } else {
@@ -184,7 +169,6 @@ fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Response> 
         admin.screen.taxonomy = args.screen_taxonomy();
     }
     // The screen file up to admin-header.php.
-    let mut profile = None;
     let mut list_table = None;
     match pagenow {
         "tools.php" => tools_prepare(ctx, &mut admin)?,
@@ -194,11 +178,6 @@ fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Response> 
             }
         }
         "index.php" => super::dashboard::prepare(ctx, &mut admin)?,
-        "profile.php" => {
-            let mut prepared = super::profile::prepare(ctx, &mut admin)?;
-            prepared.errors = profile_notices.clone();
-            profile = Some(prepared);
-        }
         "options-reading.php" => {
             if let Err(message) = super::settings::reading_prepare(ctx, &mut admin)? {
                 return die(ctx, &admin, &message, None, 500);
@@ -253,10 +232,6 @@ fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Response> 
         "options-media.php" => super::settings::media_render(ctx)?,
         "options-writing.php" => super::settings::writing_render(ctx)?,
         "options-general.php" => super::general::render(ctx, &mut admin)?,
-        "profile.php" => {
-            let profile = profile.ok_or("profile.php without its prepared state")?;
-            super::profile::render(ctx, &mut admin, &profile)?
-        }
         _ => {
             let content = super::dashboard::render(ctx, &mut admin)?;
             super::dashboard::localize(ctx, &mut admin)?;

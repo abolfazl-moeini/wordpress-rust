@@ -420,12 +420,6 @@ pub(crate) fn user_help_sidebar(article: &str, label: &str) -> String {
     )
 }
 
-/// user-edit.php up to admin-header.php for profile.php without arguments.
-pub(crate) fn prepare(ctx: &mut Ctx, admin: &mut Admin) -> Result<Profile> {
-    let user_id = admin.user_id;
-    prepare_user(ctx, admin, user_id, true, &[])
-}
-
 /// user-edit.php up to admin-header.php for `user_id`: `own` is
 /// IS_PROFILE_PAGE, `referer` the cleaned wp_http_referer.
 pub(crate) fn prepare_user(
@@ -502,14 +496,7 @@ pub(crate) fn prepare_user(
     })
 }
 
-/// user-edit.php's `updated` and `error` notices for profile.php GET
-/// requests (the redirect target of a successful update). Other arguments
-/// refuse: they change what the screen file reads.
-pub(crate) fn query_notices(ctx: &mut Ctx, query: &str) -> Result<String> {
-    notices(ctx, query, true, b"", &[])
-}
-
-/// The `updated` and `error` notices for user-edit.php.
+/// The `updated` and `error` notices for user-edit.php and profile.php.
 pub(crate) fn user_notices(
     ctx: &mut Ctx,
     query: &str,
