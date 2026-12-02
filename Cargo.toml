@@ -23,9 +23,9 @@ members = [
     "crates/wprs-sdk",
     "crates/wprs-theme",
     "crates/wprs-theme-macros",
-    "extensions/plugins/hello-dolly",
-    "extensions/plugins/wprs-cf",
-    "extensions/themes/twentytwentyone",
+    "wp-content/plugins/hello-dolly",
+    "wp-content/plugins/wprs-cf",
+    "wp-content/themes/twentytwentyone",
 ]
 default-members = ["crates/wprs"]
 resolver = "3"

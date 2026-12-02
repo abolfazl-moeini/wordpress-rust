@@ -301,6 +301,13 @@ fi
 
 log "Staging static web assets..."
 cp -R "${REPO_ROOT}/assets/." "${STAGE_DIR}/assets/"
+if [[ -d "${REPO_ROOT}/wp-content" ]]; then
+    mkdir -p "${STAGE_DIR}/assets/wp-content"
+    cp -R "${REPO_ROOT}/wp-content/." "${STAGE_DIR}/assets/wp-content/"
+    # Strip Rust source/manifest files from compiled theme/plugin crates inside wp-content/.
+    find "${STAGE_DIR}/assets/wp-content" \( -name 'Cargo.toml' -o -name 'Cargo.lock' -o -name '*.rs' \) -delete
+    find "${STAGE_DIR}/assets/wp-content" -type d \( -name 'src' -o -name 'target' -o -name 'tests' \) -prune -exec rm -rf {} +
+fi
 # Never ship local uploads or cache inside a release bundle.
 rm -rf "${STAGE_DIR}/assets/wp-content/uploads" \
        "${STAGE_DIR}/assets/wp-content/cache" \

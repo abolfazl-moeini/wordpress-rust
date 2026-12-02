@@ -402,8 +402,6 @@ pub fn ajax(ctx: &mut Ctx, query: &str) -> Result<Response> {
 }
 
 /// Resolve the WordPress `wp-content` directory on disk for `root`.
-/// Deployed installs have `<root>/wp-content`; source checkouts store static
-/// runtime assets under `<root>/assets/wp-content`.
 pub(crate) fn content_dir(root: &std::path::Path) -> std::path::PathBuf {
     let direct = root.join("wp-content");
     if direct.is_dir() {
@@ -414,28 +412,17 @@ pub(crate) fn content_dir(root: &std::path::Path) -> std::path::PathBuf {
 }
 
 /// Resolve a subdirectory under `wp-content` (such as `"themes"`, `"plugins"`,
-/// or `"uploads"`), falling back to `<root>/assets/wp-content/<sub>` in source
-/// checkouts (`assets/wp-includes` present without top-level `wp-includes`).
-/// In a source checkout, bundled read-only subdirs prefer `assets/wp-content`
-/// so a leftover empty `wp-content/themes` after switching branches does not
-/// mask the bundled themes.
+/// or `"uploads"`).
 pub(crate) fn content_subdir(root: &std::path::Path, sub: &str) -> std::path::PathBuf {
     let direct = root.join("wp-content").join(sub);
-    let assets = root.join("assets").join("wp-content").join(sub);
-    let is_source_checkout =
-        !root.join("wp-includes").is_dir() && root.join("assets/wp-includes").is_dir();
-    if is_source_checkout && sub != "uploads" && assets.is_dir() {
-        return assets;
-    }
     if direct.is_dir() {
         return direct;
     }
+    let assets = root.join("assets").join("wp-content").join(sub);
     if assets.is_dir() { assets } else { direct }
 }
 
-/// Resolve a specific theme directory (`wp-content/themes/<slug>` or
-/// `assets/wp-content/themes/<slug>`), checking site-local themes first so
-/// dynamically installed or child themes work alongside bundled themes.
+/// Resolve a specific theme directory (`wp-content/themes/<slug>`).
 pub(crate) fn theme_dir(root: &std::path::Path, slug: &str) -> std::path::PathBuf {
     let direct = root.join("wp-content").join("themes").join(slug);
     if direct.is_dir() {

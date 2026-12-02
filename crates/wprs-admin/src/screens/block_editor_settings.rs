@@ -580,7 +580,7 @@ pub(crate) fn theme_styles(ctx: &mut Ctx) -> Result<Vec<Value>> {
         let css = match (theme.stylesheet, *path) {
             ("twentytwentyfive", "assets/css/editor-style.css") => {
                 include_str!(
-                    "../../../../assets/wp-content/themes/twentytwentyfive/assets/css/editor-style.css"
+                    "../../../../wp-content/themes/twentytwentyfive/assets/css/editor-style.css"
                 )
             }
             _ => return unsupported("this theme's editor styles"),

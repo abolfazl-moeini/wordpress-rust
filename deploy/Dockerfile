@@ -1,4 +1,4 @@
-# Multi-stage production container for WordPress Rust (wprs) — SPEC §9.7.
+# Multi-stage production container for WordPress Rust (wprs).
 # Build from the repository root:
 #   docker build -f deploy/Dockerfile -t wprs:latest .
 
@@ -6,17 +6,22 @@ FROM rust:1-bookworm AS builder
 
 WORKDIR /src
 
-# Copy workspace manifests first to improve layer caching.
+# Copy workspace manifests and source.
 COPY Cargo.toml Cargo.lock ./
 COPY crates ./crates
-COPY extensions ./extensions
+COPY wp-content ./wp-content
 COPY assets ./assets
-COPY reference ./reference
 
-# Production binary without development harness-commands.
+# Production release binary.
 ENV CARGO_INCREMENTAL=0
-RUN cargo build --release --no-default-features --locked -p wprs --bin wprs \
-    && strip /src/target/release/wprs
+RUN cargo build --release --locked -p wprs --bin wprs \
+    && strip /src/target/release/wprs \
+    && mkdir -p /srv/stage \
+    && cp -R /src/assets/. /srv/stage/ \
+    && mkdir -p /srv/stage/wp-content \
+    && cp -R /src/wp-content/. /srv/stage/wp-content/ \
+    && find /srv/stage/wp-content \( -name 'Cargo.toml' -o -name 'Cargo.lock' -o -name '*.rs' \) -delete \
+    && find /srv/stage/wp-content -type d \( -name 'src' -o -name 'target' -o -name 'tests' -o -name 'uploads' -o -name 'cache' -o -name 'languages' \) -prune -exec rm -rf {} +
 
 FROM debian:bookworm-slim AS runtime
 
@@ -29,11 +34,9 @@ RUN apt-get update \
 WORKDIR /srv/wprs
 
 COPY --from=builder /src/target/release/wprs /usr/local/bin/wprs
+COPY --from=builder /srv/stage/ /srv/wprs/
 
-# Ship pure runtime static assets (JS, CSS, images, block.json, bundled themes, stock plugins).
-COPY assets/ /srv/wprs/
-
-# Only uploads, languages, cache and logs need write access (SPEC §9.7).
+# Only uploads, languages, cache and logs need write access.
 RUN mkdir -p /srv/wprs/wp-content/uploads \
              /srv/wprs/wp-content/languages \
              /srv/wprs/wp-content/cache \
