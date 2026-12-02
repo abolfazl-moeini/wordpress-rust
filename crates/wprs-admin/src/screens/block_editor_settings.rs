@@ -4,8 +4,11 @@
 use super::page::{Admin, lossy, option, option_bytes};
 use super::{Result, require_unhooked, text, unsupported};
 use crate::{Ctx, login};
+use std::sync::{Arc, OnceLock};
+use wprs_cache::{SharedGroup, SqlDepMask};
+use wprs_hooks::HookContext as _;
 use wprs_php::{Key, PhpArray, Value};
-use wprs_query::Row;
+use wprs_query::{QueryContext as _, Row};
 
 /// wp_max_upload_size(): min( upload_max_filesize, post_max_size ) of the
 /// PHP configuration. wprs has no php.ini; the PHP defaults (2M and 8M)
@@ -66,14 +69,27 @@ fn allowed_mime_types(ctx: &mut Ctx, admin: &mut Admin) -> Result<Value> {
     require_unhooked(ctx, "mime_types")?;
     require_unhooked(ctx, "upload_mimes")?;
     let unfiltered = admin.can(ctx, "unfiltered_html")?;
-    let mut out = PhpArray::new();
-    for (ext, mime) in MIME_TYPES {
-        if matches!(*ext, "swf" | "exe") || (!unfiltered && matches!(*ext, "htm|html" | "js")) {
-            continue;
-        }
-        out.insert(key(ext), text(mime.as_bytes()));
-    }
-    Ok(Value::Array(out))
+    static CACHED: OnceLock<(Value, Value)> = OnceLock::new();
+    let (filtered_val, unfiltered_val) = CACHED.get_or_init(|| {
+        let build = |allow_unfiltered: bool| {
+            let mut out = PhpArray::new();
+            for (ext, mime) in MIME_TYPES {
+                if matches!(*ext, "swf" | "exe")
+                    || (!allow_unfiltered && matches!(*ext, "htm|html" | "js"))
+                {
+                    continue;
+                }
+                out.insert(key(ext), text(mime.as_bytes()));
+            }
+            Value::Array(out)
+        };
+        (build(false), build(true))
+    });
+    Ok(if unfiltered {
+        unfiltered_val.clone()
+    } else {
+        filtered_val.clone()
+    })
 }
 
 /// get_option() as an integer, as `(int)` reads it.
@@ -142,18 +158,21 @@ fn default_settings(ctx: &mut Ctx, admin: &mut Admin) -> Result<Settings> {
     settings.set("alignWide", Value::Bool(false));
     settings.set("allowedBlockTypes", Value::Bool(true));
     settings.set("allowedMimeTypes", allowed_mime_types(ctx, admin)?);
-    settings.set(
-        "defaultEditorStyles",
-        list(vec![assoc(vec![(
-            "css",
-            text(
-                include_str!(
-                    "../../../../assets/wp-includes/css/dist/block-editor/default-editor-styles.css"
-                )
-                .as_bytes(),
-            ),
-        )])]),
-    );
+    static DEFAULT_EDITOR_STYLES: OnceLock<Value> = OnceLock::new();
+    let default_styles = DEFAULT_EDITOR_STYLES
+        .get_or_init(|| {
+            list(vec![assoc(vec![(
+                "css",
+                text(
+                    include_str!(
+                        "../../../../assets/wp-includes/css/dist/block-editor/default-editor-styles.css"
+                    )
+                    .as_bytes(),
+                ),
+            )])])
+        })
+        .clone();
+    settings.set("defaultEditorStyles", default_styles);
     settings.set("blockCategories", Value::Null);
     settings.set("isRTL", Value::Bool(false));
     settings.set("imageDefaultSize", text(default_size.as_bytes()));
@@ -241,35 +260,50 @@ pub(crate) struct EditorContext<'a> {
     pub post_id: Option<&'a Row>,
 }
 
-pub(crate) fn get_block_editor_settings(
-    ctx: &mut Ctx,
-    admin: &mut Admin,
-    context: &EditorContext<'_>,
-    custom: Vec<(String, Value)>,
-) -> Result<Value> {
-    for hook in [
-        "allowed_block_types_all",
-        "allowed_block_types",
-        "block_editor_settings_all",
-        "block_editor_settings",
-        "should_load_block_editor_scripts_and_styles",
-    ] {
-        require_unhooked(ctx, hook)?;
-    }
-    let mut settings = default_settings(ctx, admin)?;
-    settings.set("allowedBlockTypes", Value::Bool(true));
-    settings.set(
-        "blockCategories",
-        super::edit_form_blocks::block_categories(),
-    );
-    for (name, value) in custom {
-        settings.set(&name, value);
-    }
-    let data = wprs_blocks::editor_data::get();
-    settings.set(
-        "__experimentalBlockBindingsSupportedAttributes",
-        Value::from_json(data["bindings_supported_attributes"].clone()),
-    );
+struct CachedThemeEditorBundle {
+    styles: Value,
+    entries: Vec<(&'static str, Value)>,
+    features: Value,
+}
+
+fn compute_theme_editor_bundle(ctx: &mut Ctx) -> Result<Arc<CachedThemeEditorBundle>> {
+    require_unhooked(ctx, "wp_theme_json_get_style_nodes")?;
+    let classic = wprs_theme::classic::loaded(ctx).is_some();
+    let mask = SqlDepMask::single(SharedGroup::Options)
+        .with(SharedGroup::Posts)
+        .with(SharedGroup::Terms)
+        .with(SharedGroup::ObjectTerms);
+    let cacheable = !classic
+        && ctx.cache.shared_active()
+        && !ctx.connection.is_dirty_session()
+        && [
+            "wp_theme_json_data_default",
+            "wp_theme_json_data_blocks",
+            "wp_theme_json_data_theme",
+            "wp_theme_json_data_user",
+            "wp_get_custom_css",
+            "theme_file_uri",
+            "stylesheet_directory_uri",
+            "template_directory_uri",
+            "theme_mod_custom_css_post_id",
+        ]
+        .iter()
+        .all(|h| !ctx.hooks().has(h, None, None).to_bool());
+    let cache_key = if cacheable {
+        let prefix = ctx.table_prefix();
+        let host = String::from_utf8_lossy(&ctx.request_host);
+        let key = format!("editor_theme_bundle:{prefix}:{host}");
+        if let Some(hit) = ctx
+            .cache
+            .get_dep_derived::<CachedThemeEditorBundle>(&key, mask)
+        {
+            return Ok(hit);
+        }
+        Some(key)
+    } else {
+        None
+    };
+    let stamp = cache_key.as_ref().and_then(|_| ctx.cache.dep_stamp(mask));
     let merged = wprs_theme::global_styles::merged(ctx).map_err(|e| e.to_string())?;
     let mut styles = Vec::new();
     for (css, kind) in [
@@ -304,11 +338,7 @@ pub(crate) fn get_block_editor_settings(
     styles.extend(theme_styles(ctx)?);
     // block_editor_settings_all: WP_Duotone::add_editor_settings (10).
     styles.extend(duotone_editor_styles(&merged)?);
-    settings.set("styles", list(styles));
-    // __experimentalFeatures takes its place here; its value is final below.
-    settings.set("__experimentalFeatures", Value::Null);
-    // wp_get_global_settings().
-    require_unhooked(ctx, "wp_theme_json_get_style_nodes")?;
+
     let mut features = merged["settings"].clone();
     let pick = |features: &serde_json::Value, path: &[&str]| -> Option<serde_json::Value> {
         let value = path.iter().fold(features, |v, k| &v[*k]);
@@ -321,23 +351,24 @@ pub(crate) fn get_block_editor_settings(
     let isset = |features: &serde_json::Value, path: &[&str]| {
         !path.iter().fold(features, |v, k| &v[*k]).is_null()
     };
+    let mut entries: Vec<(&'static str, Value)> = Vec::with_capacity(12);
     if isset(&features, &["color", "palette"]) {
-        settings.set(
+        entries.push((
             "colors",
             pick(&features, &["color", "palette"]).map_or(Value::Null, Value::from_json),
-        );
+        ));
     }
     if isset(&features, &["color", "gradients"]) {
-        settings.set(
+        entries.push((
             "gradients",
             pick(&features, &["color", "gradients"]).map_or(Value::Null, Value::from_json),
-        );
+        ));
     }
     if isset(&features, &["typography", "fontSizes"]) {
-        settings.set(
+        entries.push((
             "fontSizes",
             pick(&features, &["typography", "fontSizes"]).map_or(Value::Null, Value::from_json),
-        );
+        ));
     }
     let take = |features: &mut serde_json::Value, group: &str, name: &str| {
         let value = features[group].get(name).cloned()?;
@@ -349,33 +380,89 @@ pub(crate) fn get_block_editor_settings(
     };
     let not = |v: serde_json::Value| Value::Bool(!Value::from_json(v).to_bool());
     if let Some(v) = take(&mut features, "color", "custom") {
-        settings.set("disableCustomColors", not(v));
+        entries.push(("disableCustomColors", not(v)));
     }
     if let Some(v) = take(&mut features, "color", "customGradient") {
-        settings.set("disableCustomGradients", not(v));
+        entries.push(("disableCustomGradients", not(v)));
     }
     if let Some(v) = take(&mut features, "typography", "customFontSize") {
-        settings.set("disableCustomFontSizes", not(v));
+        entries.push(("disableCustomFontSizes", not(v)));
     }
     if let Some(v) = take(&mut features, "typography", "lineHeight") {
-        settings.set("enableCustomLineHeight", Value::from_json(v));
+        entries.push(("enableCustomLineHeight", Value::from_json(v)));
     }
     if let Some(v) = take(&mut features, "spacing", "units") {
-        settings.set("enableCustomUnits", Value::from_json(v));
+        entries.push(("enableCustomUnits", Value::from_json(v)));
     }
     if let Some(v) = take(&mut features, "spacing", "padding") {
-        settings.set("enableCustomSpacing", Value::from_json(v));
+        entries.push(("enableCustomSpacing", Value::from_json(v)));
     }
     if let Some(v) = take(&mut features, "spacing", "customSpacingSize") {
-        settings.set("disableCustomSpacingSizes", not(v));
+        entries.push(("disableCustomSpacingSizes", not(v)));
     }
     if isset(&features, &["spacing", "spacingSizes"]) {
-        settings.set(
+        entries.push((
             "spacingSizes",
             pick(&features, &["spacing", "spacingSizes"]).map_or(Value::Null, Value::from_json),
-        );
+        ));
     }
-    settings.set("__experimentalFeatures", Value::from_json(features));
+    let bundle = Arc::new(CachedThemeEditorBundle {
+        styles: list(styles),
+        entries,
+        features: Value::from_json(features),
+    });
+    if let (Some(key), Some(expected)) = (cache_key, stamp)
+        && !ctx.connection.is_dirty_session()
+    {
+        ctx.cache
+            .set_dep_derived(key, Arc::clone(&bundle), expected);
+    }
+    Ok(bundle)
+}
+
+pub(crate) fn get_block_editor_settings(
+    ctx: &mut Ctx,
+    admin: &mut Admin,
+    context: &EditorContext<'_>,
+    custom: Vec<(String, Value)>,
+) -> Result<Value> {
+    for hook in [
+        "allowed_block_types_all",
+        "allowed_block_types",
+        "block_editor_settings_all",
+        "block_editor_settings",
+        "should_load_block_editor_scripts_and_styles",
+    ] {
+        require_unhooked(ctx, hook)?;
+    }
+    let mut settings = default_settings(ctx, admin)?;
+    settings.set("allowedBlockTypes", Value::Bool(true));
+    settings.set(
+        "blockCategories",
+        super::edit_form_blocks::block_categories(),
+    );
+    for (name, value) in custom {
+        settings.set(&name, value);
+    }
+    static BINDINGS_ATTRS: OnceLock<Value> = OnceLock::new();
+    let bindings_attrs = BINDINGS_ATTRS
+        .get_or_init(|| {
+            let data = wprs_blocks::editor_data::get();
+            Value::from_json(data["bindings_supported_attributes"].clone())
+        })
+        .clone();
+    settings.set(
+        "__experimentalBlockBindingsSupportedAttributes",
+        bindings_attrs,
+    );
+    let bundle = compute_theme_editor_bundle(ctx)?;
+    settings.set("styles", bundle.styles.clone());
+    // __experimentalFeatures takes its place here; its value is final below.
+    settings.set("__experimentalFeatures", Value::Null);
+    for (name, val) in &bundle.entries {
+        settings.set(name, val.clone());
+    }
+    settings.set("__experimentalFeatures", bundle.features.clone());
     settings.set(
         "__unstableResolvedAssets",
         super::iframe_assets::iframed_editor_assets(ctx, admin)?,

@@ -3,6 +3,7 @@
 use super::page::{Admin, esc_attr, lossy, php_json, update_counts};
 use super::{Result, require_unhooked, unsupported};
 use crate::Ctx;
+use std::fmt::Write as _;
 use wprs_php::Value;
 use wprs_query::QueryContext as _;
 
@@ -964,7 +965,7 @@ pub(crate) fn output(ctx: &mut Ctx, admin: &mut Admin) -> Result<String> {
     let parent_file = admin.parent_file.clone();
     let submenu_file = admin.submenu_file.clone();
     let typenow = admin.typenow.clone();
-    let loaded = super::page::admin_locale(ctx, admin.user_id)?;
+    let loaded = admin.locale(ctx)?;
     let translate_label = |label: &str| -> String {
         if loaded.locale == "en_US" || label.is_empty() {
             return label.to_owned();
@@ -982,7 +983,9 @@ pub(crate) fn output(ctx: &mut Ctx, admin: &mut Admin) -> Result<String> {
     let main_menu_label = esc_attr(ctx, super::page::tr_admin(&loaded, "Main menu").as_bytes())?;
     let skip_main = super::page::tr_admin(&loaded, "Skip to main content");
     let skip_toolbar = super::page::tr_admin(&loaded, "Skip to toolbar");
-    let mut out = format!(
+    let mut out = String::with_capacity(8192);
+    let _ = write!(
+        out,
         "\n<div id=\"adminmenumain\" role=\"navigation\" aria-label=\"{main_menu_label}\">\n<a href=\"#wpbody-content\" class=\"screen-reader-shortcut\">{skip_main}</a>\n<a href=\"#wp-toolbar\" class=\"screen-reader-shortcut\">{skip_toolbar}</a>\n<div id=\"adminmenuback\"></div>\n<div id=\"adminmenuwrap\">\n<ul id=\"adminmenu\">\n\n"
     );
     let mut first = true;

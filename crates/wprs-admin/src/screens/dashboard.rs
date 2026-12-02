@@ -272,7 +272,8 @@ fn hidden_meta_boxes(ctx: &mut Ctx, admin: &Admin) -> Result<Vec<String>> {
 /// wp-admin/index.php: everything between admin-header.php and admin-footer.php.
 pub(crate) fn render(ctx: &mut Ctx, admin: &mut Admin) -> Result<String> {
     let widgets = std::mem::take(&mut admin.pending_widgets);
-    let mut out = String::from("<div class=\"wrap\">\n\t<h1>Dashboard</h1>\n\n\t");
+    let mut out = String::with_capacity(32 * 1024);
+    out.push_str("<div class=\"wrap\">\n\t<h1>Dashboard</h1>\n\n\t");
     out.push_str(&remind_later_notice(ctx)?);
     out.push_str("\n\n");
     if admin.can(ctx, "edit_theme_options")? {
@@ -1008,6 +1009,9 @@ fn comment_row_inner(
     include_bypostauthor: bool,
 ) -> Result<String> {
     let id = int(&field(comment, "comment_ID"));
+    if id > 0 && !ctx.cache.has_comment(id) {
+        ctx.cache.add_comment(id, comment.clone());
+    }
     let post_id = int(&field(comment, "comment_post_ID"));
     let kind = field(comment, "comment_type");
     if !(kind.is_empty() || kind == b"comment") {

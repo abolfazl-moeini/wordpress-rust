@@ -3,6 +3,7 @@
 //! `harness/php/script-module-registry.php`), the import map with classic
 //! scripts' module dependencies, enqueued module tags and preloads.
 use crate::{Dependencies, ScriptError, ScriptsContext, unsupported};
+use std::collections::HashSet;
 use std::sync::OnceLock;
 
 #[derive(Debug, Clone)]
@@ -201,17 +202,18 @@ fn import_map_ids(
     modules: &ScriptModules,
     scripts: &Dependencies,
 ) -> Result<Vec<String>, ScriptError> {
-    let mut handles = scripts.import_map_handles();
-    let mut processed: Vec<String> = Vec::new();
+    let owned_handles = scripts.import_map_handles();
+    let mut stack: Vec<&str> = owned_handles.iter().map(String::as_str).collect();
+    let mut processed: HashSet<&str> = HashSet::with_capacity(stack.len() * 2);
     let mut classic: Vec<String> = Vec::new();
-    while let Some(handle) = handles.pop() {
-        if processed.contains(&handle) {
+    while let Some(handle) = stack.pop() {
+        if processed.contains(handle) {
             continue;
         }
-        let Some(item) = scripts.get(&handle) else {
+        let Some(item) = scripts.get(handle) else {
             continue;
         };
-        processed.push(handle.clone());
+        processed.insert(item.handle.as_str());
         for id in &item.module_dependencies {
             if modules.get(id).is_none() {
                 return unsupported(format!("unregistered module dependency {id}"));
@@ -219,19 +221,20 @@ fn import_map_ids(
             classic.push(id.clone());
         }
         for dep in &item.deps {
-            if !processed.contains(dep) {
-                handles.push(dep.clone());
+            if !processed.contains(dep.as_str()) {
+                stack.push(dep.as_str());
             }
         }
     }
     let mut start = modules.queue.clone();
     start.extend(classic.iter().cloned());
     let mut ids: Vec<String> = Vec::new();
+    let mut ids_set: HashSet<String> = HashSet::new();
     for id in classic
         .into_iter()
         .chain(dependencies(modules, &start, &["static", "dynamic"]))
     {
-        if !ids.contains(&id) {
+        if ids_set.insert(id.clone()) {
             ids.push(id);
         }
     }
