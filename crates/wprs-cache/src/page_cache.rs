@@ -39,9 +39,13 @@ const MAX_CACHEABLE_BODY_BYTES: usize = 4 * 1024 * 1024;
 pub const MIN_GZIP_BYTES: usize = 256;
 /// Alias for [`MIN_GZIP_BYTES`].
 pub const MIN_COMPRESS_BYTES: usize = MIN_GZIP_BYTES;
-/// Fast Brotli quality for dynamic page-cache pre-compression (tiny CPU cost,
-/// significantly smaller than gzip on HTML/JSON/CSS/JS).
+/// Fast Brotli quality for dynamic page-cache pre-compression (paid once on cache
+/// fill, served zero-copy on subsequent hits).
 pub const PAGE_CACHE_BROTLI_QUALITY: u32 = 5;
+/// Ultra-fast Brotli quality for on-the-fly dynamic responses (wp-admin, REST,
+/// search, uncached HTML): ~8-10x faster CPU than quality 5 while staying smaller
+/// than gzip.
+pub const DYNAMIC_BROTLI_QUALITY: u32 = 1;
 /// Brotli LZ77 window size (`lgwin = 22`, 4 MiB standard HTTP window).
 const BROTLI_LGWIN: u32 = 22;
 

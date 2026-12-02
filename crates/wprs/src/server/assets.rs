@@ -12,12 +12,13 @@ use axum::{
 use bytes::Bytes;
 use flate2::Compression;
 use std::{
+    borrow::Cow,
     collections::HashMap,
     fs,
     hash::{Hash, Hasher},
     path::{Path, PathBuf},
     sync::{
-        Arc, RwLock,
+        Arc, OnceLock, RwLock,
         atomic::{AtomicU64, AtomicUsize, Ordering},
     },
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
@@ -77,6 +78,18 @@ fn is_compressible_extension(extension: &str) -> bool {
         extension,
         "js" | "css" | "json" | "map" | "svg" | "txt" | "vtt"
     )
+}
+
+fn monotonic_ms() -> u64 {
+    static START: OnceLock<Instant> = OnceLock::new();
+    START.get_or_init(Instant::now).elapsed().as_millis() as u64
+}
+
+fn decode_cow(path: &str) -> Option<Cow<'_, str>> {
+    if !path.as_bytes().contains(&b'%') {
+        return Some(Cow::Borrowed(path));
+    }
+    decode(path).map(Cow::Owned)
 }
 
 fn decode(path: &str) -> Option<String> {
@@ -193,6 +206,7 @@ struct CachedFileEntry {
     brotli_length: Option<HeaderValue>,
     #[allow(dead_code)]
     etag: Arc<str>,
+    validated_at_ms: Arc<AtomicU64>,
     seq: u64,
     byte_size: usize,
 }
@@ -238,6 +252,7 @@ pub struct AssetCache {
     static_root: PathBuf,
     file_shards: [FileShard; ASSET_SHARDS],
     combined: RwLock<HashMap<CombinedKey, CachedCombinedEntry>>,
+    revalidation_ttl_ms: u64,
     max_file_entries: usize,
     max_combined_entries: usize,
     max_total_bytes: usize,
@@ -271,7 +286,15 @@ fn shard_for_path(path: &Path) -> usize {
 }
 
 impl AssetCache {
+    #[cfg(test)]
     pub fn new(root: &Path) -> Self {
+        Self::with_revalidation(root, Duration::ZERO)
+    }
+
+    /// Construct an asset cache that skips redundant `lstat` syscalls on warm
+    /// static file hits within `revalidation_ttl`. Pass `Duration::ZERO` in
+    /// differential/parity harnesses where tests mutate files on disk directly.
+    pub fn with_revalidation(root: &Path, revalidation_ttl: Duration) -> Self {
         let uploads_root = root.to_path_buf();
         let static_root =
             if !root.join("wp-includes").is_dir() && root.join("assets/wp-includes").is_dir() {
@@ -284,6 +307,7 @@ impl AssetCache {
             static_root,
             file_shards: std::array::from_fn(|_| FileShard::default()),
             combined: RwLock::new(HashMap::new()),
+            revalidation_ttl_ms: revalidation_ttl.as_millis() as u64,
             max_file_entries: DEFAULT_MAX_FILE_ENTRIES,
             max_combined_entries: DEFAULT_MAX_COMBINED_ENTRIES,
             max_total_bytes: DEFAULT_MAX_TOTAL_BYTES,
@@ -427,12 +451,12 @@ impl AssetCache {
         if !is_asset_candidate(raw_path) {
             return None;
         }
-        let path = decode(raw_path)?;
+        let path = decode_cow(raw_path)?;
         if matches!(
-            path.as_str(),
+            path.as_ref(),
             "/wp-admin/load-scripts.php" | "/wp-admin/load-styles.php"
         ) {
-            let styles = path == "/wp-admin/load-styles.php";
+            let styles = path.as_ref() == "/wp-admin/load-styles.php";
             return self.try_serve_combined_cached(
                 &self.static_root,
                 styles,
@@ -462,16 +486,34 @@ impl AssetCache {
         }?;
 
         // Validate against live filesystem (mtime, len) and ensure the entry
-        // was not deleted or replaced by a symlink.
-        match fs::symlink_metadata(&file) {
-            Ok(meta)
-                if !meta.file_type().is_symlink()
-                    && meta.is_file()
-                    && meta.len() == cached.len
-                    && meta.modified().ok() == cached.mtime => {}
-            _ => {
-                self.remove_file(&file);
-                return None;
+        // was not deleted or replaced by a symlink. Skip redundant lstat
+        // syscalls inside the configured revalidation window so warm static
+        // assets serve with 0 syscalls on the Tokio edge.
+        let needs_stat = if self.revalidation_ttl_ms == 0 {
+            true
+        } else {
+            let now = monotonic_ms();
+            let last = cached.validated_at_ms.load(Ordering::Relaxed);
+            now.saturating_sub(last) >= self.revalidation_ttl_ms
+        };
+        if needs_stat {
+            match fs::symlink_metadata(&file) {
+                Ok(meta)
+                    if !meta.file_type().is_symlink()
+                        && meta.is_file()
+                        && meta.len() == cached.len
+                        && meta.modified().ok() == cached.mtime =>
+                {
+                    if self.revalidation_ttl_ms > 0 {
+                        cached
+                            .validated_at_ms
+                            .store(monotonic_ms(), Ordering::Relaxed);
+                    }
+                }
+                _ => {
+                    self.remove_file(&file);
+                    return None;
+                }
             }
         }
 
@@ -953,6 +995,7 @@ pub fn serve_with_cache(
         content_type,
         content_length,
         etag: Arc::from(compute_etag(200, &body)),
+        validated_at_ms: Arc::new(AtomicU64::new(monotonic_ms())),
         body,
         gzip,
         gzip_length,

@@ -1115,9 +1115,9 @@ const LOGIN_CONSTANTS: &[&str] = &[
 
 struct PrebuiltPageHeaders {
     status: StatusCode,
-    raw_headers: Vec<(axum::http::HeaderName, axum::http::HeaderValue)>,
-    gzip_headers: Option<Vec<(axum::http::HeaderName, axum::http::HeaderValue)>>,
-    br_headers: Option<Vec<(axum::http::HeaderName, axum::http::HeaderValue)>>,
+    raw_headers: axum::http::HeaderMap,
+    gzip_headers: Option<axum::http::HeaderMap>,
+    br_headers: Option<axum::http::HeaderMap>,
 }
 
 fn vary_contains_accept_encoding(value: &str) -> bool {
@@ -1127,11 +1127,11 @@ fn vary_contains_accept_encoding(value: &str) -> bool {
     })
 }
 
-fn build_encoded_headers(
+fn build_encoded_header_map(
     raw_headers: &[(axum::http::HeaderName, axum::http::HeaderValue)],
     encoding: &'static str,
     encoded_len: usize,
-) -> Vec<(axum::http::HeaderName, axum::http::HeaderValue)> {
+) -> axum::http::HeaderMap {
     let mut encoded = Vec::with_capacity(raw_headers.len() + 3);
     let mut has_vary_ae = false;
     let mut saw_vary = false;
@@ -1181,28 +1181,34 @@ fn build_encoded_headers(
         axum::http::header::CONTENT_LENGTH,
         axum::http::HeaderValue::from(encoded_len),
     ));
-    encoded
+    let mut map = axum::http::HeaderMap::with_capacity(encoded.len());
+    for (name, value) in encoded {
+        map.append(name, value);
+    }
+    map
 }
 
 fn build_prebuilt_page_headers(cached: &wprs_cache::CachedHttpResponse) -> PrebuiltPageHeaders {
     let status = StatusCode::from_u16(cached.status).unwrap_or(StatusCode::OK);
-    let mut raw_headers = Vec::with_capacity(cached.headers.len());
+    let mut raw_pairs = Vec::with_capacity(cached.headers.len());
+    let mut raw_headers = axum::http::HeaderMap::with_capacity(cached.headers.len());
     for (name, value) in cached.headers.iter() {
         if let (Ok(hname), Ok(hval)) = (
             axum::http::HeaderName::from_bytes(name.as_bytes()),
             axum::http::HeaderValue::from_str(value),
         ) {
-            raw_headers.push((hname, hval));
+            raw_headers.append(hname.clone(), hval.clone());
+            raw_pairs.push((hname, hval));
         }
     }
     let gzip_headers = cached
         .gzip
         .as_ref()
-        .map(|gz| build_encoded_headers(&raw_headers, "gzip", gz.len()));
+        .map(|gz| build_encoded_header_map(&raw_pairs, "gzip", gz.len()));
     let br_headers = cached
         .brotli
         .as_ref()
-        .map(|br| build_encoded_headers(&raw_headers, "br", br.len()));
+        .map(|br| build_encoded_header_map(&raw_pairs, "br", br.len()));
     PrebuiltPageHeaders {
         status,
         raw_headers,
@@ -1254,7 +1260,7 @@ fn build_cached_page_response(
         .get_or_init_prebuilt(|| build_prebuilt_page_headers(cached))
         .expect("prebuilt page headers type");
     let encoding = accepted.choose(cached.brotli.is_some(), cached.gzip.is_some());
-    let (body, header_list) = match encoding {
+    let (body, header_map) = match encoding {
         wprs_cache::ContentEncoding::Brotli
             if cached.brotli.is_some() && prebuilt.br_headers.is_some() =>
         {
@@ -1263,7 +1269,7 @@ fn build_cached_page_response(
             } else {
                 axum::body::Body::from(cached.brotli.as_ref().unwrap().clone())
             };
-            (body, prebuilt.br_headers.as_deref().unwrap())
+            (body, prebuilt.br_headers.as_ref().unwrap())
         }
         wprs_cache::ContentEncoding::Gzip
             if cached.gzip.is_some() && prebuilt.gzip_headers.is_some() =>
@@ -1273,7 +1279,7 @@ fn build_cached_page_response(
             } else {
                 axum::body::Body::from(cached.gzip.as_ref().unwrap().clone())
             };
-            (body, prebuilt.gzip_headers.as_deref().unwrap())
+            (body, prebuilt.gzip_headers.as_ref().unwrap())
         }
         _ => {
             let body = if head {
@@ -1281,18 +1287,14 @@ fn build_cached_page_response(
             } else {
                 axum::body::Body::from(cached.body.clone())
             };
-            (body, prebuilt.raw_headers.as_slice())
+            (body, &prebuilt.raw_headers)
         }
     };
     let mut response = axum::response::Response::new(body);
     *response.status_mut() = prebuilt.status;
-    let headers_mut = response.headers_mut();
-    headers_mut.reserve(header_list.len() + usize::from(include_sql_zero));
-    for (name, value) in header_list {
-        headers_mut.append(name.clone(), value.clone());
-    }
+    *response.headers_mut() = header_map.clone();
     if include_sql_zero {
-        headers_mut.insert(
+        response.headers_mut().insert(
             axum::http::HeaderName::from_static("x-wprs-sql-count"),
             axum::http::HeaderValue::from_static("0"),
         );
@@ -1343,7 +1345,7 @@ fn build_dynamic_response(
                 wprs_cache::ContentEncoding::Brotli => {
                     wprs_cache::page_cache::brotli_compress_bytes(
                         &body,
-                        wprs_cache::page_cache::PAGE_CACHE_BROTLI_QUALITY,
+                        wprs_cache::page_cache::DYNAMIC_BROTLI_QUALITY,
                     )
                     .map(|b| (b, "br"))
                 }
@@ -1687,10 +1689,12 @@ async fn entry_point(boot: &Arc<Boot>, request: Request) -> impl IntoResponse {
     // HEAD runs as GET for WordPress controllers and sends headers only:
     // template-loader.php exits on HEAD (exit_on_http_head) and the REST server
     // matches HEAD to GET routes and drops the body.
-    let method = if head {
-        "GET".to_string()
+    let method: std::borrow::Cow<'static, str> = if head || raw_method == "GET" {
+        std::borrow::Cow::Borrowed("GET")
+    } else if raw_method == "POST" {
+        std::borrow::Cow::Borrowed("POST")
     } else {
-        raw_method.to_string()
+        std::borrow::Cow::Owned(raw_method.to_string())
     };
     let path = raw_path.to_string();
     let query = raw_query.to_string();
@@ -1764,9 +1768,13 @@ async fn entry_point(boot: &Arc<Boot>, request: Request) -> impl IntoResponse {
         .map(|value| value.as_bytes().to_vec());
 
     let max_body = boot.server_limits.max_body_bytes;
-    let body = match axum::body::to_bytes(request.into_body(), max_body).await {
-        Ok(body) => body.to_vec(),
-        Err(_) => return StatusCode::PAYLOAD_TOO_LARGE.into_response(),
+    let body = if head || raw_method == "GET" {
+        Vec::new()
+    } else {
+        match axum::body::to_bytes(request.into_body(), max_body).await {
+            Ok(body) => body.to_vec(),
+            Err(_) => return StatusCode::PAYLOAD_TOO_LARGE.into_response(),
+        }
     };
     let (sender, receiver) = tokio::sync::oneshot::channel();
     let state = Arc::clone(boot);
@@ -1780,7 +1788,7 @@ async fn entry_point(boot: &Arc<Boot>, request: Request) -> impl IntoResponse {
                 )
                     .into_response()
             };
-            let asset_method = if head { "HEAD" } else { method.as_str() };
+            let asset_method = if head { "HEAD" } else { method.as_ref() };
             if let Some(response) = assets::serve_with_cache(
                 &state.asset_root,
                 Some(&state.asset_cache),
@@ -2673,11 +2681,19 @@ fn boot(
     } else {
         database
     };
+    let asset_revalidation = if shared_cache.is_some() || page_cache.is_some() {
+        std::time::Duration::from_secs(2)
+    } else {
+        std::time::Duration::ZERO
+    };
     let boot = Arc::new(Boot {
         mail: Arc::new(config.mail.clone()),
         multisite: config.multisite_config(),
         asset_root: asset_root.to_path_buf(),
-        asset_cache: Arc::new(assets::AssetCache::new(asset_root)),
+        asset_cache: Arc::new(assets::AssetCache::with_revalidation(
+            asset_root,
+            asset_revalidation,
+        )),
         js_bundles: Arc::new(js_bundle::JsBundleCache::new()),
         secrets,
         unported_login_constant,

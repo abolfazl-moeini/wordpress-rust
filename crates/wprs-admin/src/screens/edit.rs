@@ -1917,14 +1917,8 @@ fn row(
             Some(holder) => {
                 let avatar = wprs_theme::comments::get_user_avatar(ctx, holder, 18, b"", b"")
                     .map_err(|e| e.to_string())?;
-                let name = ctx
-                    .query_column(&format!(
-                        "SELECT display_name FROM {}users WHERE ID = {holder}",
-                        ctx.table_prefix()
-                    ))
+                let name = wprs_query::cache::get_user_field(ctx, holder, "display_name")
                     .map_err(|e| e.to_string())?
-                    .into_iter()
-                    .next()
                     .unwrap_or_default();
                 let text = esc_html(ctx, &[name.as_slice(), b" is currently editing"].concat())?;
                 (lossy(&avatar), text)
@@ -2140,17 +2134,9 @@ fn row(
     }
     out.push_str("</th>");
     // Author.
-    let author_name = wprs_query::QueryContext::query_column(
-        ctx,
-        &format!(
-            "SELECT display_name FROM {}users WHERE ID = {author} LIMIT 1",
-            ctx.table_prefix()
-        ),
-    )
-    .map_err(|e| e.to_string())?
-    .into_iter()
-    .next()
-    .unwrap_or_default();
+    let author_name = wprs_query::cache::get_user_field(ctx, author, "display_name")
+        .map_err(|e| e.to_string())?
+        .unwrap_or_default();
     if table.post_type == "wp_block" {
         // No author column; the pattern categories column instead.
         out.push_str("<td class='taxonomy-wp_pattern_category column-taxonomy-wp_pattern_category' data-colname=\"Pattern Categories\">");
@@ -2564,9 +2550,12 @@ pub(crate) fn render(ctx: &mut Ctx, admin: &mut Admin, table: &ListTable) -> Res
         let now = wprs_theme::date::site_datetime(ctx, &local.to_rfc3339())
             .map_err(|e| e.to_string())?
             .naive_local();
-        if table.post_type == "post" && !table.posts.is_empty() {
+        if !table.posts.is_empty() {
             let batch: Vec<Row> = table.posts.iter().map(|(p, _)| p.clone()).collect();
-            wprs_feeds::terms::prime_post_terms(ctx, &batch).map_err(|e| e.to_string())?;
+            wprs_query::cache::update_post_author_caches(ctx, &batch).map_err(|e| e.to_string())?;
+            if table.post_type == "post" {
+                wprs_feeds::terms::prime_post_terms(ctx, &batch).map_err(|e| e.to_string())?;
+            }
         }
         let mut cap_cache = PostCapCache::new(ctx)?;
         for (post, level) in table.posts.clone() {
