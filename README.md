@@ -16,6 +16,12 @@ WordPress Rust (`wprs`) is a native Rust reimplementation of WordPress 7.1.4 cor
 
 Measured on an Apple M1 Pro (10 cores, 16 GiB RAM) against an identical 10,000-post, 50,000-comment, 2,000-term, 1,000-user MySQL 8.0 database using Twenty Twenty-Five and `/%postname%/` permalinks. Both stacks ran 10 workers; PHP 8.3.20 ran with OPcache, 64M tracing JIT, and PCRE JIT (`validate_timestamps=0`).
 
+`wprs` is benchmarked in three modes that correspond to standard WordPress setups (all built into the single binary):
+
+- **No cache (`raw`)** — every request queries MySQL and renders fresh HTML/JSON from scratch, like stock WordPress with no caching plugin.
+- **Object cache (`shared`)** — keeps WordPress options, posts, users, and queries in `wprs`'s built-in in-memory cache (`[cache] shared = true`), equivalent to adding Redis or Memcached while still rendering every page dynamically.
+- **Full page cache (`prod`)** — serves pre-rendered, Brotli-compressed HTML/JSON from memory (`[cache] page_cache = true`), equivalent to WP Rocket, Varnish, or Nginx FastCGI cache, with automatic invalidation whenever content changes.
+
 ![Dynamic rendering throughput: wprs vs PHP 8.3](docs/perf/charts/throughput-dynamic-vs-php.png)
 
 ![Full-stack throughput with coherent page cache and Brotli](docs/perf/charts/throughput-fullstack.png)
