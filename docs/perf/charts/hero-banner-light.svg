@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="200" viewBox="0 0 880 200" role="img" aria-label="WordPress Rust (wprs)">
+  <defs>
+    <linearGradient id="bg-light" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#f3f6fb"/>
+    </linearGradient>
+    <linearGradient id="accent-light" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#0969da"/>
+      <stop offset="100%" stop-color="#8250df"/>
+    </linearGradient>
+  </defs>
+  <rect x="0.5" y="0.5" width="879" height="199" rx="14" fill="url(#bg-light)" stroke="#d0d7de"/>
+  <rect x="0.5" y="0.5" width="879" height="4" rx="2" fill="url(#accent-light)"/>
+
+  <!-- Emblem -->
+  <rect x="36" y="34" width="56" height="56" rx="14" fill="url(#accent-light)"/>
+  <text x="64" y="70" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="24" font-weight="800" fill="#ffffff">WP</text>
+
+  <!-- Title & Tagline -->
+  <text x="110" y="59" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="28" font-weight="800" letter-spacing="-0.5" fill="#1f2328">WordPress Rust</text>
+  <rect x="332" y="37" width="66" height="24" rx="12" fill="#ffffff" stroke="#d0d7de"/>
+  <text x="365" y="53" text-anchor="middle" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="12.5" font-weight="700" fill="#0969da">wprs</text>
+  <text x="110" y="84" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="14.5" fill="#59636e">Native Rust reimplementation of WordPress 7.1.4 · Zero PHP runtime · Single binary</text>
+
+  <!-- 4 Stat Cards -->
+  <g transform="translate(36, 114)">
+    <rect x="0" y="0" width="194" height="62" rx="9" fill="#ffffff" stroke="#d0d7de"/>
+    <text x="14" y="25" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="18" font-weight="800" fill="#1a7f37">178k req/s</text>
+    <text x="14" y="46" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11.5" fill="#59636e">Coherent PageCache + Brotli</text>
+
+    <rect x="204" y="0" width="194" height="62" rx="9" fill="#ffffff" stroke="#d0d7de"/>
+    <text x="218" y="25" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="18" font-weight="800" fill="#0969da">3.6× – 53×</text>
+    <text x="218" y="46" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11.5" fill="#59636e">Faster dynamic rendering</text>
+
+    <rect x="408" y="0" width="194" height="62" rx="9" fill="#ffffff" stroke="#d0d7de"/>
+    <text x="422" y="25" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="18" font-weight="800" fill="#1a7f37">70.6 MiB</text>
+    <text x="422" y="46" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11.5" fill="#59636e">9.7× less RAM · 46 ms boot</text>
+
+    <rect x="612" y="0" width="196" height="62" rx="9" fill="#ffffff" stroke="#d0d7de"/>
+    <text x="626" y="25" font-family="ui-monospace,SFMono-Regular,'SF Mono',Menlo,Consolas,monospace" font-size="18" font-weight="800" fill="#8250df">Drop-in DB</text>
+    <text x="626" y="46" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="11.5" fill="#59636e">MySQL 8 / MariaDB 10.6+</text>
+  </g>
+</svg>
