@@ -46,6 +46,7 @@ LISTEN_ADDR="127.0.0.1:8080"
 MULTISITE=0
 SUBDOMAINS=0
 ENABLE_CADDY=0
+INSTALL_MARIADB=0
 SKIP_DB_INSTALL=0
 SKIP_SYSTEMD=0
 FORCE_CONFIG=0
@@ -86,6 +87,7 @@ Runtime & system options:
   --bin-dir <dir>        Binary install directory (default: /usr/local/bin)
   --log-dir <dir>        Log directory (default: /var/log/wprs)
   --listen <addr:port>   Internal HTTP listen address (default: 127.0.0.1:8080)
+  --install-mariadb      Install local MariaDB and provision the database & user automatically
   --enable-caddy         Configure & reload Caddy for automatic Let's Encrypt HTTPS
   --skip-db-install      Skip running `wprs install` (keep existing DB or use web installer)
   --skip-systemd         Do not install or start the systemd service
@@ -314,6 +316,10 @@ while [[ $# -gt 0 ]]; do
             ENABLE_CADDY=1
             shift
             ;;
+        --install-mariadb)
+            INSTALL_MARIADB=1
+            shift
+            ;;
         --skip-db-install)
             SKIP_DB_INSTALL=1
             shift
@@ -370,13 +376,18 @@ if [[ "${NON_INTERACTIVE}" -eq 0 && "${DRY_RUN}" -eq 0 && -t 0 ]]; then
         read -r -p "Admin email [${local_default_email}]: " ADMIN_EMAIL
         ADMIN_EMAIL="${ADMIN_EMAIL:-${local_default_email}}"
     fi
-    if [[ -z "${DB_PASS}" ]]; then
+    if [[ -z "${DB_PASS}" && "${INSTALL_MARIADB}" -eq 0 ]]; then
         read -r -s -p "MySQL password for user '${DB_USER}' (database '${DB_NAME}'): " DB_PASS
         printf '\n'
     fi
 else
     DOMAIN="${DOMAIN:-localhost}"
     ADMIN_EMAIL="${ADMIN_EMAIL:-admin@${DOMAIN}}"
+fi
+
+if [[ "${INSTALL_MARIADB}" -eq 1 && -z "${DB_PASS}" ]]; then
+    DB_PASS="$(generate_secret | cut -c1-32)"
+    log "Generated strong random MariaDB password for '${DB_USER}' (stored in ${INSTALL_DIR}/wprs.toml)"
 fi
 
 if [[ "${DOMAIN}" == "localhost" || "${DOMAIN}" == "127.0.0.1" ]]; then
@@ -398,6 +409,7 @@ log "Install dir: ${INSTALL_DIR}"
 log "Binary path: ${BIN_DIR}/wprs"
 log "Database:    ${DB_USER}@${DB_HOST}:${DB_PORT}/${DB_NAME} (prefix: ${DB_PREFIX})"
 log "Multisite:   $([[ "${MULTISITE}" -eq 1 ]] && echo "yes (subdomains=${SUBDOMAINS})" || echo "no")"
+log "MariaDB:     $([[ "${INSTALL_MARIADB}" -eq 1 ]] && echo "auto-install & provision" || echo "external")"
 log "Caddy HTTPS: $([[ "${ENABLE_CADDY}" -eq 1 ]] && echo "yes" || echo "no")"
 if [[ "${DRY_RUN}" -eq 1 ]]; then
     log "Mode:        DRY RUN (no files or services will be modified)"
@@ -882,7 +894,76 @@ EOF
     log "Caddy configured for automatic HTTPS on ${DOMAIN}"
 }
 
+install_and_provision_mariadb() {
+    if [[ "${INSTALL_MARIADB}" -eq 0 ]]; then
+        return
+    fi
+
+    if [[ ! "${DB_NAME}" =~ ^[A-Za-z0-9_]+$ ]]; then
+        die "--install-mariadb requires --db-name to contain only letters, digits, and underscores (got: ${DB_NAME})"
+    fi
+    if [[ ! "${DB_USER}" =~ ^[A-Za-z0-9_]+$ ]]; then
+        die "--install-mariadb requires --db-user to contain only letters, digits, and underscores (got: ${DB_USER})"
+    fi
+
+    if [[ "${DRY_RUN}" -eq 1 ]]; then
+        log "[dry-run] Would install mariadb-server via system package manager (${DISTRO}) and enable mariadb service"
+        log "[dry-run] Would provision database '${DB_NAME}' (utf8mb4_unicode_520_ci) and user '${DB_USER}'@'127.0.0.1' / 'localhost'"
+        return
+    fi
+
+    if [[ "${OS_NAME}" != "linux" ]]; then
+        die "--install-mariadb is supported on Linux servers; on macOS run: brew install mariadb && brew services start mariadb"
+    fi
+
+    if ! command -v mariadbd >/dev/null 2>&1 && ! command -v mysqld >/dev/null 2>&1; then
+        log "Installing MariaDB server (${DISTRO})..."
+        if command -v apt-get >/dev/null 2>&1; then
+            DEBIAN_FRONTEND=noninteractive apt-get update -qq
+            DEBIAN_FRONTEND=noninteractive apt-get install -y -qq mariadb-server mariadb-client
+        elif command -v dnf >/dev/null 2>&1; then
+            dnf install -y -q mariadb-server mariadb
+        elif command -v apk >/dev/null 2>&1; then
+            apk add --no-cache mariadb mariadb-client
+            /etc/init.d/mariadb setup || true
+        else
+            die "Unsupported package manager for --install-mariadb; install MariaDB/MySQL manually first."
+        fi
+    fi
+
+    if command -v systemctl >/dev/null 2>&1; then
+        systemctl enable --now mariadb || systemctl enable --now mysql
+    elif command -v rc-service >/dev/null 2>&1; then
+        rc-service mariadb start || true
+    fi
+
+    local sql_cli=""
+    if command -v mariadb >/dev/null 2>&1; then
+        sql_cli="mariadb"
+    elif command -v mysql >/dev/null 2>&1; then
+        sql_cli="mysql"
+    else
+        die "MariaDB client not found after installation"
+    fi
+
+    local escaped_pass="${DB_PASS//\\/\\\\}"
+    escaped_pass="${escaped_pass//\'/\'\'}"
+    log "Provisioning MariaDB database '${DB_NAME}' and user '${DB_USER}'..."
+    "${sql_cli}" <<SQL
+CREATE DATABASE IF NOT EXISTS \`${DB_NAME}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_520_ci;
+CREATE USER IF NOT EXISTS '${DB_USER}'@'127.0.0.1' IDENTIFIED BY '${escaped_pass}';
+ALTER USER '${DB_USER}'@'127.0.0.1' IDENTIFIED BY '${escaped_pass}';
+GRANT ALL PRIVILEGES ON \`${DB_NAME}\`.* TO '${DB_USER}'@'127.0.0.1';
+CREATE USER IF NOT EXISTS '${DB_USER}'@'localhost' IDENTIFIED BY '${escaped_pass}';
+ALTER USER '${DB_USER}'@'localhost' IDENTIFIED BY '${escaped_pass}';
+GRANT ALL PRIVILEGES ON \`${DB_NAME}\`.* TO '${DB_USER}'@'localhost';
+FLUSH PRIVILEGES;
+SQL
+    log "MariaDB database '${DB_NAME}' ready."
+}
+
 resolve_and_fetch_tarball
+install_and_provision_mariadb
 create_system_user
 install_bundle_files
 write_production_config

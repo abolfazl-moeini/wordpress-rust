@@ -31,7 +31,22 @@ Works out of the box on Ubuntu, Debian, Rocky/AlmaLinux, Alpine, and macOS—no 
 - **Caddy** (recommended for automatic Let's Encrypt HTTPS) or **Nginx**
 - `curl`, `tar`, `openssl`, and `sha256sum`
 
-### Step 1: Create the MySQL Database & User
+### Option A: Brand-New Blank Linux VPS (Zero Manual DB Setup)
+
+Pass `--install-mariadb` to let `install.sh` automatically install & start MariaDB, generate a strong random database password (unless you pass `--db-pass`), create the UTF8MB4 database & user, write `/srv/wprs/wprs.toml` (`0600`), initialize WordPress, enable `systemd`, and configure Caddy auto-HTTPS in one command:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/cullenwebber/wordpress-rust/main/deploy/install.sh \
+  | sudo bash -s -- \
+      --domain example.com \
+      --email you@example.com \
+      --install-mariadb \
+      --enable-caddy
+```
+
+### Option B: Bring Your Own MySQL 8.0+ / MariaDB 10.6+
+
+#### Step 1: Create the MySQL Database & User
 
 ```sql
 CREATE DATABASE wprs CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_520_ci;
@@ -40,7 +55,7 @@ GRANT ALL PRIVILEGES ON wprs.* TO 'wprs'@'127.0.0.1';
 FLUSH PRIVILEGES;
 ```
 
-### Step 2: Run the One-Command Installer
+#### Step 2: Run the Installer
 
 **From the latest GitHub Release (SHA-256 verified automatically):**
 
@@ -49,6 +64,9 @@ curl -fsSL https://raw.githubusercontent.com/cullenwebber/wordpress-rust/main/de
   | sudo bash -s -- \
       --domain example.com \
       --email you@example.com \
+      --db-host 127.0.0.1 \
+      --db-name wprs \
+      --db-user wprs \
       --db-pass 'CHANGE_ME_STRONG_DB_PASSWORD' \
       --enable-caddy
 ```
@@ -67,7 +85,7 @@ sudo ./deploy/install.sh \
 **Preview every step safely with `--dry-run`:**
 
 ```bash
-./deploy/install.sh --dry-run --domain example.com --db-pass testpass --enable-caddy
+./deploy/install.sh --dry-run --domain example.com --install-mariadb --enable-caddy
 ```
 
 ### What `install.sh` Does

@@ -87,12 +87,14 @@ sudo ./deploy/install.sh --tarball ./dist/wprs-0.1.0-linux-x86_64.tar.gz \
 ./deploy/deploy-vps.sh user@my-server.com --domain example.com
 ```
 
-Or install straight from a GitHub Release on your VPS with one command:
+Or install everything on a **brand-new blank Linux VPS** in one command (auto-installs MariaDB, creates the database & credentials, installs `wprs` + assets, sets up `systemd`, and enables Caddy auto-HTTPS):
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/cullenwebber/wordpress-rust/main/deploy/install.sh \
-  | sudo bash -s -- --domain example.com --db-pass 'STRONG_DB_PASSWORD' --enable-caddy
+  | sudo bash -s -- --domain example.com --install-mariadb --enable-caddy
 ```
+
+Already have a MySQL/MariaDB database? Omit `--install-mariadb` and pass `--db-host`, `--db-name`, `--db-user`, and `--db-pass` instead.
 
 Prefer containers? [deploy/docker-compose.yml](deploy/docker-compose.yml) runs `wprs` + MySQL 8.0 out of the box.
 
