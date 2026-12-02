@@ -4,16 +4,12 @@ A single-binary Rust reimplementation of WordPress 7.1.4 core under GPLv2-or-lat
 
 [Benchmarks](#benchmarks) · [Install](#install) · [Configuration](#configuration) · [Deploy Guide](docs/DEPLOY.md) · [Spec](SPEC.md)
 
----
-
 ## Summary
 
 - **3.6× – 15× faster raw uncached** than PHP 8.3 (OPcache + 64M tracing JIT) hitting MySQL on every request.
 - **8× – 66× faster dynamic rendering** with the built-in shared object cache (0-SQL warm reads, 53× faster Gutenberg editor).
 - **143k – 178k req/s** with the coherent full-page cache and pre-compressed Brotli/Gzip (`0.02 ms` p50, automatic write invalidation).
 - **70.6 MiB peak RSS** vs 686 MiB for 10 PHP workers (9.7× less memory), **46 ms** cold start, **24× faster** WP-CLI (`wprs wp`).
-
----
 
 ## Benchmarks
 
@@ -60,8 +56,6 @@ Apple M1 Pro (10 cores, 16 GiB RAM), identical 10,000-post / 50,000-comment / 2,
 
 </details>
 
----
-
 ## Install
 
 ### Linux VPS (no Docker)
@@ -100,8 +94,6 @@ Site: `http://127.0.0.1:8080/` · Admin: `http://127.0.0.1:8080/wp-admin/` · He
 cd deploy && docker compose up -d
 ```
 
----
-
 ## Configuration
 
 `wprs` uses TOML instead of `wp-config.php` ([deploy/wprs.toml.prod.example](deploy/wprs.toml.prod.example)):
@@ -115,8 +107,6 @@ page_cache = true            # Coherent anonymous page cache + single-flight
 compression = true           # Pre-compressed Brotli & Gzip
 bundle_admin_scripts = true  # Bundles wp-admin/Gutenberg JS into immutable files
 ```
-
----
 
 ## What's included
 
