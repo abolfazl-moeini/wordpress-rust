@@ -145,19 +145,61 @@ fn wordpress_version(ctx: &mut Ctx) -> Result<Json> {
 }
 
 fn plugin_version(ctx: &mut Ctx) -> Result<Json> {
-    // No plugins are installed (docs/DEVIATIONS.md, "No PHP plugins are
-    // installed"); an active plugin cannot run.
-    if option(ctx, "active_plugins")?.to_bool() {
-        return unsupported("active plugins");
+    let installed = ctx.installed_plugins();
+    let active_list: Vec<String> = match option(ctx, "active_plugins")? {
+        Value::Array(a) => a
+            .iter()
+            .filter_map(|(_, v)| match v {
+                Value::String(b) if !b.is_empty() => Some(lossy(b)),
+                _ => None,
+            })
+            .collect(),
+        other if other.to_bool() => return unsupported("active plugins"),
+        _ => Vec::new(),
+    };
+    let mut plugins_active: usize = 0;
+    for file in &active_list {
+        if installed.iter().any(|p| p.file == file.as_str()) {
+            plugins_active += 1;
+        } else {
+            // Unported PHP plugin listed in active_plugins (cannot run).
+            return unsupported("active plugins");
+        }
     }
+    let plugins_inactive = installed.len().saturating_sub(plugins_active);
+    let mut description = String::from(
+        "<p>Plugins extend your site&#8217;s functionality with things like contact forms, ecommerce and much more. That means they have deep access to your site, so it&#8217;s vital to keep them up to date.</p>",
+    );
+    match plugins_active {
+        0 => description.push_str("<p>Your site does not have any active plugins.</p>"),
+        1 => description.push_str("<p>Your site has 1 active plugin, and it is up to date.</p>"),
+        n => description.push_str(&format!(
+            "<p>Your site has {n} active plugins, and they are all up to date.</p>"
+        )),
+    }
+    let (label, status) = if plugins_inactive > 0 {
+        let inactive_line = if plugins_inactive == 1 {
+            "<p>Your site has 1 inactive plugin. Inactive plugins are tempting targets for attackers. If you are not going to use this plugin, you should consider removing it.</p>".to_string()
+        } else {
+            format!(
+                "<p>Your site has {plugins_inactive} inactive plugins. Inactive plugins are tempting targets for attackers. If you are not going to use these plugins, you should consider removing them.</p>"
+            )
+        };
+        description.push_str(&inactive_line);
+        ("You should remove inactive plugins", "recommended")
+    } else {
+        ("Your plugins are all up to date", "good")
+    };
     let manage = admin_link(ctx, "plugins.php")?;
     Ok(result(
         "plugin_version",
-        "Your plugins are all up to date",
-        "good",
+        label,
+        status,
         "Security",
-        "<p>Plugins extend your site&#8217;s functionality with things like contact forms, ecommerce and much more. That means they have deep access to your site, so it&#8217;s vital to keep them up to date.</p><p>Your site does not have any active plugins.</p>".into(),
-        Some(format!("<p><a href=\"{manage}\">Manage your plugins</a></p>")),
+        description,
+        Some(format!(
+            "<p><a href=\"{manage}\">Manage your plugins</a></p>"
+        )),
     ))
 }
 
