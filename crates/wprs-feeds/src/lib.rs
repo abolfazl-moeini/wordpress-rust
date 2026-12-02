@@ -176,6 +176,20 @@ pub trait FeedContext:
     fn playlist_shortcode(&mut self, _attr: &PhpArray) -> Option<Result<Vec<u8>, FeedError>> {
         None
     }
+    /// Whether any active compiled-in plugin registered shortcodes.
+    fn has_plugin_shortcodes(&self) -> bool {
+        false
+    }
+    /// Dispatch a shortcode registered by an active compiled-in plugin; None
+    /// means no plugin registered `tag`.
+    fn plugin_shortcode(
+        &mut self,
+        _tag: &[u8],
+        _attr: &PhpArray,
+        _content: Option<&[u8]>,
+    ) -> Option<Result<Vec<u8>, FeedError>> {
+        None
+    }
     /// WP_HTTP_BLOCK_EXTERNAL: requests to other hosts fail with
     /// WP_Http::block_request()'s error. wprs has no HTTP client, so code
     /// that would fetch refuses unless this is set.

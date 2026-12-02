@@ -459,12 +459,15 @@ fn do_shortcode_tag<C: FeedContext>(
         b"embed" => Vec::new(),
         b"audio" => audio_shortcode(ctx, &atts, content, state)?.unwrap_or_default(),
         b"video" => video_shortcode(ctx, &atts, content, state)?.unwrap_or_default(),
-        _ => {
-            return unsupported(format!(
-                "[{}] shortcode callback",
-                String::from_utf8_lossy(tag)
-            ));
-        }
+        _ => match ctx.plugin_shortcode(tag, &atts, content) {
+            Some(rendered) => rendered?,
+            None => {
+                return unsupported(format!(
+                    "[{}] shortcode callback",
+                    String::from_utf8_lossy(tag)
+                ));
+            }
+        },
     };
     let output = [group(input, g, 1), &rendered, group(input, g, 6)].concat();
     callback_output(&apply_filters(
@@ -725,7 +728,10 @@ fn do_shortcode_inner<C: FeedContext>(
     if !input.contains(&b'[') {
         return Ok(input.to_vec());
     }
-    let tags = present(ctx, input)?;
+    let tags = match state.as_deref() {
+        Some(s) => tags_present(input, s.registry.names())?,
+        None => present(ctx, input)?,
+    };
     if tags.is_empty() {
         return Ok(input.to_vec());
     }

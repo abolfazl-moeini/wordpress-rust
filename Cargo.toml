@@ -24,6 +24,7 @@ members = [
     "crates/wprs-theme",
     "crates/wprs-theme-macros",
     "extensions/plugins/hello-dolly",
+    "extensions/plugins/wprs-cf",
     "extensions/themes/twentytwentyone",
 ]
 default-members = ["crates/wprs"]

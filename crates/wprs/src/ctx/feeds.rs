@@ -86,6 +86,23 @@ impl wprs_feeds::FeedContext for Ctx {
             }),
         )
     }
+    fn has_plugin_shortcodes(&self) -> bool {
+        !self.plugin_extensions.shortcodes.is_empty()
+    }
+    fn plugin_shortcode(
+        &mut self,
+        tag: &[u8],
+        attr: &wprs_php::PhpArray,
+        content: Option<&[u8]>,
+    ) -> Option<Result<Vec<u8>, wprs_feeds::FeedError>> {
+        if self.plugin_extensions.shortcodes.is_empty() {
+            return None;
+        }
+        let tag_str = std::str::from_utf8(tag).ok()?;
+        let reg = self.plugin_extensions.find_shortcode(tag_str)?;
+        let rendered = (reg.callback)(self, attr, content, tag_str);
+        Some(Ok(rendered.into_bytes()))
+    }
     fn block_external_http(&self) -> bool {
         self.block_external_http
     }

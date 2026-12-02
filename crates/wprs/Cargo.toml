@@ -56,4 +56,5 @@ wprs-theme = { path = "../wprs-theme" }
 wprs-i18n = { path = "../wprs-i18n" }
 wprs-sdk = { path = "../wprs-sdk" }
 wprs-plugin-hello-dolly = { path = "../../extensions/plugins/hello-dolly" }
+wprs-plugin-cf = { path = "../../extensions/plugins/wprs-cf" }
 wprs-theme-twentytwentyone = { path = "../../extensions/themes/twentytwentyone" }

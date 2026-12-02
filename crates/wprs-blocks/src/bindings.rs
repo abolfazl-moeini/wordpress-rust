@@ -53,13 +53,14 @@ fn supported_attributes<C: RenderContext>(
     })
 }
 
-/// The registered sources: core's four (registered on init) plus those of
-/// the active theme's functions.php.
+/// The registered sources: core's four (registered on init), active plugins,
+/// and those of the active theme's functions.php.
 enum Source {
     PatternOverrides,
     PostMeta,
     PostData,
     TermData,
+    Plugin,
     Theme,
 }
 
@@ -152,10 +153,13 @@ pub(crate) fn process<C: RenderContext>(
             b"core/post-data" => Source::PostData,
             b"core/term-data" => Source::TermData,
             other => {
-                if !ctx.theme_block_bindings_source(other)? {
+                if ctx.plugin_block_bindings_source(other)? {
+                    Source::Plugin
+                } else if ctx.theme_block_bindings_source(other)? {
+                    Source::Theme
+                } else {
                     continue;
                 }
-                Source::Theme
             }
         };
         let args = match binding.get(&key("args")) {
@@ -180,6 +184,7 @@ pub(crate) fn process<C: RenderContext>(
                 }
                 None => None,
             },
+            Source::Plugin => ctx.plugin_block_bindings_value(name, &args, context, attribute)?,
             Source::Theme => ctx.theme_block_bindings_value(name, &args, attribute)?,
         };
         // WP_Block_Bindings_Source::get_value filters every value.
@@ -780,5 +785,90 @@ mod tests {
         ] {
             assert!(fragment_tokens(html.as_bytes()).is_err(), "{html}");
         }
+    }
+
+    #[test]
+    fn plugin_block_binding_source_resolves_paragraph_and_button() {
+        use crate::render::{RenderContext, RenderError, RenderState, do_blocks};
+        use wprs_hooks::{HookContext, Hooks};
+
+        struct PluginBindingCtx {
+            hooks: Hooks<Self>,
+            render: RenderState,
+        }
+        impl HookContext for PluginBindingCtx {
+            fn hooks(&mut self) -> &mut Hooks<Self> {
+                &mut self.hooks
+            }
+        }
+        impl RenderContext for PluginBindingCtx {
+            fn render_state(&mut self) -> &mut RenderState {
+                &mut self.render
+            }
+            fn current_post(&self) -> Option<(i64, Vec<u8>)> {
+                Some((7, b"post".to_vec()))
+            }
+            fn render_dynamic_block(
+                &mut self,
+                _block: &crate::Block,
+                content: &[u8],
+            ) -> Result<Option<Vec<u8>>, RenderError> {
+                Ok(Some(content.to_vec()))
+            }
+            fn plugin_block_bindings_source(&mut self, name: &[u8]) -> Result<bool, RenderError> {
+                Ok(name == b"wprs-cf/field")
+            }
+            fn plugin_block_bindings_value(
+                &mut self,
+                name: &[u8],
+                args: &PhpArray,
+                context: &PhpArray,
+                attribute: &str,
+            ) -> Result<Option<Value>, RenderError> {
+                assert_eq!(name, b"wprs-cf/field");
+                assert_eq!(context.get(&key("postId")), Some(&Value::Int(7)));
+                let k = match args.get(&key("key")) {
+                    Some(Value::String(s)) => String::from_utf8_lossy(s).into_owned(),
+                    _ => return Ok(None),
+                };
+                Ok(match (k.as_str(), attribute) {
+                    ("subtitle", "content") => Some(Value::String(b"Bound Subtitle".to_vec())),
+                    ("cta", "url") => Some(Value::String(b"https://example.com/cta".to_vec())),
+                    ("cta", "text") => Some(Value::String(b"Go Now".to_vec())),
+                    _ => None,
+                })
+            }
+            fn kses_post(&mut self, data: &[u8]) -> Result<Vec<u8>, RenderError> {
+                Ok(data.to_vec())
+            }
+            fn set_html_attribute(
+                &mut self,
+                processor: &mut wprs_html::tag_processor::TagProcessor,
+                name: &[u8],
+                value: wprs_html::tag_processor::AttributeValue,
+            ) -> Result<bool, RenderError> {
+                Ok(processor.set_attribute(name, value))
+            }
+        }
+
+        let mut ctx = PluginBindingCtx {
+            hooks: Hooks::default(),
+            render: RenderState::default(),
+        };
+        let doc = br##"<!-- wp:paragraph {"metadata":{"bindings":{"content":{"source":"wprs-cf/field","args":{"key":"subtitle"}}}}} -->
+<p>Placeholder</p>
+<!-- /wp:paragraph -->
+<!-- wp:button {"metadata":{"bindings":{"url":{"source":"wprs-cf/field","args":{"key":"cta"}},"text":{"source":"wprs-cf/field","args":{"key":"cta"}}}}} -->
+<div class="wp-block-button"><a class="wp-block-button__link wp-element-button" href="#">Old</a></div>
+<!-- /wp:button -->"##;
+        let (html, has_blocks) = do_blocks(&mut ctx, doc).unwrap();
+        assert!(has_blocks);
+        let out = String::from_utf8(html).unwrap();
+        assert!(out.contains("<p>Bound Subtitle</p>"), "got: {out}");
+        assert!(
+            out.contains("href=\"https://example.com/cta\""),
+            "got: {out}"
+        );
+        assert!(out.contains(">Go Now</a>"), "got: {out}");
     }
 }

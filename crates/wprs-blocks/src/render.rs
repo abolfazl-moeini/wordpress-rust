@@ -77,6 +77,22 @@ pub trait RenderContext: HookContext {
     ) -> Result<Option<Vec<u8>>, RenderError> {
         Ok(None)
     }
+    /// Whether an active compiled-in plugin registered this block bindings source.
+    fn plugin_block_bindings_source(&mut self, _name: &[u8]) -> Result<bool, RenderError> {
+        Ok(false)
+    }
+    /// The get_value_callback of a source an active plugin registers
+    /// (`plugin_block_bindings_source` returned true for `name`), called with
+    /// the binding's args, block context (`postId`/`postType`), and bound attribute.
+    fn plugin_block_bindings_value(
+        &mut self,
+        _name: &[u8],
+        _args: &PhpArray,
+        _context: &PhpArray,
+        _attribute: &str,
+    ) -> Result<Option<Value>, RenderError> {
+        Ok(None)
+    }
     /// Whether the active theme's functions.php registers this block
     /// bindings source (core's four are registered by core).
     fn theme_block_bindings_source(&mut self, _name: &[u8]) -> Result<bool, RenderError> {

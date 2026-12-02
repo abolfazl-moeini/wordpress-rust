@@ -2087,6 +2087,7 @@ pub(crate) fn create<C: RestContext + 'static>(
     if let Err(error) = after_insert(ctx, ty, id, args, true)? {
         return Ok(Err(error));
     }
+    ctx.plugin_rest_update_post_fields(id, ty.name, args)?;
     let mut response = posts::written_response(ctx, ty, id)?;
     response.status = 201;
     response.header(
@@ -2143,6 +2144,7 @@ pub(crate) fn update<C: RestContext + 'static>(
     if let Err(error) = after_insert(ctx, ty, id, args, false)? {
         return Ok(Err(error));
     }
+    ctx.plugin_rest_update_post_fields(id, ty.name, args)?;
     // wp_after_insert_post( $post, true, $post_before ).
     after_insert_revision(ctx, id)?;
     Ok(Ok(posts::written_response(ctx, ty, id)?))

@@ -709,6 +709,7 @@ struct Ctx {
     hooks: wprs_hooks::Hooks<Self>,
     plugins: Arc<wprs_sdk::PluginRegistry<Self>>,
     loaded_plugin_files: Vec<String>,
+    plugin_extensions: wprs_sdk::ExtensionRegistry<Self>,
     admin_plugin_head: String,
     admin_plugin_notices: String,
     cache: wprs_cache::ObjectCache,
@@ -799,6 +800,7 @@ impl Ctx {
             hooks: wprs_hooks::Hooks::default(),
             plugins: compiled_plugins(),
             loaded_plugin_files: Vec::new(),
+            plugin_extensions: wprs_sdk::ExtensionRegistry::new(),
             admin_plugin_head: String::new(),
             admin_plugin_notices: String::new(),
             cache: wprs_cache::ObjectCache::default(),
@@ -2159,6 +2161,9 @@ fn compiled_plugins() -> Arc<wprs_sdk::PluginRegistry<Ctx>> {
     registry
         .register(Arc::new(wprs_plugin_hello_dolly::HelloDollyPlugin))
         .expect("register stock Hello Dolly plugin");
+    registry
+        .register(Arc::new(wprs_plugin_cf::WprsCfPlugin))
+        .expect("register WPRS Custom Fields plugin");
     Arc::new(registry)
 }
 
@@ -2195,6 +2200,23 @@ impl Ctx {
     }
 }
 
+impl wprs_sdk::ExtensionContext for Ctx {
+    fn extensions(&mut self) -> &mut wprs_sdk::ExtensionRegistry<Self> {
+        &mut self.plugin_extensions
+    }
+
+    fn extensions_ref(&self) -> &wprs_sdk::ExtensionRegistry<Self> {
+        &self.plugin_extensions
+    }
+
+    fn on_register_shortcode(&mut self, tag: &str) {
+        let _ = self.feed.shortcodes.registry.add(
+            tag.as_bytes(),
+            wprs_php::Value::String(format!("wprs_plugin_shortcode_{tag}").into_bytes()),
+        );
+    }
+}
+
 impl wprs_plugin_hello_dolly::HelloDollyContext for Ctx {
     fn hello_dolly_user_locale(&mut self) -> String {
         if let Ok(loaded) = admin::page::admin_locale(self, self.current_user) {
@@ -2216,6 +2238,231 @@ impl wprs_plugin_hello_dolly::HelloDollyContext for Ctx {
 
     fn push_admin_notices_output(&mut self, html: &str) {
         self.admin_plugin_notices.push_str(html);
+    }
+}
+
+impl wprs_plugin_cf::WprsCfContext for Ctx {
+    fn cf_current_post_id(&mut self) -> Option<i64> {
+        self.feed
+            .post
+            .as_ref()
+            .map(wprs_query::wp_query::post_id)
+            .filter(|&id| id > 0)
+    }
+
+    fn cf_post_type(&mut self, post_id: i64) -> Option<String> {
+        if post_id <= 0 {
+            return None;
+        }
+        let p = wprs_query::QueryContext::table_prefix(self);
+        let rows = wprs_query::QueryContext::query_column(
+            self,
+            &format!("SELECT post_type FROM {p}posts WHERE ID = {post_id} LIMIT 1"),
+        )
+        .ok()?;
+        rows.into_iter()
+            .next()
+            .map(|b| String::from_utf8_lossy(&b).into_owned())
+    }
+
+    fn cf_page_template(&mut self, post_id: i64) -> String {
+        self.cf_get_post_meta(post_id, "_wp_page_template")
+            .unwrap_or_default()
+    }
+
+    fn cf_get_post_meta(&mut self, post_id: i64, key: &str) -> Option<String> {
+        if post_id <= 0 {
+            return None;
+        }
+        let p = wprs_query::QueryContext::table_prefix(self);
+        let esc_key = String::from_utf8_lossy(&wprs_db::esc_sql(key.as_bytes())).into_owned();
+        let rows = wprs_query::QueryContext::query_column(
+            self,
+            &format!(
+                "SELECT meta_value FROM {p}postmeta WHERE post_id = {post_id} AND meta_key = '{esc_key}' ORDER BY meta_id ASC LIMIT 1"
+            ),
+        )
+        .ok()?;
+        rows.into_iter()
+            .next()
+            .map(|b| String::from_utf8_lossy(&b).into_owned())
+    }
+
+    fn cf_update_post_meta(&mut self, post_id: i64, key: &str, value: &str) -> Result<(), String> {
+        if post_id <= 0 {
+            return Err("Invalid post ID".into());
+        }
+        wprs_rest::media_writes::set_meta(
+            self,
+            post_id,
+            key,
+            &wprs_php::Value::String(value.as_bytes().to_vec()),
+        )
+        .map_err(|e| e.to_string())
+    }
+
+    fn cf_delete_post_meta(&mut self, post_id: i64, key: &str) -> Result<(), String> {
+        if post_id <= 0 {
+            return Ok(());
+        }
+        let p = wprs_query::QueryContext::table_prefix(self);
+        let esc_key = String::from_utf8_lossy(&wprs_db::esc_sql(key.as_bytes())).into_owned();
+        wprs_query::QueryContext::query_rows(
+            self,
+            &format!(
+                "DELETE FROM {p}postmeta WHERE post_id = {post_id} AND meta_key = '{esc_key}'"
+            ),
+        )
+        .map_err(|e| e.to_string())?;
+        let _ = self
+            .cache
+            .delete(&wprs_php::Value::Int(post_id), b"post_meta");
+        Ok(())
+    }
+
+    fn cf_attachment_info(&mut self, attachment_id: i64) -> Option<wprs_plugin_cf::AttachmentInfo> {
+        if attachment_id <= 0 {
+            return None;
+        }
+        let p = wprs_query::QueryContext::table_prefix(self);
+        let row = wprs_query::QueryContext::query_rows(
+            self,
+            &format!(
+                "SELECT * FROM {p}posts WHERE ID = {attachment_id} AND post_type = 'attachment' LIMIT 1"
+            ),
+        )
+        .ok()?
+        .into_iter()
+        .next()?;
+        let url = wprs_feeds::FeedContext::attachment_url(self, attachment_id)
+            .ok()
+            .flatten()
+            .map(|b| String::from_utf8_lossy(&b).into_owned())
+            .unwrap_or_else(|| {
+                String::from_utf8_lossy(&wprs_feeds::content::field(&row, "guid")).into_owned()
+            });
+        let title =
+            String::from_utf8_lossy(&wprs_feeds::content::field(&row, "post_title")).into_owned();
+        let alt = self
+            .cf_get_post_meta(attachment_id, "_wp_attachment_image_alt")
+            .unwrap_or_default();
+        let mut width = 0u32;
+        let mut height = 0u32;
+        if let Some(meta_raw) = self.cf_get_post_meta(attachment_id, "_wp_attachment_metadata")
+            && let wprs_php::Value::Array(arr) =
+                wprs_php::storage::maybe_unserialize_php(meta_raw.as_bytes())
+        {
+            if let Some(w) = arr.get(&wprs_php::Key::from_bytes(b"width".to_vec())) {
+                width = u32::try_from(w.to_int()).unwrap_or(0);
+            }
+            if let Some(h) = arr.get(&wprs_php::Key::from_bytes(b"height".to_vec())) {
+                height = u32::try_from(h.to_int()).unwrap_or(0);
+            }
+        }
+        Some(wprs_plugin_cf::AttachmentInfo {
+            id: attachment_id,
+            url,
+            alt,
+            title,
+            width,
+            height,
+        })
+    }
+
+    fn cf_post_summary(&mut self, post_id: i64) -> Option<wprs_plugin_cf::PostSummary> {
+        if post_id <= 0 {
+            return None;
+        }
+        let p = wprs_query::QueryContext::table_prefix(self);
+        let row = wprs_query::QueryContext::query_rows(
+            self,
+            &format!("SELECT * FROM {p}posts WHERE ID = {post_id} LIMIT 1"),
+        )
+        .ok()?
+        .into_iter()
+        .next()?;
+        let url = wprs_feeds::content::get_permalink(self, &row)
+            .ok()
+            .map(|b| String::from_utf8_lossy(&b).into_owned())
+            .unwrap_or_default();
+        Some(wprs_plugin_cf::PostSummary {
+            id: post_id,
+            title: String::from_utf8_lossy(&wprs_feeds::content::field(&row, "post_title"))
+                .into_owned(),
+            url,
+            post_type: String::from_utf8_lossy(&wprs_feeds::content::field(&row, "post_type"))
+                .into_owned(),
+            status: String::from_utf8_lossy(&wprs_feeds::content::field(&row, "post_status"))
+                .into_owned(),
+        })
+    }
+
+    fn cf_list_posts(&mut self, limit: usize) -> Vec<wprs_plugin_cf::PostSummary> {
+        let p = wprs_query::QueryContext::table_prefix(self);
+        let Ok(rows) = wprs_query::QueryContext::query_rows(
+            self,
+            &format!(
+                "SELECT * FROM {p}posts WHERE post_type IN ('post', 'page') AND post_status NOT IN ('auto-draft', 'trash', 'inherit') ORDER BY ID DESC LIMIT {limit}"
+            ),
+        ) else {
+            return Vec::new();
+        };
+        let mut out = Vec::with_capacity(rows.len());
+        for row in rows {
+            let id = wprs_query::wp_query::post_id(&row);
+            let url = wprs_feeds::content::get_permalink(self, &row)
+                .ok()
+                .map(|b| String::from_utf8_lossy(&b).into_owned())
+                .unwrap_or_default();
+            out.push(wprs_plugin_cf::PostSummary {
+                id,
+                title: String::from_utf8_lossy(&wprs_feeds::content::field(&row, "post_title"))
+                    .into_owned(),
+                url,
+                post_type: String::from_utf8_lossy(&wprs_feeds::content::field(&row, "post_type"))
+                    .into_owned(),
+                status: String::from_utf8_lossy(&wprs_feeds::content::field(&row, "post_status"))
+                    .into_owned(),
+            });
+        }
+        out
+    }
+
+    fn cf_theme_json_dirs(&mut self) -> Vec<std::path::PathBuf> {
+        let Some(root) = login::INSTALL_ROOT.get() else {
+            return Vec::new();
+        };
+        let stylesheet = match wprs_options::get(self, "stylesheet", None) {
+            Ok(wprs_php::Value::String(s)) => String::from_utf8_lossy(&s).into_owned(),
+            _ => return Vec::new(),
+        };
+        if stylesheet.is_empty()
+            || stylesheet.contains("..")
+            || stylesheet.contains('/')
+            || stylesheet.contains('\\')
+        {
+            return Vec::new();
+        }
+        let theme_root = root.join("wp-content/themes").join(stylesheet);
+        vec![theme_root.join("wprs-cf-json"), theme_root.join("acf-json")]
+    }
+
+    fn cf_admin_url(&mut self, path: &str) -> String {
+        login::admin_url(self, path, "admin")
+            .map(|b| String::from_utf8_lossy(&b).into_owned())
+            .unwrap_or_else(|_| format!("/wp-admin/{path}"))
+    }
+
+    fn cf_current_user_can(&mut self, cap: &str) -> bool {
+        wprs_auth::capabilities::current_user_can(self, cap.as_bytes(), &[]).unwrap_or(false)
+    }
+
+    fn cf_create_nonce(&mut self, action: &str) -> String {
+        admin::page::nonce(self, action).unwrap_or_default()
+    }
+
+    fn cf_verify_nonce(&mut self, nonce: &str, action: &str) -> bool {
+        admin::media_ajax::verify_nonce(self, nonce.as_bytes(), action).unwrap_or(false)
     }
 }
 
@@ -3001,6 +3248,38 @@ impl wprs_blocks::render::RenderContext for Ctx {
         rendered
     }
 
+    fn plugin_block_bindings_source(
+        &mut self,
+        name: &[u8],
+    ) -> Result<bool, wprs_blocks::render::RenderError> {
+        if self.plugin_extensions.block_binding_sources.is_empty() {
+            return Ok(false);
+        }
+        let Ok(name) = std::str::from_utf8(name) else {
+            return Ok(false);
+        };
+        Ok(self
+            .plugin_extensions
+            .find_block_binding_source(name)
+            .is_some())
+    }
+
+    fn plugin_block_bindings_value(
+        &mut self,
+        name: &[u8],
+        args: &wprs_php::PhpArray,
+        context: &wprs_php::PhpArray,
+        attribute: &str,
+    ) -> Result<Option<wprs_php::Value>, wprs_blocks::render::RenderError> {
+        let Ok(name) = std::str::from_utf8(name) else {
+            return Ok(None);
+        };
+        let Some(source) = self.plugin_extensions.find_block_binding_source(name) else {
+            return Ok(None);
+        };
+        Ok((source.get_value)(self, args, context, attribute))
+    }
+
     fn theme_block_bindings_source(
         &mut self,
         name: &[u8],
@@ -3166,6 +3445,56 @@ impl wprs_rest::RestContext for Ctx {
     }
     fn has_compiled_plugins(&self) -> bool {
         !self.installed_plugins().is_empty()
+    }
+    fn plugin_rest_post_fields(
+        &mut self,
+        post_id: i64,
+        post_type: &str,
+    ) -> Result<Vec<(String, wprs_php::Value)>, wprs_rest::RestError> {
+        if self.plugin_extensions.rest_post_fields.is_empty() {
+            return Ok(Vec::new());
+        }
+        let regs = self.plugin_extensions.rest_post_fields_for(post_type);
+        let mut out = Vec::new();
+        for reg in regs {
+            if let Some(value) = (reg.get_callback)(self, post_id, post_type) {
+                out.push((reg.field_name, value));
+            }
+        }
+        Ok(out)
+    }
+    fn plugin_rest_update_post_fields(
+        &mut self,
+        post_id: i64,
+        post_type: &str,
+        args: &wprs_php::PhpArray,
+    ) -> Result<(), wprs_rest::RestError> {
+        if !self.plugin_extensions.rest_post_fields.is_empty() {
+            let regs = self.plugin_extensions.rest_post_fields_for(post_type);
+            for reg in regs {
+                let Some(update) = reg.update_callback else {
+                    continue;
+                };
+                if let Some(val) = args
+                    .get(&wprs_php::Key::from_bytes(
+                        reg.field_name.as_bytes().to_vec(),
+                    ))
+                    .cloned()
+                {
+                    update(self, post_id, post_type, &val)
+                        .map_err(wprs_rest::RestError::Unsupported)?;
+                }
+            }
+        }
+        if !self.plugin_extensions.meta_boxes.is_empty() {
+            let boxes = self.plugin_extensions.meta_boxes_for(post_type);
+            for mb in boxes {
+                if let Some(save) = mb.save_post {
+                    save(self, post_id, args);
+                }
+            }
+        }
+        Ok(())
     }
     fn insert_rest_comment(
         &mut self,
