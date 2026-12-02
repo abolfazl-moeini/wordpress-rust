@@ -5,6 +5,11 @@ use super::editor::EditorType;
 use super::page::{Admin, esc_attr, esc_html, esc_url, lossy, nonce, option, option_bytes};
 use super::{Result, require_unhooked, text, unsupported};
 use crate::{Ctx, login};
+use std::collections::HashMap;
+use std::hash::{Hash, Hasher};
+use std::sync::{Arc, OnceLock};
+use wprs_cache::{SharedGroup, SqlDepMask};
+use wprs_hooks::HookContext as _;
 use wprs_php::{Key, PhpArray, Value};
 use wprs_query::{QueryContext as _, Row};
 use wprs_rest::json::{Flags, encode_with};
@@ -158,7 +163,7 @@ pub(crate) fn build(
     let bundled = wprs_theme::bundled::current(ctx)
         .map_err(|e| e.to_string())?
         .1;
-    let (definitions, sources) = editor_registry(ctx)?;
+    let (definitions_js, sources_js) = editor_registry_scripts(ctx)?;
     for hook in [
         "block_categories_all",
         "block_categories",
@@ -170,11 +175,9 @@ pub(crate) fn build(
     ] {
         require_unhooked(ctx, hook)?;
     }
-    admin.scripts.add_inline_script(
-        "wp-blocks",
-        &format!("wp.blocks.setCategories( {} );", json(&block_categories())?),
-        true,
-    );
+    admin
+        .scripts
+        .add_inline_script("wp-blocks", block_categories_script(), true);
     // Initial edits of a new post, by post_type_supports().
     let mut initial_edits = Vec::new();
     let is_new_post = field(post, "post_status") == b"auto-draft";
@@ -185,23 +188,13 @@ pub(crate) fn build(
             initial_edits.push(("excerpt", text(&field(post, "post_excerpt"))));
         }
     }
-    admin.scripts.add_inline_script(
-        "wp-blocks",
-        &format!(
-            "wp.blocks.unstable__bootstrapServerSideBlockDefinitions({});",
-            json(&definitions)?
-        ),
-        true,
-    );
-    if !matches!(&sources, Value::Array(a) if a.is_empty()) {
-        admin.scripts.add_inline_script(
-            "wp-blocks",
-            &format!(
-                "for ( const source of {} ) {{ wp.blocks.registerBlockBindingsSource( source ); }}",
-                json(&sources)?
-            ),
-            true,
-        );
+    admin
+        .scripts
+        .add_inline_script("wp-blocks", &definitions_js, true);
+    if let Some(sources_js) = sources_js {
+        admin
+            .scripts
+            .add_inline_script("wp-blocks", &sources_js, true);
     }
     // The meta box loader URL.
     let loader_nonce = nonce(ctx, "meta-box-loader")?;
@@ -286,6 +279,11 @@ pub(crate) fn build(
     let lock_nonce = nonce(ctx, &format!("lock-post_{id}"))?;
     let unlock_nonce = nonce(ctx, &format!("update-post_{id}"))?;
     let ajax_url = login::admin_url(ctx, "admin-ajax.php", "admin")?;
+    let post_lock_utils = assoc(vec![
+        ("nonce", text(lock_nonce.as_bytes())),
+        ("unlockNonce", text(unlock_nonce.as_bytes())),
+        ("ajaxUrl", Value::String(ajax_url)),
+    ]);
     let rich_editing = user_can_richedit(ctx, admin)?;
     let custom_fields = super::page::user_meta(ctx, admin.user_id, "enable_custom_fields")?
         .is_some_and(|v| v.to_bool());
@@ -303,15 +301,8 @@ pub(crate) fn build(
         ("bodyPlaceholder".into(), text(b"Type / to choose a block")),
         ("autosaveInterval".into(), ctx.autosave_interval()),
         ("richEditingEnabled".into(), Value::Bool(rich_editing)),
-        ("postLock".into(), lock_details),
-        (
-            "postLockUtils".into(),
-            assoc(vec![
-                ("nonce", text(lock_nonce.as_bytes())),
-                ("unlockNonce", text(unlock_nonce.as_bytes())),
-                ("ajaxUrl", Value::String(ajax_url)),
-            ]),
-        ),
+        ("postLock".into(), lock_details.clone()),
+        ("postLockUtils".into(), post_lock_utils.clone()),
         // wp_theme_has_theme_json() and current_theme_supports( 'block-templates' ).
         ("supportsLayout".into(), Value::Bool(bundled.is_some())),
         (
@@ -332,6 +323,7 @@ pub(crate) fn build(
             Value::Array(PhpArray::new()),
         ),
     ];
+    let mut has_autosave = false;
     // An autosave newer than the post links to it; an older one is deleted.
     if let Some(autosave) = post_autosave(ctx, id)? {
         let stamp = |row: &Row| -> Result<i64> {
@@ -344,6 +336,7 @@ pub(crate) fn build(
                 .map_err(|_| format!("unparseable date {date}"))
         };
         if stamp(&autosave)? > stamp(post)? {
+            has_autosave = true;
             // get_edit_post_link( $autosave->ID ) for a revision.
             require_unhooked(ctx, "get_edit_post_link")?;
             let autosave_id = wprs_query::wp_query::post_id(&autosave);
@@ -412,17 +405,119 @@ pub(crate) fn build(
     ] {
         require_unhooked(ctx, hook)?;
     }
-    let context = super::block_editor_settings::EditorContext {
-        name: "core/edit-post",
-        post: Some(post),
-        post_id: Some(post),
+    let settings_mask = SqlDepMask::single(SharedGroup::Options)
+        .with(SharedGroup::Posts)
+        .with(SharedGroup::PostMeta)
+        .with(SharedGroup::Terms)
+        .with(SharedGroup::ObjectTerms)
+        .with(SharedGroup::Users)
+        .with(SharedGroup::UserMeta);
+    let can_cache_settings = !is_new_post
+        && !has_autosave
+        && ctx.cache.shared_active()
+        && !ctx.connection.is_dirty_session()
+        && admin.styles.text_direction == "ltr"
+        && [
+            "allowed_block_types_all",
+            "allowed_block_types",
+            "block_editor_settings_all",
+            "block_editor_settings",
+            "should_load_block_editor_scripts_and_styles",
+            "image_size_names_choose",
+            "upload_size_limit",
+            "intermediate_image_sizes",
+            "mime_types",
+            "upload_mimes",
+            "wp_theme_json_get_style_nodes",
+            "wp_theme_json_data_default",
+            "wp_theme_json_data_blocks",
+            "wp_theme_json_data_theme",
+            "wp_theme_json_data_user",
+            "wp_get_custom_css",
+            "wp_print_styles",
+            "wp_print_scripts",
+            "wp_print_footer_scripts",
+            "style_loader_tag",
+            "script_loader_tag",
+            "enqueue_block_assets",
+            "style_loader_src",
+            "script_loader_src",
+            "print_styles_array",
+            "print_scripts_array",
+            "wp_script_attributes",
+            "wp_inline_script_attributes",
+            "attribute_escape",
+            "site_url",
+        ]
+        .iter()
+        .all(|h| !ctx.hooks().has(h, None, None).to_bool());
+
+    let cached_settings_key = if can_cache_settings {
+        let concat = wprs_scripts::script_concat_settings(ctx, true).map_err(|e| e.to_string())?;
+        let prefix = ctx.table_prefix();
+        let host = String::from_utf8_lossy(&ctx.request_host);
+        let autosave_interval = ctx.autosave_interval().to_int();
+        Some(format!(
+            "post_editor_settings_json:{prefix}:{}:{id}:{}:{host}:{}:{}:{autosave_interval}:{}:{}",
+            ty.name,
+            admin.user_id,
+            usize::from(rich_editing),
+            usize::from(custom_fields),
+            usize::from(concat.concatenate_scripts),
+            usize::from(concat.compress_scripts),
+        ))
+    } else {
+        None
     };
-    let settings =
-        super::block_editor_settings::get_block_editor_settings(ctx, admin, &context, settings)?;
+
+    let settings_json = if let Some(key) = cached_settings_key.as_deref()
+        && let Some(cached) = ctx
+            .cache
+            .get_dep_derived::<(String, String)>(key, settings_mask)
+    {
+        // Preserve enqueue_block_styles_assets side effect on admin.styles.
+        super::iframe_assets::enqueue_block_styles_assets(ctx, &mut admin.styles)?;
+        let (before, after) = cached.as_ref();
+        format!(
+            "{before},\"postLock\":{},\"postLockUtils\":{},{}",
+            json(&lock_details)?,
+            json(&post_lock_utils)?,
+            after
+        )
+    } else {
+        let dep_stamp = cached_settings_key
+            .as_ref()
+            .and_then(|_| ctx.cache.dep_stamp(settings_mask));
+        let context = super::block_editor_settings::EditorContext {
+            name: "core/edit-post",
+            post: Some(post),
+            post_id: Some(post),
+        };
+        let settings = super::block_editor_settings::get_block_editor_settings(
+            ctx, admin, &context, settings,
+        )?;
+        if let (Some(key), Some(stamp), Value::Array(arr)) =
+            (cached_settings_key, dep_stamp, &settings)
+            && !ctx.connection.is_dirty_session()
+            && let Some((before, after)) = split_post_lock_settings_json(arr)?
+        {
+            let rendered = format!(
+                "{before},\"postLock\":{},\"postLockUtils\":{},{}",
+                json(&lock_details)?,
+                json(&post_lock_utils)?,
+                after
+            );
+            ctx.cache
+                .set_dep_derived(key, Arc::new((before, after)), stamp);
+            rendered
+        } else {
+            json(&settings)?
+        }
+    };
     let init = format!(
         "( function() {{\n\twindow._wpLoadBlockEditor = new Promise( function( resolve ) {{\n\t\twp.domReady( function() {{\n\t\t\tresolve( wp.editPost.initializeEditor( 'editor', \"{}\", {id}, {}, {} ) );\n\t\t}} );\n\t}} );\n}} )();",
         ty.name,
-        json(&settings)?,
+        settings_json,
         json(&if initial_edits.is_empty() {
             Value::Array(PhpArray::new())
         } else {
@@ -436,28 +531,73 @@ pub(crate) fn build(
     body(ctx, admin, ty, post)
 }
 
+/// Split an associative settings `PhpArray` around its adjacent `postLock` and
+/// `postLockUtils` keys and encode the static prefix/suffix JSON once.
+fn split_post_lock_settings_json(arr: &PhpArray) -> Result<Option<(String, String)>> {
+    let mut before = PhpArray::new();
+    let mut after = PhpArray::new();
+    let mut state = 0u8; // 0: before, 1: saw postLock, 2: after postLockUtils
+    for (k, v) in arr.iter() {
+        let is_lock = matches!(k, Key::String(s) if s.as_slice() == b"postLock");
+        let is_utils = matches!(k, Key::String(s) if s.as_slice() == b"postLockUtils");
+        match state {
+            0 if is_lock => state = 1,
+            0 => before.insert(k.clone(), v.clone()),
+            1 if is_utils => state = 2,
+            1 => return Ok(None),
+            _ => after.insert(k.clone(), v.clone()),
+        }
+    }
+    if state != 2 || before.is_empty() || after.is_empty() {
+        return Ok(None);
+    }
+    let before_json = json(&Value::Array(before))?;
+    let after_json = json(&Value::Array(after))?;
+    let (Some(prefix), Some(suffix)) =
+        (before_json.strip_suffix('}'), after_json.strip_prefix('{'))
+    else {
+        return Ok(None);
+    };
+    Ok(Some((prefix.to_owned(), suffix.to_owned())))
+}
+
 /// The default block categories (get_default_block_categories()).
 pub(crate) fn block_categories() -> Value {
-    list(
-        [
-            ("text", "Text"),
-            ("media", "Media"),
-            ("design", "Design"),
-            ("widgets", "Widgets"),
-            ("theme", "Theme"),
-            ("embed", "Embeds"),
-            ("reusable", "Patterns"),
-        ]
-        .iter()
-        .map(|(slug, title)| {
-            assoc(vec![
-                ("slug", text(slug.as_bytes())),
-                ("title", text(title.as_bytes())),
-                ("icon", Value::Null),
-            ])
+    static CACHED: OnceLock<Value> = OnceLock::new();
+    CACHED
+        .get_or_init(|| {
+            list(
+                [
+                    ("text", "Text"),
+                    ("media", "Media"),
+                    ("design", "Design"),
+                    ("widgets", "Widgets"),
+                    ("theme", "Theme"),
+                    ("embed", "Embeds"),
+                    ("reusable", "Patterns"),
+                ]
+                .iter()
+                .map(|(slug, title)| {
+                    assoc(vec![
+                        ("slug", text(slug.as_bytes())),
+                        ("title", text(title.as_bytes())),
+                        ("icon", Value::Null),
+                    ])
+                })
+                .collect(),
+            )
         })
-        .collect(),
-    )
+        .clone()
+}
+
+pub(crate) fn block_categories_script() -> &'static str {
+    static CACHED: OnceLock<String> = OnceLock::new();
+    CACHED.get_or_init(|| {
+        format!(
+            "wp.blocks.setCategories( {} );",
+            json(&block_categories()).expect("default block categories JSON")
+        )
+    })
 }
 
 /// WP_Theme::get_post_templates() for a block theme: the custom block
@@ -468,6 +608,30 @@ fn post_templates(ctx: &mut Ctx, post_type: &str) -> Result<Vec<(String, String)
     if !matches!(post_type, "post" | "page" | "attachment") {
         return Ok(Vec::new());
     }
+    let mask = SqlDepMask::single(SharedGroup::Options)
+        .with(SharedGroup::Posts)
+        .with(SharedGroup::Terms)
+        .with(SharedGroup::ObjectTerms);
+    let cacheable = ctx.cache.shared_active()
+        && !ctx.connection.is_dirty_session()
+        && !ctx.hooks().has("get_block_templates", None, None).to_bool()
+        && !ctx
+            .hooks()
+            .has("pre_get_block_templates", None, None)
+            .to_bool();
+    let cache_key = if cacheable {
+        let key = format!("post_templates:{}:{post_type}", ctx.table_prefix());
+        if let Some(hit) = ctx
+            .cache
+            .get_dep_derived::<Vec<(String, String)>>(&key, mask)
+        {
+            return Ok((*hit).clone());
+        }
+        Some(key)
+    } else {
+        None
+    };
+    let stamp = cache_key.as_ref().and_then(|_| ctx.cache.dep_stamp(mask));
     let templates = wprs_theme::block_templates::get_block_templates(
         ctx,
         &wprs_theme::block_templates::TemplateQuery::default(),
@@ -488,6 +652,12 @@ fn post_templates(ctx: &mut Ctx, post_type: &str) -> Result<Vec<(String, String)
             Some(entry) => entry.1 = template.title,
             None => out.push((template.slug, template.title)),
         }
+    }
+    if let (Some(key), Some(expected)) = (cache_key, stamp)
+        && !ctx.connection.is_dirty_session()
+    {
+        ctx.cache
+            .set_dep_derived(key, Arc::new(out.clone()), expected);
     }
     Ok(out)
 }
@@ -510,19 +680,24 @@ pub(crate) fn set_post_lock(ctx: &mut Ctx, id: i64, uid: u64) -> Result<String> 
     let p = ctx.table_prefix();
     let existing = ctx
         .query_column(&format!(
-            "SELECT meta_id FROM {p}postmeta WHERE meta_key = '_edit_lock' AND post_id = {id}"
+            "SELECT meta_value FROM {p}postmeta WHERE meta_key = '_edit_lock' AND post_id = {id}"
         ))
         .map_err(|e| e.to_string())?;
-    if existing.is_empty() {
-        ctx.query_rows(&format!(
-            "INSERT INTO {p}postmeta (post_id, meta_key, meta_value) VALUES ({id}, '_edit_lock', '{lock}')"
-        ))
-        .map_err(|e| e.to_string())?;
-    } else {
-        ctx.query_rows(&format!(
-            "UPDATE {p}postmeta SET meta_value = '{lock}' WHERE post_id = {id} AND meta_key = '_edit_lock'"
-        ))
-        .map_err(|e| e.to_string())?;
+    match existing.as_slice() {
+        [] => {
+            ctx.query_rows(&format!(
+                "INSERT INTO {p}postmeta (post_id, meta_key, meta_value) VALUES ({id}, '_edit_lock', '{lock}')"
+            ))
+            .map_err(|e| e.to_string())?;
+        }
+        // WordPress update_metadata() skips the UPDATE when the single stored value is unchanged.
+        [old] if old.as_slice() == lock.as_bytes() => {}
+        _ => {
+            ctx.query_rows(&format!(
+                "UPDATE {p}postmeta SET meta_value = '{lock}' WHERE post_id = {id} AND meta_key = '_edit_lock'"
+            ))
+            .map_err(|e| e.to_string())?;
+        }
     }
     Ok(lock)
 }
@@ -694,21 +869,13 @@ pub(crate) fn enqueue_block_editor_assets_with(
     // style and editor style handles are not registered in the admin, and
     // they have no script handles.
     // enqueue_editor_block_styles_assets: register_block_style() calls.
-    let styles = match wprs_theme::bundled::current(ctx).map_err(|e| e.to_string())? {
-        (_, Some(theme)) => registered_block_styles(theme)?,
-        (_, None) => wprs_theme::classic::registered_block_styles(ctx),
+    let block_styles_js = match wprs_theme::bundled::current(ctx).map_err(|e| e.to_string())? {
+        (_, Some(theme)) => bundled_block_styles_script(theme)?,
+        (_, None) => {
+            let styles = wprs_theme::classic::registered_block_styles(ctx);
+            build_block_styles_script(&styles)?
+        }
     };
-    let mut lines = vec!["( function() {".to_string()];
-    for (block, name, label) in styles {
-        lines.push(format!(
-            "\twp.blocks.registerBlockStyle( '{block}', {} );",
-            json(&assoc(vec![
-                ("name", text(name.as_bytes())),
-                ("label", text(label.as_bytes())),
-            ]))?
-        ));
-    }
-    lines.push("} )();".into());
     admin.scripts.add(wprs_scripts::Dependency::new(
         "wp-block-styles",
         None,
@@ -718,7 +885,7 @@ pub(crate) fn enqueue_block_editor_assets_with(
     ));
     admin
         .scripts
-        .add_inline_script("wp-block-styles", &lines.join("\n"), true);
+        .add_inline_script("wp-block-styles", &block_styles_js, true);
     admin.enqueue_script("wp-block-styles")?;
     // wp_enqueue_editor_block_directory_assets, wp_enqueue_editor_format_library_assets.
     if block_directory {
@@ -740,8 +907,7 @@ pub(crate) fn enqueue_block_editor_assets_with(
         wprs_scripts::Ver::Default,
         false,
     ));
-    let merged = wprs_theme::global_styles::merged(ctx).map_err(|e| e.to_string())?;
-    let variables = wprs_theme::stylesheet::variables(&merged).map_err(|e| e.to_string())?;
+    let variables = global_styles_variables_cached(ctx)?;
     admin
         .styles
         .add_inline_style("global-styles-css-custom-properties", &variables);
@@ -761,6 +927,101 @@ pub(crate) fn enqueue_block_editor_assets_with(
     );
     (admin.scripts, admin.styles) = (scripts, styles);
     result
+}
+
+fn global_styles_variables_cached(ctx: &mut Ctx) -> Result<String> {
+    let mask = SqlDepMask::single(SharedGroup::Options)
+        .with(SharedGroup::Posts)
+        .with(SharedGroup::Terms)
+        .with(SharedGroup::ObjectTerms);
+    let cacheable = ctx.cache.shared_active()
+        && !ctx.connection.is_dirty_session()
+        && [
+            "wp_theme_json_data_default",
+            "wp_theme_json_data_blocks",
+            "wp_theme_json_data_theme",
+            "wp_theme_json_data_user",
+        ]
+        .iter()
+        .all(|h| !ctx.hooks().has(h, None, None).to_bool());
+    let cache_key = if cacheable {
+        let classic = usize::from(wprs_theme::classic::loaded(ctx).is_some());
+        let key = format!("global_styles_vars:{}:{classic}", ctx.table_prefix());
+        if let Some(hit) = ctx.cache.get_dep_derived::<String>(&key, mask) {
+            return Ok((*hit).clone());
+        }
+        Some(key)
+    } else {
+        None
+    };
+    let stamp = cache_key.as_ref().and_then(|_| ctx.cache.dep_stamp(mask));
+    let merged = wprs_theme::global_styles::merged(ctx).map_err(|e| e.to_string())?;
+    let variables = wprs_theme::stylesheet::variables(&merged).map_err(|e| e.to_string())?;
+    if let (Some(key), Some(expected)) = (cache_key, stamp)
+        && !ctx.connection.is_dirty_session()
+    {
+        ctx.cache
+            .set_dep_derived(key, Arc::new(variables.clone()), expected);
+    }
+    Ok(variables)
+}
+
+/// Write-coherent cached pre-encoded inline scripts for
+/// `wp.blocks.unstable__bootstrapServerSideBlockDefinitions(...)` and
+/// `wp.blocks.registerBlockBindingsSource(...)`.
+pub(crate) fn editor_registry_scripts(ctx: &mut Ctx) -> Result<(Arc<str>, Option<Arc<str>>)> {
+    let mask = SqlDepMask::single(SharedGroup::Options)
+        .with(SharedGroup::Posts)
+        .with(SharedGroup::Terms)
+        .with(SharedGroup::ObjectTerms);
+    let cacheable = ctx.cache.shared_active()
+        && !ctx.connection.is_dirty_session()
+        && !ctx.hooks().has("get_block_templates", None, None).to_bool()
+        && !ctx
+            .hooks()
+            .has("pre_get_block_templates", None, None)
+            .to_bool();
+    let cache_key = if cacheable {
+        let classic = usize::from(wprs_theme::classic::loaded(ctx).is_some());
+        let key = format!("editor_registry_scripts:{}:{classic}", ctx.table_prefix());
+        if let Some(hit) = ctx
+            .cache
+            .get_dep_derived::<(Arc<str>, Option<Arc<str>>)>(&key, mask)
+        {
+            return Ok((Arc::clone(&hit.0), hit.1.clone()));
+        }
+        Some(key)
+    } else {
+        None
+    };
+    let stamp = cache_key.as_ref().and_then(|_| ctx.cache.dep_stamp(mask));
+    let (definitions, sources) = editor_registry(ctx)?;
+    let defs_js: Arc<str> = format!(
+        "wp.blocks.unstable__bootstrapServerSideBlockDefinitions({});",
+        json(&definitions)?
+    )
+    .into();
+    let sources_js: Option<Arc<str>> = if matches!(&sources, Value::Array(a) if a.is_empty()) {
+        None
+    } else {
+        Some(
+            format!(
+                "for ( const source of {} ) {{ wp.blocks.registerBlockBindingsSource( source ); }}",
+                json(&sources)?
+            )
+            .into(),
+        )
+    };
+    if let (Some(key), Some(expected)) = (cache_key, stamp)
+        && !ctx.connection.is_dirty_session()
+    {
+        ctx.cache.set_dep_derived(
+            key,
+            Arc::new((Arc::clone(&defs_js), sources_js.clone())),
+            expected,
+        );
+    }
+    Ok((defs_js, sources_js))
 }
 
 /// The server-registered block definitions
@@ -801,6 +1062,39 @@ pub(crate) fn editor_registry(ctx: &mut Ctx) -> Result<(Value, Value)> {
         wprs_theme::block_templates::build_template_part_block_variations(ctx)
             .map_err(|e| e.to_string())?;
     Ok((Value::from_json(definitions), Value::from_json(sources)))
+}
+
+fn build_block_styles_script(styles: &[(String, String, String)]) -> Result<String> {
+    let mut out = String::with_capacity(64 + styles.len() * 80);
+    out.push_str("( function() {\n");
+    for (block, name, label) in styles {
+        out.push_str("\twp.blocks.registerBlockStyle( '");
+        out.push_str(block);
+        out.push_str("', ");
+        out.push_str(&json(&assoc(vec![
+            ("name", text(name.as_bytes())),
+            ("label", text(label.as_bytes())),
+        ]))?);
+        out.push_str(" );\n");
+    }
+    out.push_str("} )();");
+    Ok(out)
+}
+
+fn bundled_block_styles_script(theme: &wprs_theme::bundled::Bundled) -> Result<String> {
+    static CACHE: OnceLock<std::sync::RwLock<HashMap<&'static str, String>>> = OnceLock::new();
+    let cache = CACHE.get_or_init(|| std::sync::RwLock::new(HashMap::new()));
+    if let Ok(guard) = cache.read()
+        && let Some(hit) = guard.get(theme.stylesheet)
+    {
+        return Ok(hit.clone());
+    }
+    let styles = registered_block_styles(theme)?;
+    let script = build_block_styles_script(&styles)?;
+    if let Ok(mut guard) = cache.write() {
+        guard.insert(theme.stylesheet, script.clone());
+    }
+    Ok(script)
 }
 
 /// WP_Block_Styles_Registry::get_all_registered(): the theme's
@@ -1056,6 +1350,24 @@ pub(crate) fn user_global_styles_post_id(ctx: &mut Ctx) -> Result<String> {
     }
 }
 
+fn preload_path_dep_mask(path: &str, method: &str) -> SqlDepMask {
+    let base = SqlDepMask::single(SharedGroup::Options)
+        .with(SharedGroup::Posts)
+        .with(SharedGroup::Terms)
+        .with(SharedGroup::ObjectTerms)
+        .with(SharedGroup::Users)
+        .with(SharedGroup::UserMeta);
+    if method == "GET"
+        && (path.starts_with("/wp/v2/posts/")
+            || path.starts_with("/wp/v2/pages/")
+            || path.starts_with("/wp/v2/navigation"))
+    {
+        base.with(SharedGroup::PostMeta)
+    } else {
+        base
+    }
+}
+
 /// block_editor_rest_api_preload( $preload_paths, $context ).
 pub(crate) fn block_editor_rest_api_preload(
     ctx: &mut Ctx,
@@ -1068,15 +1380,148 @@ pub(crate) fn block_editor_rest_api_preload(
     ] {
         require_unhooked(ctx, hook)?;
     }
-    let data = wprs_rest::preload(ctx, paths).map_err(|e| format!("{e:?}"))?;
-    admin.scripts.add_inline_script(
-        "wp-api-fetch",
-        &format!(
-            "wp.apiFetch.use( wp.apiFetch.createPreloadingMiddleware( {} ) );",
-            json(&data)?
-        ),
-        true,
+    let cacheable = ctx.cache.shared_active()
+        && !ctx.connection.is_dirty_session()
+        && [
+            "rest_pre_dispatch",
+            "rest_post_dispatch",
+            "rest_request_before_callbacks",
+            "rest_request_after_callbacks",
+            "rest_prepare_post",
+            "rest_prepare_page",
+            "rest_prepare_wp_template",
+            "rest_prepare_wp_template_part",
+            "rest_prepare_user",
+            "rest_endpoints",
+            "rest_url",
+            "rest_url_prefix",
+        ]
+        .iter()
+        .all(|h| !ctx.hooks().has(h, None, None).to_bool());
+
+    if !cacheable {
+        let data = wprs_rest::preload(ctx, paths).map_err(|e| format!("{e:?}"))?;
+        admin.scripts.add_inline_script(
+            "wp-api-fetch",
+            &format!(
+                "wp.apiFetch.use( wp.apiFetch.createPreloadingMiddleware( {} ) );",
+                json(&data)?
+            ),
+            true,
+        );
+        return Ok(());
+    }
+
+    let prefix = ctx.table_prefix();
+    let uid = admin.user_id;
+    let host = String::from_utf8_lossy(&ctx.request_host).into_owned();
+    let classic = usize::from(wprs_theme::classic::loaded(ctx).is_some());
+    let plugins_key = ctx.loaded_plugin_files.join(",");
+
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    paths.hash(&mut hasher);
+    let paths_hash = hasher.finish();
+
+    let full_mask = SqlDepMask::single(SharedGroup::Options)
+        .with(SharedGroup::Posts)
+        .with(SharedGroup::PostMeta)
+        .with(SharedGroup::Terms)
+        .with(SharedGroup::ObjectTerms)
+        .with(SharedGroup::Users)
+        .with(SharedGroup::UserMeta);
+    let full_key = format!(
+        "editor_preload_all:{prefix}:{uid}:{host}:{classic}:{plugins_key}:{paths_hash:016x}"
     );
+    if let Some(cached_script) = ctx.cache.get_dep_derived::<String>(&full_key, full_mask) {
+        admin
+            .scripts
+            .add_inline_script("wp-api-fetch", &cached_script, true);
+        return Ok(());
+    }
+
+    // Tier B: Assemble from per-path cached entries (preserving exact order and
+    // surviving PostMeta-only writes like `_edit_lock` on 22/24 paths).
+    let full_stamp = ctx.cache.dep_stamp(full_mask);
+    let mut memo = PhpArray::new();
+    for (path, method) in paths {
+        if path.is_empty() {
+            continue;
+        }
+        let item_mask = preload_path_dep_mask(path, method);
+        let item_key = format!(
+            "editor_preload_item:{prefix}:{uid}:{host}:{classic}:{plugins_key}:{method}:{path}"
+        );
+        let entry_opt: Option<(Vec<u8>, Value)> = if let Some(hit) = ctx
+            .cache
+            .get_dep_derived::<Option<(Vec<u8>, Value)>>(&item_key, item_mask)
+        {
+            (*hit).clone()
+        } else {
+            let item_stamp = ctx.cache.dep_stamp(item_mask);
+            let single = wprs_rest::preload(ctx, &[(path.clone(), *method)])
+                .map_err(|e| format!("{e:?}"))?;
+            let extracted = match single {
+                Value::Array(arr) => {
+                    if *method == "OPTIONS" {
+                        match arr.get_bytes(b"OPTIONS") {
+                            Some(Value::Array(opts)) => opts.iter().next().map(|(k, v)| {
+                                let key_bytes = match k {
+                                    Key::String(b) => b.clone(),
+                                    Key::Int(n) => n.to_string().into_bytes(),
+                                };
+                                (key_bytes, v.clone())
+                            }),
+                            _ => None,
+                        }
+                    } else {
+                        arr.iter().next().map(|(k, v)| {
+                            let key_bytes = match k {
+                                Key::String(b) => b.clone(),
+                                Key::Int(n) => n.to_string().into_bytes(),
+                            };
+                            (key_bytes, v.clone())
+                        })
+                    }
+                }
+                _ => None,
+            };
+            if let Some(expected) = item_stamp
+                && !ctx.connection.is_dirty_session()
+            {
+                ctx.cache
+                    .set_dep_derived(item_key, Arc::new(extracted.clone()), expected);
+            }
+            extracted
+        };
+        if let Some((key_bytes, entry)) = entry_opt {
+            let key = Key::from_bytes(key_bytes);
+            if *method == "OPTIONS" {
+                let options_key = Key::from_bytes(b"OPTIONS".to_vec());
+                let mut group = match memo.get(&options_key) {
+                    Some(Value::Array(group)) => group.clone(),
+                    _ => PhpArray::new(),
+                };
+                group.insert(key, entry);
+                memo.insert(options_key, Value::Array(group));
+            } else {
+                memo.insert(key, entry);
+            }
+        }
+    }
+
+    let script = format!(
+        "wp.apiFetch.use( wp.apiFetch.createPreloadingMiddleware( {} ) );",
+        json(&Value::Array(memo))?
+    );
+    if let Some(expected) = full_stamp
+        && !ctx.connection.is_dirty_session()
+    {
+        ctx.cache
+            .set_dep_derived(full_key, Arc::new(script.clone()), expected);
+    }
+    admin
+        .scripts
+        .add_inline_script("wp-api-fetch", &script, true);
     Ok(())
 }
 

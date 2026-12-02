@@ -47,7 +47,7 @@ pub(crate) fn prepare(ctx: &mut Ctx, admin: &mut Admin) -> Result<std::result::R
 }
 
 /// script-loader.php's $uploader_l10n, localized as pluploadL10n.
-pub(crate) fn localize(admin: &mut Admin) -> Result<()> {
+pub(crate) fn apply_plupload_handlers_l10n(scripts: &mut wprs_scripts::Dependencies) -> Result<()> {
     let strings: &[(&str, &str)] = &[
         (
             "queue_limit_exceeded",
@@ -125,8 +125,7 @@ pub(crate) fn localize(admin: &mut Admin) -> Result<()> {
         .iter()
         .map(|(key, value)| (key.to_string(), wprs_scripts::L10n::Text(value.to_string())))
         .collect();
-    admin
-        .scripts
+    scripts
         .localize("plupload-handlers", "pluploadL10n", values)
         .map(|_| ())
         .map_err(|e| e.to_string())

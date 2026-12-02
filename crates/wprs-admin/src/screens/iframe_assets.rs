@@ -3,7 +3,11 @@
 use super::page::{Admin, lossy};
 use super::{Result, require_unhooked, text};
 use crate::Ctx;
+use std::sync::Arc;
+use wprs_cache::{SharedGroup, SqlDepMask};
+use wprs_hooks::HookContext as _;
 use wprs_php::{Key, PhpArray, Value};
+use wprs_query::QueryContext as _;
 
 /// enqueue_block_styles_assets(): register_block_style() inline styles go
 /// to wp-block-library (block assets are not loaded on demand in the
@@ -144,11 +148,62 @@ pub(crate) fn iframed_editor_assets(ctx: &mut Ctx, admin: &mut Admin) -> Result<
     ] {
         require_unhooked(ctx, hook)?;
     }
+    let classic = wprs_theme::classic::loaded(ctx).is_some();
+    let settings = wprs_scripts::script_concat_settings(ctx, true).map_err(|e| e.to_string())?;
+    let mask = SqlDepMask::single(SharedGroup::Options)
+        .with(SharedGroup::Posts)
+        .with(SharedGroup::Terms)
+        .with(SharedGroup::ObjectTerms);
+    let cacheable = !classic
+        && ctx.cache.shared_active()
+        && !ctx.connection.is_dirty_session()
+        && admin.styles.text_direction == "ltr"
+        && [
+            "enqueue_block_assets",
+            "style_loader_src",
+            "script_loader_src",
+            "print_styles_array",
+            "print_scripts_array",
+            "print_admin_styles",
+            "print_head_scripts",
+            "print_footer_scripts",
+            "wp_script_attributes",
+            "wp_inline_script_attributes",
+            "attribute_escape",
+            "wp_theme_json_data_default",
+            "wp_theme_json_data_blocks",
+            "wp_theme_json_data_theme",
+            "wp_theme_json_data_user",
+            "wp_print_font_faces",
+            "theme_file_uri",
+            "stylesheet_directory_uri",
+            "template_directory_uri",
+        ]
+        .iter()
+        .all(|h| !ctx.hooks().has(h, None, None).to_bool());
+    let cache_key = if cacheable {
+        let prefix = ctx.table_prefix();
+        let host = String::from_utf8_lossy(&ctx.request_host);
+        let key = format!(
+            "iframed_editor_assets:{prefix}:{host}:{}:{}:{}",
+            usize::from(settings.concatenate_scripts),
+            usize::from(settings.compress_scripts),
+            usize::from(settings.compress_css),
+        );
+        if let Some(hit) = ctx.cache.get_dep_derived::<Value>(&key, mask) {
+            // Preserve the side-effect on admin.styles that iframed_editor_assets applies.
+            enqueue_block_styles_assets(ctx, &mut admin.styles)?;
+            return Ok((*hit).clone());
+        }
+        Some(key)
+    } else {
+        None
+    };
+    let stamp = cache_key.as_ref().and_then(|_| ctx.cache.dep_stamp(mask));
     // New WP_Styles/WP_Scripts sharing the registered items.
     let mut styles = admin.styles.clone();
     styles.queue.clear();
     // wp_theme_has_theme_json(): classic themes keep the reset styles.
-    let classic = wprs_theme::classic::loaded(ctx).is_some();
     styles.done = if classic {
         Vec::new()
     } else {
@@ -174,17 +229,16 @@ pub(crate) fn iframed_editor_assets(ctx: &mut Ctx, admin: &mut Admin) -> Result<
     // registry shares.
     enqueue_block_styles_assets(ctx, &mut admin.styles)?;
     // Each block type's editor_style_handles: wp-edit-blocks in the admin.
-    let settings = wprs_scripts::script_concat_settings(ctx, true).map_err(|e| e.to_string())?;
     let plain = wprs_scripts::ConcatSettings {
         concatenate_scripts: false,
         ..settings
     };
-    let mut out = Vec::new();
+    let mut out = Vec::with_capacity(16 * 1024);
     wprs_scripts::print_admin_styles(ctx, &mut styles, &plain, &mut out)
         .map_err(|e| e.to_string())?;
-    out.extend(wprs_theme::page::admin_font_faces(ctx).map_err(|e| e.to_string())?);
+    out.extend(super::page::admin_font_faces_cached(ctx)?);
     let styles_html = out;
-    let mut out = Vec::new();
+    let mut out = Vec::with_capacity(4096);
     wprs_scripts::wp_print_head_scripts(ctx, &mut scripts, &settings, &mut out)
         .map_err(|e| e.to_string())?;
     wprs_scripts::wp_print_footer_scripts(ctx, &mut scripts, &mut styles, &settings, &mut out)
@@ -193,5 +247,12 @@ pub(crate) fn iframed_editor_assets(ctx: &mut Ctx, admin: &mut Admin) -> Result<
     array.insert(Key::from_bytes(b"styles".to_vec()), text(&styles_html));
     array.insert(Key::from_bytes(b"scripts".to_vec()), text(&out));
     let _ = lossy;
-    Ok(Value::Array(array))
+    let value = Value::Array(array);
+    if let (Some(key), Some(expected)) = (cache_key, stamp)
+        && !ctx.connection.is_dirty_session()
+    {
+        ctx.cache
+            .set_dep_derived(key, Arc::new(value.clone()), expected);
+    }
+    Ok(value)
 }

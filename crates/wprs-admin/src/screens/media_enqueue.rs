@@ -5,6 +5,7 @@ use super::edit_form_blocks::json;
 use super::page::{Admin, lossy, nonce, option, option_bytes};
 use super::{Result, require_unhooked, text, unsupported};
 use crate::{Ctx, login};
+use std::sync::OnceLock;
 use wprs_php::{Key, PhpArray, Value};
 use wprs_query::QueryContext as _;
 
@@ -12,6 +13,42 @@ const MEDIA_VIEWS_L10N: &str = include_str!("templates/media_views_l10n.json");
 const PLUPLOAD_L10N: &str = include_str!("templates/plupload_l10n.json");
 const MEJS_L10N: &str = include_str!("templates/mejs_l10n.json");
 pub(crate) const MEDIA_TEMPLATES: &str = include_str!("templates/media_templates.html");
+
+pub(crate) fn plupload_l10n_json() -> &'static str {
+    static CACHED: OnceLock<String> = OnceLock::new();
+    CACHED.get_or_init(|| json(&parse(PLUPLOAD_L10N)).expect("pinned plupload strings"))
+}
+
+pub(crate) fn mejs_l10n_script() -> &'static str {
+    static CACHED: OnceLock<String> = OnceLock::new();
+    CACHED.get_or_init(|| {
+        format!(
+            "var mejsL10n = {};",
+            json(&parse(MEJS_L10N)).expect("pinned mejs strings")
+        )
+    })
+}
+
+fn media_views_l10n_prefix(is_page: bool) -> &'static str {
+    static CACHED: OnceLock<(String, String)> = OnceLock::new();
+    let (post_prefix, page_prefix) = CACHED.get_or_init(|| {
+        let build = |insert: &str, uploaded: &str| {
+            let replaced = MEDIA_VIEWS_L10N
+                .replace("{insert_into_item}", insert)
+                .replace("{uploaded_to_this_item}", uploaded);
+            let encoded = json(&parse(&replaced)).expect("pinned media views strings");
+            encoded
+                .strip_suffix('}')
+                .expect("media views JSON object")
+                .to_owned()
+        };
+        (
+            build("Insert into post", "Uploaded to this post"),
+            build("Insert into page", "Uploaded to this page"),
+        )
+    });
+    if is_page { page_prefix } else { post_prefix }
+}
 
 fn key(name: &str) -> Key {
     Key::from_bytes(name.as_bytes().to_vec())
@@ -235,24 +272,17 @@ pub(crate) fn wp_enqueue_media(ctx: &mut Ctx, admin: &mut Admin, post: Option<i6
         ("mediaTrash", Value::Int(0)),
         ("infiniteScrolling", Value::Int(i64::from(infinite))),
     ]);
-    let (insert, uploaded) = if admin.typenow == "page" {
-        ("Insert into page", "Uploaded to this page")
-    } else {
-        ("Insert into post", "Uploaded to this post")
-    };
-    let strings = MEDIA_VIEWS_L10N
-        .replace("{insert_into_item}", insert)
-        .replace("{uploaded_to_this_item}", uploaded);
-    let Value::Array(mut strings) = parse(&strings) else {
-        return Err("media strings".into());
-    };
-    strings.insert(key("settings"), settings);
+    let prefix = media_views_l10n_prefix(admin.typenow == "page");
+    let settings_json = json(&settings)?;
+    let mut views_json = String::with_capacity(prefix.len() + 13 + settings_json.len());
+    views_json.push_str(prefix);
+    views_json.push_str(",\"settings\":");
+    views_json.push_str(&settings_json);
+    views_json.push('}');
     admin.enqueue_script("media-editor")?;
-    admin.scripts.localize_raw(
-        "media-views",
-        "_wpMediaViewsL10n",
-        &json(&Value::Array(strings))?,
-    );
+    admin
+        .scripts
+        .localize_raw("media-views", "_wpMediaViewsL10n", &views_json);
     admin.enqueue_script("media-audiovideo")?;
     admin.enqueue_style("media-views")?;
     admin.enqueue_script("mce-view")?;
@@ -268,11 +298,7 @@ pub(crate) fn localize_mediaelement_scripts(
     ctx: &mut Ctx,
     scripts: &mut wprs_scripts::Dependencies,
 ) -> Result<()> {
-    scripts.add_inline_script(
-        "mediaelement-core",
-        &format!("var mejsL10n = {};", json(&parse(MEJS_L10N))?),
-        false,
-    );
+    scripts.add_inline_script("mediaelement-core", mejs_l10n_script(), false);
     require_unhooked(ctx, "mejs_settings")?;
     scripts.localize_raw(
         "mediaelement",
@@ -282,18 +308,11 @@ pub(crate) fn localize_mediaelement_scripts(
     Ok(())
 }
 
-/// The wp_default_scripts localizations of the media scripts.
-pub(crate) fn localize_media_scripts(ctx: &mut Ctx, admin: &mut Admin) -> Result<()> {
-    let site = lossy(&option_bytes(ctx, "siteurl")?);
-    admin.scripts.localize_raw(
-        "media-models",
-        "_wpMediaModelsL10n",
-        "{\"settings\":{\"ajaxurl\":\"/wp-admin/admin-ajax.php\",\"post\":{\"id\":0}}}",
-    );
-    admin
-        .scripts
-        .localize_raw("wp-plupload", "pluploadL10n", &json(&parse(PLUPLOAD_L10N))?);
-    localize_mediaelement_scripts(ctx, &mut admin.scripts)?;
+/// The dynamic part of `wp_default_scripts` localizations of the media scripts
+/// (the static `media-models`, `wp-plupload`, `mediaelement-core`, and
+/// `mediaelement` payloads are pre-baked into the `OnceLock` admin script base).
+pub(crate) fn localize_media_scripts_dynamic(ctx: &mut Ctx, admin: &mut Admin) -> Result<()> {
+    require_unhooked(ctx, "mejs_settings")?;
     // mce-view: array_keys( $shortcode_tags ).
     let tags: Vec<Value> = wprs_formatting::texturize::TexturizeContext::shortcode_tags(ctx)
         .iter()
@@ -304,7 +323,6 @@ pub(crate) fn localize_media_scripts(ctx: &mut Ctx, admin: &mut Admin) -> Result
         "mceViewL10n",
         &json(&assoc(vec![("shortcodes", list(tags))]))?,
     );
-    let _ = site;
     Ok(())
 }
 

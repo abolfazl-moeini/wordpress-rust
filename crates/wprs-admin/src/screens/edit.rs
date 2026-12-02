@@ -8,6 +8,7 @@ use super::{Result, require_unhooked, text, unsupported};
 use crate::Ctx;
 use std::collections::HashMap;
 use wprs_auth::cookie::AuthContext as _;
+use wprs_hooks::HookContext as _;
 use wprs_php::{Key, PhpArray, Value};
 use wprs_query::{QueryContext as _, Row};
 
@@ -1586,33 +1587,105 @@ fn date_parts(post: &Row) -> Result<chrono::NaiveDateTime> {
         .map_err(|_| format!("unparseable post date {date}"))
 }
 
+/// Read the first postmeta value for `(id, key)` (in `meta_id ASC` order),
+/// using the primed per-post metadata cache when available.
+fn post_meta_first(ctx: &mut Ctx, id: i64, key: &str) -> Result<Option<Vec<u8>>> {
+    if let Some(entries) = ctx.cache.get_meta(wprs_cache::MetaGroup::Post, id) {
+        return Ok(entries
+            .iter()
+            .find(|(k, _)| k.as_slice() == key.as_bytes())
+            .map(|(_, v)| v.clone()));
+    }
+    let p = ctx.table_prefix();
+    Ok(ctx
+        .query_column(&format!(
+            "SELECT meta_value FROM {p}postmeta WHERE post_id = {id} AND meta_key = '{key}' ORDER BY meta_id ASC LIMIT 1"
+        ))
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .next())
+}
+
+/// Per-request memoization of `current_user_can('edit_post'|'delete_post', $post_id)`
+/// across rows of a posts list table when no capability hooks are registered.
+struct PostCapCache {
+    hooks_clean: bool,
+    page_for_posts: i64,
+    page_on_front: i64,
+    privacy_policy: i64,
+    memo: HashMap<(&'static str, bool, String, String), bool>,
+}
+
+impl PostCapCache {
+    fn new(ctx: &mut Ctx) -> Result<Self> {
+        let hooks_clean = !ctx.hooks().has("map_meta_cap", None, None).to_bool()
+            && !ctx.hooks().has("user_has_cap", None, None).to_bool();
+        let page_for_posts = int(&option_bytes(ctx, "page_for_posts")?);
+        let page_on_front = int(&option_bytes(ctx, "page_on_front")?);
+        let privacy_policy = int(&option_bytes(ctx, "wp_page_for_privacy_policy")?);
+        Ok(Self {
+            hooks_clean,
+            page_for_posts,
+            page_on_front,
+            privacy_policy,
+            memo: HashMap::new(),
+        })
+    }
+
+    fn can_post(
+        &mut self,
+        ctx: &mut Ctx,
+        cap: &'static str,
+        id: i64,
+        is_author: bool,
+        post_type: &str,
+        status: &str,
+    ) -> Result<bool> {
+        if self.hooks_clean
+            && matches!(cap, "edit_post" | "delete_post")
+            && matches!(post_type, "post" | "page")
+            && status != "trash"
+            && id != self.page_for_posts
+            && id != self.page_on_front
+            && id != self.privacy_policy
+        {
+            let key = (cap, is_author, post_type.to_owned(), status.to_owned());
+            if let Some(&allowed) = self.memo.get(&key) {
+                return Ok(allowed);
+            }
+            let allowed = can(ctx, cap, &[Value::Int(id)])?;
+            self.memo.insert(key, allowed);
+            return Ok(allowed);
+        }
+        can(ctx, cap, &[Value::Int(id)])
+    }
+}
+
 /// wp_check_post_lock(): the user holding a current edit lock, if another.
 pub(crate) fn check_post_lock(ctx: &mut Ctx, id: i64, uid: u64) -> Result<Option<i64>> {
-    let p = ctx.table_prefix();
-    let meta = |ctx: &mut Ctx, key: &str| -> Result<Option<Vec<u8>>> {
-        Ok(ctx
-            .query_column(&format!("SELECT meta_value FROM {p}postmeta WHERE post_id = {id} AND meta_key = '{key}' ORDER BY meta_id ASC LIMIT 1"))
-            .map_err(|e| e.to_string())?
-            .into_iter()
-            .next())
-    };
-    let Some(lock) = meta(ctx, "_edit_lock")?.filter(|l| !l.is_empty() && l != b"0") else {
+    let Some(lock) = post_meta_first(ctx, id, "_edit_lock")?.filter(|l| !l.is_empty() && l != b"0")
+    else {
         return Ok(None);
     };
     let mut parts = lock.splitn(2, |&b| b == b':');
     let time = parts.next().unwrap_or_default().to_vec();
     let user = match parts.next() {
         Some(user) => user.to_vec(),
-        None => meta(ctx, "_edit_last")?.unwrap_or_default(),
+        None => post_meta_first(ctx, id, "_edit_last")?.unwrap_or_default(),
     };
     let user = int(&user);
     // get_userdata( $user ).
-    if user <= 0
-        || ctx
-            .query_column(&format!("SELECT ID FROM {p}users WHERE ID = {user}"))
+    let user_exists = if user <= 0 {
+        false
+    } else if ctx.cache.get_user(user).is_some() {
+        true
+    } else {
+        let p = ctx.table_prefix();
+        !ctx.query_column(&format!("SELECT ID FROM {p}users WHERE ID = {user}"))
             .map_err(|e| e.to_string())?
             .is_empty()
-    {
+    };
+    if !user_exists {
         return Ok(None);
     }
     require_unhooked(ctx, "wp_check_post_lock_window")?;
@@ -1641,6 +1714,7 @@ fn post_ancestors(ctx: &mut Ctx, id: i64, parent: i64) -> Result<Vec<i64>> {
 }
 
 /// One WP_Posts_List_Table::single_row().
+#[allow(clippy::too_many_arguments)]
 fn row(
     ctx: &mut Ctx,
     uid: u64,
@@ -1649,6 +1723,7 @@ fn row(
     level: i64,
     pending: i64,
     now: chrono::NaiveDateTime,
+    cap_cache: &mut PostCapCache,
 ) -> Result<String> {
     let id = wprs_query::wp_query::post_id(post);
     let site = lossy(&option_bytes(ctx, "siteurl")?);
@@ -1709,10 +1784,7 @@ fn row(
     let thumbnails_supported =
         wprs_theme::theme_info::current_theme_supports(ctx, "post-thumbnails")
             .map_err(|e| e.to_string())?;
-    let thumbnail = wprs_query::QueryContext::query_column(ctx, &format!("SELECT meta_value FROM {}postmeta WHERE post_id = {id} AND meta_key = '_thumbnail_id' ORDER BY meta_id ASC LIMIT 1", ctx.table_prefix()))
-        .map_err(|e| e.to_string())?
-        .first()
-        .map_or(0, |v| int(v));
+    let thumbnail = post_meta_first(ctx, id, "_thumbnail_id")?.map_or(0, |v| int(&v));
     require_unhooked(ctx, "post_thumbnail_id")?;
     require_unhooked(ctx, "has_post_thumbnail")?;
     let has_thumbnail = thumbnail != 0;
@@ -1799,7 +1871,8 @@ fn row(
         }
         classes = unique;
     }
-    let can_edit = can(ctx, "edit_post", &[Value::Int(id)])?;
+    let is_author = u64::try_from(author).ok() == Some(uid);
+    let can_edit = cap_cache.can_post(ctx, "edit_post", id, is_author, &post_type, &status)?;
     let title = draft_or_post_title(ctx, post)?;
     let mut out = format!(
         "\t\t\t\t<tr id=\"post-{id}\" class=\"{}\">\n\t\t\t",
@@ -1903,7 +1976,9 @@ fn row(
         states.push("Private");
     }
     if status == "draft" || status == "trash" {
-        if wprs_query::QueryContext::query_column(ctx, &format!("SELECT meta_value FROM {}postmeta WHERE post_id = {id} AND meta_key = '_customize_changeset_uuid' ORDER BY meta_id ASC LIMIT 1", ctx.table_prefix())).map_err(|e| e.to_string())?.first().is_some_and(|v| !v.is_empty() && v != b"0") {
+        if post_meta_first(ctx, id, "_customize_changeset_uuid")?
+            .is_some_and(|v| !v.is_empty() && v != b"0")
+        {
             return unsupported("customization drafts");
         }
         if status == "draft" && request_status != b"draft" {
@@ -1960,9 +2035,9 @@ fn row(
             .collect();
         let tag_names: Vec<Vec<u8>> = tags.iter().map(|t| field(t, "name")).collect();
         let tag_list = esc_html(ctx, &tag_names.join(b", ".as_slice()))?;
-        let template = wprs_query::QueryContext::query_column(ctx, &format!("SELECT meta_value FROM {}postmeta WHERE post_id = {id} AND meta_key = '_wp_page_template' LIMIT 1", ctx.table_prefix())).map_err(|e| e.to_string())?;
+        let template = post_meta_first(ctx, id, "_wp_page_template")?;
         // `$post->page_template ? esc_html( $post->page_template ) : 'default'`.
-        let page_template = match template.first() {
+        let page_template = match template.as_deref() {
             Some(t) if !t.is_empty() && t != b"0" => esc_html(ctx, t)?,
             _ => "default".to_string(),
         };
@@ -2002,7 +2077,7 @@ fn row(
             actions.push(("inline hide-if-no-js".into(), format!("<button type=\"button\" class=\"button-link editinline\" aria-label=\"{}\" aria-expanded=\"false\">Quick&nbsp;Edit</button>", esc_attr(ctx, format!("Quick edit &#8220;{title}&#8221; inline").as_bytes())?)));
         }
     }
-    if can(ctx, "delete_post", &[Value::Int(id)])? {
+    if cap_cache.can_post(ctx, "delete_post", id, is_author, &post_type, &status)? {
         if status == "trash" {
             let n = nonce(ctx, &format!("untrash-post_{id}"))?;
             actions.push(("untrash".into(), format!("<a href=\"{site}/wp-admin/post.php?post={id}&amp;action=untrash&amp;_wpnonce={n}\" aria-label=\"{}\">Restore</a>", esc_attr(ctx, format!("Restore &#8220;{title}&#8221; from the Trash").as_bytes())?)));
@@ -2257,7 +2332,17 @@ pub(crate) fn single_row_ajax(
         request_author: None,
         redirect: None,
     };
-    row(ctx, ctx.current_user, &table, post, level, pending, now)
+    let mut cap_cache = PostCapCache::new(ctx)?;
+    row(
+        ctx,
+        ctx.current_user,
+        &table,
+        post,
+        level,
+        pending,
+        now,
+        &mut cap_cache,
+    )
 }
 
 /// edit.php bulk action updated notice (`updated`, `locked`, `deleted`,
@@ -2376,8 +2461,10 @@ pub(crate) fn render(ctx: &mut Ctx, admin: &mut Admin, table: &ListTable) -> Res
         "wp_block" => ("Patterns", "Pattern", "post-new.php?post_type=wp_block"),
         _ => ("Posts", "Post", "post-new.php"),
     };
-    let mut out =
-        format!("<div class=\"wrap\">\n<h1 class=\"wp-heading-inline\">\n{name}</h1>\n\n");
+    let mut out = String::with_capacity(32 * 1024);
+    out.push_str("<div class=\"wrap\">\n<h1 class=\"wp-heading-inline\">\n");
+    out.push_str(name);
+    out.push_str("</h1>\n\n");
     if can(ctx, caps.create_posts, &[])? {
         out.push_str(&format!(
             " <a href=\"{site}/wp-admin/{new_file}\" class=\"page-title-action\">Add {singular}</a>"
@@ -2477,6 +2564,11 @@ pub(crate) fn render(ctx: &mut Ctx, admin: &mut Admin, table: &ListTable) -> Res
         let now = wprs_theme::date::site_datetime(ctx, &local.to_rfc3339())
             .map_err(|e| e.to_string())?
             .naive_local();
+        if table.post_type == "post" && !table.posts.is_empty() {
+            let batch: Vec<Row> = table.posts.iter().map(|(p, _)| p.clone()).collect();
+            wprs_feeds::terms::prime_post_terms(ctx, &batch).map_err(|e| e.to_string())?;
+        }
+        let mut cap_cache = PostCapCache::new(ctx)?;
         for (post, level) in table.posts.clone() {
             let id = wprs_query::wp_query::post_id(&post);
             let pending = pending_rows
@@ -2486,7 +2578,16 @@ pub(crate) fn render(ctx: &mut Ctx, admin: &mut Admin, table: &ListTable) -> Res
             if table.hierarchical_display {
                 out.push('\t');
             }
-            out.push_str(&row(ctx, admin.user_id, table, &post, level, pending, now)?);
+            out.push_str(&row(
+                ctx,
+                admin.user_id,
+                table,
+                &post,
+                level,
+                pending,
+                now,
+                &mut cap_cache,
+            )?);
         }
     } else {
         let colspan = columns(table).len();

@@ -70,10 +70,13 @@ pub enum SharedGroup {
     ObjectTerms = 7,
     Users = 8,
     UserMeta = 9,
+    /// Catch-all bucket for unmapped/custom/plugin tables or table-less queries.
+    /// Invalidated by any unclassified write, links write, or cache flush.
+    Other = 10,
 }
 
 impl SharedGroup {
-    pub const COUNT: usize = 10;
+    pub const COUNT: usize = 11;
 
     pub const ALL: [Self; Self::COUNT] = [
         Self::Options,
@@ -86,6 +89,7 @@ impl SharedGroup {
         Self::ObjectTerms,
         Self::Users,
         Self::UserMeta,
+        Self::Other,
     ];
 
     #[inline]
@@ -130,6 +134,8 @@ pub struct SqlDepMask(u16);
 
 impl SqlDepMask {
     pub const EMPTY: Self = Self(0);
+    pub const OTHER: Self = Self(SharedGroup::Other.bit());
+    pub const ALL: Self = Self((1u16 << SharedGroup::COUNT) - 1);
 
     #[inline]
     pub const fn single(group: SharedGroup) -> Self {
@@ -139,6 +145,11 @@ impl SqlDepMask {
     #[inline]
     pub const fn with(self, group: SharedGroup) -> Self {
         Self(self.0 | group.bit())
+    }
+
+    #[inline]
+    pub const fn union(self, other: Self) -> Self {
+        Self(self.0 | other.0)
     }
 
     #[inline]
@@ -159,107 +170,412 @@ impl SqlDepMask {
     /// Analyze a pure read-only `SELECT` query (no `SQL_CALC_FOUND_ROWS`,
     /// no non-deterministic functions, no session state) and return its exact
     /// [`SharedGroup`] dependency mask, or `None` if not safely cacheable.
+    ///
+    /// Executes in a single pass over the SQL bytes. Any unknown/unmapped
+    /// table or empty table set maps to [`SqlDepMask::OTHER`] so any
+    /// unclassified write immediately invalidates it.
     pub fn from_readonly_select(sql: &str) -> Option<Self> {
-        if !leading_sql_keyword(sql).eq_ignore_ascii_case("SELECT") {
-            return None;
-        }
-        if contains_ascii_icase(sql, "sql_calc_found_rows")
-            || contains_ascii_icase(sql, "found_rows")
-            || sql_is_nondeterministic(sql)
-        {
-            return None;
-        }
-        Self::tables_from_sql(sql)
+        analyze_select_sql(sql, false)
     }
 
     /// Analyze a `WP_Query` SQL statement (which may include
     /// `SQL_CALC_FOUND_ROWS`, handled semantically by `WP_Query` caching both
     /// rows/IDs and `found_posts` together).
     pub fn from_wp_query_sql(sql: &str) -> Option<Self> {
-        if !leading_sql_keyword(sql).eq_ignore_ascii_case("SELECT") {
-            return None;
-        }
-        if contains_ascii_icase(sql, "found_rows(") || sql_is_nondeterministic(sql) {
-            return None;
-        }
-        let mask = Self::tables_from_sql(sql)?;
+        let mask = analyze_select_sql(sql, true)?;
         Some(mask.with(SharedGroup::Posts))
-    }
-
-    fn tables_from_sql(sql: &str) -> Option<Self> {
-        // Refuse queries touching tables outside the tracked WP core set.
-        if contains_ascii_icase(sql, "information_schema")
-            || contains_ascii_icase(sql, "performance_schema")
-            || contains_ascii_icase(sql, "mysql.")
-            || contains_ascii_icase(sql, "_links")
-        {
-            return None;
-        }
-        let mut mask = Self::EMPTY;
-        if contains_ascii_icase(sql, "options") {
-            mask = mask.with(SharedGroup::Options);
-        }
-        if contains_ascii_icase(sql, "postmeta") {
-            mask = mask.with(SharedGroup::PostMeta);
-        }
-        if contains_ascii_icase(sql, "posts") {
-            mask = mask.with(SharedGroup::Posts);
-        }
-        if contains_ascii_icase(sql, "commentmeta") {
-            mask = mask.with(SharedGroup::CommentMeta);
-        }
-        if contains_ascii_icase(sql, "comments") {
-            mask = mask.with(SharedGroup::Comments);
-        }
-        if contains_ascii_icase(sql, "termmeta") {
-            mask = mask.with(SharedGroup::TermMeta);
-        }
-        if contains_ascii_icase(sql, "term_relationships") {
-            mask = mask.with(SharedGroup::Terms).with(SharedGroup::ObjectTerms);
-        }
-        if contains_ascii_icase(sql, "terms") || contains_ascii_icase(sql, "term_taxonomy") {
-            mask = mask.with(SharedGroup::Terms);
-        }
-        if contains_ascii_icase(sql, "usermeta") {
-            mask = mask.with(SharedGroup::UserMeta);
-        }
-        if contains_ascii_icase(sql, "users") {
-            mask = mask.with(SharedGroup::Users);
-        }
-        if mask.is_empty() { None } else { Some(mask) }
     }
 }
 
-fn sql_is_nondeterministic(sql: &str) -> bool {
-    const FORBIDDEN: &[&str] = &[
-        "last_insert_id",
-        "rand(",
-        "now(",
-        "current_timestamp",
-        "current_date",
-        "current_time",
-        "unix_timestamp",
-        "utc_timestamp",
-        "utc_date",
-        "utc_time",
-        "sysdate(",
-        "uuid(",
-        "connection_id",
-        "get_lock",
-        "release_lock",
-        "is_free_lock",
-        "is_used_lock",
-        "for update",
-        "lock in share mode",
-        "into outfile",
-        "into dumpfile",
-        "temporary",
-        "benchmark(",
-        "sleep(",
-        "@@",
-        ":=",
-    ];
-    FORBIDDEN.iter().any(|kw| contains_ascii_icase(sql, kw))
+#[inline]
+fn is_ident_byte(b: u8) -> bool {
+    b.is_ascii_alphanumeric() || b == b'_' || b == b'$'
+}
+
+/// Classify a table identifier (stripped of backticks and database prefix)
+/// into its [`SqlDepMask`]. Unknown/plugin tables map to [`SqlDepMask::OTHER`].
+#[inline]
+fn classify_table_ident(table: &[u8]) -> SqlDepMask {
+    let len = table.len();
+    if len >= 7 && table[len - 7..].eq_ignore_ascii_case(b"options") {
+        SqlDepMask::single(SharedGroup::Options)
+    } else if len >= 8 && table[len - 8..].eq_ignore_ascii_case(b"postmeta") {
+        SqlDepMask::single(SharedGroup::PostMeta)
+    } else if len >= 5 && table[len - 5..].eq_ignore_ascii_case(b"posts") {
+        SqlDepMask::single(SharedGroup::Posts)
+    } else if len >= 11 && table[len - 11..].eq_ignore_ascii_case(b"commentmeta") {
+        SqlDepMask::single(SharedGroup::CommentMeta)
+    } else if len >= 8 && table[len - 8..].eq_ignore_ascii_case(b"comments") {
+        SqlDepMask::single(SharedGroup::Comments)
+    } else if len >= 8 && table[len - 8..].eq_ignore_ascii_case(b"termmeta") {
+        SqlDepMask::single(SharedGroup::TermMeta)
+    } else if len >= 18 && table[len - 18..].eq_ignore_ascii_case(b"term_relationships") {
+        SqlDepMask::single(SharedGroup::Terms).with(SharedGroup::ObjectTerms)
+    } else if (len >= 13 && table[len - 13..].eq_ignore_ascii_case(b"term_taxonomy"))
+        || (len >= 5 && table[len - 5..].eq_ignore_ascii_case(b"terms"))
+    {
+        SqlDepMask::single(SharedGroup::Terms)
+    } else if len >= 8 && table[len - 8..].eq_ignore_ascii_case(b"usermeta") {
+        SqlDepMask::single(SharedGroup::UserMeta)
+    } else if len >= 5 && table[len - 5..].eq_ignore_ascii_case(b"users") {
+        SqlDepMask::single(SharedGroup::Users)
+    } else {
+        SqlDepMask::OTHER
+    }
+}
+
+#[inline]
+fn is_forbidden_keyword(tok: &[u8], allow_calc_found_rows: bool) -> bool {
+    match tok.len() {
+        7 => tok.eq_ignore_ascii_case(b"outfile") || tok.eq_ignore_ascii_case(b"sysdate"),
+        8 => {
+            tok.eq_ignore_ascii_case(b"get_lock")
+                || tok.eq_ignore_ascii_case(b"utc_date")
+                || tok.eq_ignore_ascii_case(b"utc_time")
+                || tok.eq_ignore_ascii_case(b"dumpfile")
+        }
+        9 => tok.eq_ignore_ascii_case(b"temporary"),
+        10 => tok.eq_ignore_ascii_case(b"found_rows"),
+        12 => {
+            tok.eq_ignore_ascii_case(b"current_date")
+                || tok.eq_ignore_ascii_case(b"current_time")
+                || tok.eq_ignore_ascii_case(b"release_lock")
+                || tok.eq_ignore_ascii_case(b"is_free_lock")
+                || tok.eq_ignore_ascii_case(b"is_used_lock")
+        }
+        13 => {
+            tok.eq_ignore_ascii_case(b"connection_id") || tok.eq_ignore_ascii_case(b"utc_timestamp")
+        }
+        14 => {
+            tok.eq_ignore_ascii_case(b"last_insert_id")
+                || tok.eq_ignore_ascii_case(b"unix_timestamp")
+        }
+        17 => tok.eq_ignore_ascii_case(b"current_timestamp"),
+        18 => {
+            tok.eq_ignore_ascii_case(b"information_schema")
+                || tok.eq_ignore_ascii_case(b"performance_schema")
+        }
+        19 => !allow_calc_found_rows && tok.eq_ignore_ascii_case(b"sql_calc_found_rows"),
+        _ => false,
+    }
+}
+
+#[inline]
+fn is_forbidden_call(tok: &[u8]) -> bool {
+    match tok.len() {
+        3 => tok.eq_ignore_ascii_case(b"now"),
+        4 => {
+            tok.eq_ignore_ascii_case(b"rand")
+                || tok.eq_ignore_ascii_case(b"uuid")
+                || tok.eq_ignore_ascii_case(b"user")
+        }
+        5 => tok.eq_ignore_ascii_case(b"sleep"),
+        6 => tok.eq_ignore_ascii_case(b"schema"),
+        7 => tok.eq_ignore_ascii_case(b"sysdate"),
+        8 => tok.eq_ignore_ascii_case(b"database"),
+        9 => tok.eq_ignore_ascii_case(b"benchmark"),
+        11 => tok.eq_ignore_ascii_case(b"system_user"),
+        12 => {
+            tok.eq_ignore_ascii_case(b"current_user") || tok.eq_ignore_ascii_case(b"session_user")
+        }
+        _ => false,
+    }
+}
+
+#[inline]
+fn is_from_terminator(tok: &[u8]) -> bool {
+    match tok.len() {
+        2 => tok.eq_ignore_ascii_case(b"on"),
+        3 => tok.eq_ignore_ascii_case(b"for") || tok.eq_ignore_ascii_case(b"set"),
+        4 => tok.eq_ignore_ascii_case(b"into") || tok.eq_ignore_ascii_case(b"lock"),
+        5 => {
+            tok.eq_ignore_ascii_case(b"where")
+                || tok.eq_ignore_ascii_case(b"group")
+                || tok.eq_ignore_ascii_case(b"order")
+                || tok.eq_ignore_ascii_case(b"limit")
+                || tok.eq_ignore_ascii_case(b"union")
+                || tok.eq_ignore_ascii_case(b"using")
+        }
+        6 => {
+            tok.eq_ignore_ascii_case(b"having")
+                || tok.eq_ignore_ascii_case(b"window")
+                || tok.eq_ignore_ascii_case(b"select")
+                || tok.eq_ignore_ascii_case(b"offset")
+        }
+        9 => tok.eq_ignore_ascii_case(b"intersect"),
+        _ => false,
+    }
+}
+
+/// Single-pass read-only `SELECT` classifier & safety checker.
+fn analyze_select_sql(sql: &str, allow_calc_found_rows: bool) -> Option<SqlDepMask> {
+    let bytes = sql.as_bytes();
+    let len = bytes.len();
+    let mut i = 0;
+
+    // Skip leading whitespace and /* ... */ comments.
+    loop {
+        while i < len && bytes[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        if i + 1 < len && bytes[i] == b'/' && bytes[i + 1] == b'*' {
+            i += 2;
+            while i + 1 < len && !(bytes[i] == b'*' && bytes[i + 1] == b'/') {
+                i += 1;
+            }
+            if i + 1 >= len {
+                return None;
+            }
+            i += 2;
+            continue;
+        }
+        break;
+    }
+
+    // Must start with `SELECT` followed by whitespace or `(` or `/*`.
+    if i + 6 > len || !bytes[i..i + 6].eq_ignore_ascii_case(b"select") {
+        return None;
+    }
+    if i + 6 < len && is_ident_byte(bytes[i + 6]) {
+        return None;
+    }
+    i += 6;
+
+    let mut mask = SqlDepMask::EMPTY;
+    let mut in_from = false;
+    let mut expect_table = false;
+    let mut prev_for = false;
+    let mut prev_lock = false;
+
+    while i < len {
+        let b = bytes[i];
+        match b {
+            b' ' | b'\t' | b'\n' | b'\r' | b'\x0c' => {
+                i += 1;
+            }
+            // Skip single-quoted string literals ('...' with '' or \' escapes).
+            b'\'' => {
+                i += 1;
+                while i < len {
+                    let c = bytes[i];
+                    if c == b'\\' {
+                        i += 2;
+                    } else if c == b'\'' {
+                        i += 1;
+                        if i < len && bytes[i] == b'\'' {
+                            i += 1;
+                        } else {
+                            break;
+                        }
+                    } else {
+                        i += 1;
+                    }
+                }
+                prev_for = false;
+                prev_lock = false;
+            }
+            // Skip double-quoted string literals.
+            b'"' => {
+                i += 1;
+                while i < len {
+                    let c = bytes[i];
+                    if c == b'\\' {
+                        i += 2;
+                    } else if c == b'"' {
+                        i += 1;
+                        if i < len && bytes[i] == b'"' {
+                            i += 1;
+                        } else {
+                            break;
+                        }
+                    } else {
+                        i += 1;
+                    }
+                }
+                prev_for = false;
+                prev_lock = false;
+            }
+            // Reject MySQL session/system variables (`@@`) and user-variable assignment (`:=`).
+            b'@' => {
+                if i + 1 < len && bytes[i + 1] == b'@' {
+                    return None;
+                }
+                i += 1;
+                prev_for = false;
+                prev_lock = false;
+            }
+            b':' => {
+                if i + 1 < len && bytes[i + 1] == b'=' {
+                    return None;
+                }
+                i += 1;
+                prev_for = false;
+                prev_lock = false;
+            }
+            // Skip /* ... */ block comments.
+            b'/' if i + 1 < len && bytes[i + 1] == b'*' => {
+                i += 2;
+                while i + 1 < len && !(bytes[i] == b'*' && bytes[i + 1] == b'/') {
+                    i += 1;
+                }
+                if i + 1 >= len {
+                    return None;
+                }
+                i += 2;
+            }
+            // Skip -- line comments.
+            b'-' if i + 1 < len && bytes[i + 1] == b'-' => {
+                i += 2;
+                while i < len && bytes[i] != b'\n' {
+                    i += 1;
+                }
+            }
+            b',' => {
+                if in_from {
+                    expect_table = true;
+                }
+                i += 1;
+                prev_for = false;
+                prev_lock = false;
+            }
+            b'(' => {
+                if expect_table {
+                    // Derived table `FROM (SELECT ...)` vs parenthesized join `FROM (t1, t2)`.
+                    let mut p = i + 1;
+                    while p < len && bytes[p].is_ascii_whitespace() {
+                        p += 1;
+                    }
+                    if p + 6 <= len
+                        && bytes[p..p + 6].eq_ignore_ascii_case(b"select")
+                        && (p + 6 == len || !is_ident_byte(bytes[p + 6]))
+                    {
+                        in_from = false;
+                        expect_table = false;
+                    }
+                }
+                i += 1;
+                prev_for = false;
+                prev_lock = false;
+            }
+            b')' => {
+                in_from = false;
+                expect_table = false;
+                i += 1;
+                prev_for = false;
+                prev_lock = false;
+            }
+            b'`' => {
+                let start = i + 1;
+                i += 1;
+                while i < len && bytes[i] != b'`' {
+                    i += 1;
+                }
+                let tok = &bytes[start..i];
+                if i < len {
+                    i += 1;
+                }
+                // Check for `db`.`table` qualification.
+                let mut next = i;
+                while next < len && bytes[next].is_ascii_whitespace() {
+                    next += 1;
+                }
+                if next < len && bytes[next] == b'.' {
+                    if tok.eq_ignore_ascii_case(b"mysql")
+                        || tok.eq_ignore_ascii_case(b"information_schema")
+                        || tok.eq_ignore_ascii_case(b"performance_schema")
+                    {
+                        return None;
+                    }
+                    // Consume the dot; the table name follows next.
+                    i = next + 1;
+                    prev_for = false;
+                    prev_lock = false;
+                    continue;
+                }
+                if expect_table && !tok.is_empty() {
+                    mask = mask.union(classify_table_ident(tok));
+                    expect_table = false;
+                }
+                prev_for = false;
+                prev_lock = false;
+            }
+            _ if is_ident_byte(b) => {
+                let start = i;
+                i += 1;
+                while i < len && is_ident_byte(bytes[i]) {
+                    i += 1;
+                }
+                let tok = &bytes[start..i];
+
+                // Check multi-word locking clauses (`FOR UPDATE`, `FOR SHARE`, `LOCK IN SHARE MODE`).
+                if prev_for
+                    && (tok.eq_ignore_ascii_case(b"update") || tok.eq_ignore_ascii_case(b"share"))
+                {
+                    return None;
+                }
+                if prev_lock && tok.eq_ignore_ascii_case(b"in") {
+                    return None;
+                }
+
+                // Check single-token forbidden keywords.
+                if is_forbidden_keyword(tok, allow_calc_found_rows) {
+                    return None;
+                }
+
+                // Peek next non-whitespace byte for `(` (function call) or `.` (schema/table qualifier).
+                let mut next = i;
+                while next < len && bytes[next].is_ascii_whitespace() {
+                    next += 1;
+                }
+                if next < len && bytes[next] == b'(' && is_forbidden_call(tok) {
+                    return None;
+                }
+                if next < len && bytes[next] == b'.' {
+                    if tok.eq_ignore_ascii_case(b"mysql")
+                        || tok.eq_ignore_ascii_case(b"information_schema")
+                        || tok.eq_ignore_ascii_case(b"performance_schema")
+                    {
+                        return None;
+                    }
+                    if expect_table {
+                        // Schema-qualified table `db.table`: advance past `.` and keep `expect_table = true`.
+                        i = next + 1;
+                        prev_for = false;
+                        prev_lock = false;
+                        continue;
+                    }
+                }
+
+                if expect_table {
+                    // Handle `FROM` followed by table identifier.
+                    mask = mask.union(classify_table_ident(tok));
+                    expect_table = false;
+                } else if (tok.len() == 4
+                    && (tok.eq_ignore_ascii_case(b"from") || tok.eq_ignore_ascii_case(b"join")))
+                    || (tok.len() == 13 && tok.eq_ignore_ascii_case(b"straight_join"))
+                {
+                    in_from = true;
+                    expect_table = true;
+                } else if in_from && is_from_terminator(tok) {
+                    in_from = false;
+                }
+
+                prev_for = tok.len() == 3 && tok.eq_ignore_ascii_case(b"for");
+                prev_lock = tok.len() == 4 && tok.eq_ignore_ascii_case(b"lock");
+            }
+            _ => {
+                i += 1;
+                prev_for = false;
+                prev_lock = false;
+            }
+        }
+    }
+
+    if mask.is_empty() {
+        Some(SqlDepMask::OTHER)
+    } else {
+        Some(mask)
+    }
 }
 
 /// Granular database dependency buckets used for write-coherent [`crate::PageCache`]
@@ -311,6 +627,7 @@ impl PageBucket {
             SharedGroup::Comments | SharedGroup::CommentMeta => Self::Comments,
             SharedGroup::Terms | SharedGroup::TermMeta | SharedGroup::ObjectTerms => Self::Terms,
             SharedGroup::Users | SharedGroup::UserMeta => Self::Users,
+            SharedGroup::Other => Self::Other,
         }
     }
 }
@@ -381,6 +698,9 @@ impl PageDepMask {
         }
         if mask.contains(SharedGroup::Options) {
             bits |= Self::OPTIONS.0;
+        }
+        if mask.contains(SharedGroup::Other) {
+            bits |= Self::OTHER.0;
         }
         Self(bits)
     }
@@ -725,6 +1045,36 @@ pub trait PersistentCache: Send + Sync + fmt::Debug {
         false
     }
 
+    fn get_query_rows(
+        &self,
+        _prefix: &str,
+        _sql: &str,
+        _mask: SqlDepMask,
+    ) -> Option<Arc<Vec<CachedRow>>> {
+        None
+    }
+    fn put_query_rows(
+        &self,
+        _prefix: String,
+        _sql: String,
+        _rows: Arc<Vec<CachedRow>>,
+        _expected: DepStamp,
+    ) -> bool {
+        false
+    }
+
+    fn get_dep_derived(&self, _key: &str, _mask: SqlDepMask) -> Option<Arc<dyn Any + Send + Sync>> {
+        None
+    }
+    fn put_dep_derived(
+        &self,
+        _key: String,
+        _value: Arc<dyn Any + Send + Sync>,
+        _expected: DepStamp,
+    ) -> bool {
+        false
+    }
+
     fn get_sql_column(&self, _sql: &str, _mask: SqlDepMask) -> Option<Vec<Vec<u8>>> {
         None
     }
@@ -864,6 +1214,21 @@ impl Equivalent<(String, i64)> for ObjectTermsLookup<'_> {
     }
 }
 
+type SqlQueryKey = (String, String);
+
+#[derive(Hash)]
+struct SqlQueryLookup<'a>(&'a str, &'a str);
+
+impl Equivalent<SqlQueryKey> for SqlQueryLookup<'_> {
+    #[inline]
+    fn equivalent(&self, key: &SqlQueryKey) -> bool {
+        self.0 == key.0.as_str() && self.1 == key.1.as_str()
+    }
+}
+
+type CachedRows = Arc<Vec<CachedRow>>;
+type CachedColumn = Arc<Vec<Vec<u8>>>;
+
 #[derive(Default)]
 struct ShardStore {
     options: FastMap<Vec<u8>, StampedEntry<Arc<Value>>>,
@@ -871,8 +1236,9 @@ struct ShardStore {
     posts: FastMap<i64, StampedEntry<CachedRow>>,
     post_queries: FastMap<PostQueryKey, StampedEntry<Vec<CachedRow>, DepStamp>>,
     wp_queries: FastMap<String, StampedEntry<WpQueryCacheEntry, DepStamp>>,
-    sql_rows: FastMap<String, StampedEntry<Vec<CachedRow>, DepStamp>>,
-    sql_column: FastMap<String, StampedEntry<Vec<Vec<u8>>, DepStamp>>,
+    sql_rows: FastMap<SqlQueryKey, StampedEntry<CachedRows, DepStamp>>,
+    sql_column: FastMap<String, StampedEntry<CachedColumn, DepStamp>>,
+    dep_derived: FastMap<String, StampedEntry<Arc<dyn Any + Send + Sync>, DepStamp>>,
     comments: FastMap<i64, StampedEntry<CachedRow>>,
     comment_queries: FastMap<String, StampedEntry<CommentQueryCacheEntry>>,
     meta: FastMap<(MetaGroup, i64), StampedEntry<MetaEntries>>,
@@ -894,6 +1260,7 @@ impl ShardStore {
             + self.wp_queries.len()
             + self.sql_rows.len()
             + self.sql_column.len()
+            + self.dep_derived.len()
             + self.comments.len()
             + self.comment_queries.len()
             + self.meta.len()
@@ -915,6 +1282,7 @@ impl ShardStore {
         self.wp_queries.clear();
         self.sql_rows.clear();
         self.sql_column.clear();
+        self.dep_derived.clear();
         self.comments.clear();
         self.comment_queries.clear();
         self.meta.clear();
@@ -934,6 +1302,8 @@ impl ShardStore {
         self.wp_queries.retain(|_, e| !e.stamp.mask.contains(group));
         self.sql_rows.retain(|_, e| !e.stamp.mask.contains(group));
         self.sql_column.retain(|_, e| !e.stamp.mask.contains(group));
+        self.dep_derived
+            .retain(|_, e| !e.stamp.mask.contains(group));
         match group {
             SharedGroup::Options => {
                 self.options.clear();
@@ -965,6 +1335,7 @@ impl ShardStore {
                 self.user_by_email.clear();
             }
             SharedGroup::UserMeta => self.meta.retain(|(g, _), _| *g != MetaGroup::User),
+            SharedGroup::Other => {}
         }
         before.saturating_sub(self.total_entries())
     }
@@ -981,6 +1352,7 @@ impl ShardStore {
         self.wp_queries.retain(|_, e| !e.is_expired(Some(limit)));
         self.sql_rows.retain(|_, e| !e.is_expired(Some(limit)));
         self.sql_column.retain(|_, e| !e.is_expired(Some(limit)));
+        self.dep_derived.retain(|_, e| !e.is_expired(Some(limit)));
         self.comments.retain(|_, e| !e.is_expired(Some(limit)));
         self.comment_queries
             .retain(|_, e| !e.is_expired(Some(limit)));
@@ -1009,6 +1381,7 @@ impl ShardStore {
         seqs.extend(self.wp_queries.values().map(|e| e.seq));
         seqs.extend(self.sql_rows.values().map(|e| e.seq));
         seqs.extend(self.sql_column.values().map(|e| e.seq));
+        seqs.extend(self.dep_derived.values().map(|e| e.seq));
         seqs.extend(self.comments.values().map(|e| e.seq));
         seqs.extend(self.comment_queries.values().map(|e| e.seq));
         seqs.extend(self.meta.values().map(|e| e.seq));
@@ -1030,6 +1403,7 @@ impl ShardStore {
         self.wp_queries.retain(|_, e| e.seq > cutoff);
         self.sql_rows.retain(|_, e| e.seq > cutoff);
         self.sql_column.retain(|_, e| e.seq > cutoff);
+        self.dep_derived.retain(|_, e| e.seq > cutoff);
         self.comments.retain(|_, e| e.seq > cutoff);
         self.comment_queries.retain(|_, e| e.seq > cutoff);
         self.meta.retain(|_, e| e.seq > cutoff);
@@ -1700,16 +2074,31 @@ impl PersistentCache for SharedObjectCache {
     }
 
     fn get_sql_rows(&self, sql: &str, mask: SqlDepMask) -> Option<Vec<CachedRow>> {
-        let shard = &self.shards[shard_index_bytes(sql.as_bytes())];
+        self.get_query_rows("", sql, mask)
+            .map(|rows| (*rows).clone())
+    }
+
+    fn put_sql_rows(&self, sql: String, rows: Vec<CachedRow>, expected: DepStamp) -> bool {
+        self.put_query_rows(String::new(), sql, Arc::new(rows), expected)
+    }
+
+    fn get_query_rows(
+        &self,
+        prefix: &str,
+        sql: &str,
+        mask: SqlDepMask,
+    ) -> Option<Arc<Vec<CachedRow>>> {
+        let lookup = SqlQueryLookup(prefix, sql);
+        let shard = &self.shards[shard_index_hash(&lookup)];
         let store = shard.store.read().expect("shared cache lock");
-        match store.sql_rows.get(sql) {
+        match store.sql_rows.get(&lookup) {
             Some(entry)
                 if entry.stamp.mask == mask
                     && !entry.is_expired(self.ttl)
                     && self.is_dep_stamp_valid(&entry.stamp) =>
             {
                 shard.record_hit();
-                Some(entry.value.clone())
+                Some(Arc::clone(&entry.value))
             }
             _ => {
                 shard.record_miss();
@@ -1718,19 +2107,72 @@ impl PersistentCache for SharedObjectCache {
         }
     }
 
-    fn put_sql_rows(&self, sql: String, rows: Vec<CachedRow>, expected: DepStamp) -> bool {
+    fn put_query_rows(
+        &self,
+        prefix: String,
+        sql: String,
+        rows: Arc<Vec<CachedRow>>,
+        expected: DepStamp,
+    ) -> bool {
         if self.config.max_entries == 0 {
             return false;
         }
         self.make_room_if_needed();
-        let idx = shard_index_bytes(sql.as_bytes());
+        let idx = shard_index_hash(&SqlQueryLookup(prefix.as_str(), sql.as_str()));
         let mut store = self.shards[idx].store.write().expect("shared cache lock");
         if !self.is_dep_stamp_valid(&expected) {
             return false;
         }
         let existed = store
             .sql_rows
-            .insert(sql, StampedEntry::new(rows, expected, self.next_seq()))
+            .insert(
+                (prefix, sql),
+                StampedEntry::new(rows, expected, self.next_seq()),
+            )
+            .is_some();
+        if !existed {
+            self.counters.entry_count.fetch_add(1, Ordering::Relaxed);
+        }
+        true
+    }
+
+    fn get_dep_derived(&self, key: &str, mask: SqlDepMask) -> Option<Arc<dyn Any + Send + Sync>> {
+        let shard = &self.shards[shard_index_bytes(key.as_bytes())];
+        let store = shard.store.read().expect("shared cache lock");
+        match store.dep_derived.get(key) {
+            Some(entry)
+                if entry.stamp.mask == mask
+                    && !entry.is_expired(self.ttl)
+                    && self.is_dep_stamp_valid(&entry.stamp) =>
+            {
+                shard.record_hit();
+                Some(Arc::clone(&entry.value))
+            }
+            _ => {
+                shard.record_miss();
+                None
+            }
+        }
+    }
+
+    fn put_dep_derived(
+        &self,
+        key: String,
+        value: Arc<dyn Any + Send + Sync>,
+        expected: DepStamp,
+    ) -> bool {
+        if self.config.max_entries == 0 {
+            return false;
+        }
+        self.make_room_if_needed();
+        let idx = shard_index_bytes(key.as_bytes());
+        let mut store = self.shards[idx].store.write().expect("shared cache lock");
+        if !self.is_dep_stamp_valid(&expected) {
+            return false;
+        }
+        let existed = store
+            .dep_derived
+            .insert(key, StampedEntry::new(value, expected, self.next_seq()))
             .is_some();
         if !existed {
             self.counters.entry_count.fetch_add(1, Ordering::Relaxed);
@@ -1748,7 +2190,7 @@ impl PersistentCache for SharedObjectCache {
                     && self.is_dep_stamp_valid(&entry.stamp) =>
             {
                 shard.record_hit();
-                Some(entry.value.clone())
+                Some((*entry.value).clone())
             }
             _ => {
                 shard.record_miss();
@@ -1769,7 +2211,10 @@ impl PersistentCache for SharedObjectCache {
         }
         let existed = store
             .sql_column
-            .insert(sql, StampedEntry::new(col, expected, self.next_seq()))
+            .insert(
+                sql,
+                StampedEntry::new(Arc::new(col), expected, self.next_seq()),
+            )
             .is_some();
         if !existed {
             self.counters.entry_count.fetch_add(1, Ordering::Relaxed);
@@ -2341,8 +2786,14 @@ impl PersistentCache for SharedObjectCache {
             "users" => self.invalidate_group(SharedGroup::Users),
             "usermeta" => self.invalidate_group(SharedGroup::UserMeta),
             "links" => {
+                self.epochs.group_epochs[SharedGroup::Other.index()].fetch_add(1, Ordering::AcqRel);
                 self.epochs.page_epochs.bump_bucket(PageBucket::Links);
                 self.counters.invalidations.fetch_add(1, Ordering::Relaxed);
+                for shard in &self.shards {
+                    let mut store = shard.store.write().expect("shared cache lock");
+                    let removed = store.clear_group(SharedGroup::Other);
+                    self.dec_entries(removed);
+                }
             }
             _ => self.flush(),
         }
@@ -2406,8 +2857,14 @@ impl PersistentCache for SharedObjectCache {
             matched = true;
         }
         if contains_ascii_icase(sql, "_links") {
+            self.epochs.group_epochs[SharedGroup::Other.index()].fetch_add(1, Ordering::AcqRel);
             self.epochs.page_epochs.bump_bucket(PageBucket::Links);
             self.counters.invalidations.fetch_add(1, Ordering::Relaxed);
+            for shard in &self.shards {
+                let mut store = shard.store.write().expect("shared cache lock");
+                let removed = store.clear_group(SharedGroup::Other);
+                self.dec_entries(removed);
+            }
             matched = true;
         }
         if !matched {

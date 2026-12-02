@@ -284,6 +284,63 @@ impl ObjectCache {
         }
     }
 
+    /// Read a cached coherent read-only SQL row result from L2 (table-prefix scoped, zero-copy `Arc`).
+    pub fn get_query_rows(
+        &mut self,
+        prefix: &str,
+        sql: &str,
+        mask: SqlDepMask,
+    ) -> Option<Arc<Vec<CachedRow>>> {
+        let shared = self.active_shared().cloned()?;
+        if let Some(rows) = shared.get_query_rows(prefix, sql, mask) {
+            self.hits += 1;
+            return Some(rows);
+        }
+        self.misses += 1;
+        None
+    }
+
+    /// Store a coherent read-only SQL row result in L2 (table-prefix scoped) validated by `expected`.
+    pub fn set_query_rows(
+        &mut self,
+        prefix: String,
+        sql: String,
+        rows: Arc<Vec<CachedRow>>,
+        expected: DepStamp,
+    ) {
+        if self.suspended_additions {
+            return;
+        }
+        if let Some(shared) = self.active_shared() {
+            shared.put_query_rows(prefix, sql, rows, expected);
+        }
+    }
+
+    /// Read a write-coherent derived artifact from L2 validated against `mask`.
+    pub fn get_dep_derived<T: Send + Sync + 'static>(
+        &self,
+        key: &str,
+        mask: SqlDepMask,
+    ) -> Option<Arc<T>> {
+        let shared = self.active_shared()?;
+        shared.get_dep_derived(key, mask)?.downcast::<T>().ok()
+    }
+
+    /// Store a write-coherent derived artifact in L2 validated by `expected`.
+    pub fn set_dep_derived<T: Send + Sync + 'static>(
+        &self,
+        key: String,
+        value: Arc<T>,
+        expected: DepStamp,
+    ) {
+        if self.suspended_additions {
+            return;
+        }
+        if let Some(shared) = self.active_shared() {
+            shared.put_dep_derived(key, value, expected);
+        }
+    }
+
     /// Read a cached coherent read-only SQL single-column result from L2.
     pub fn get_sql_column(&mut self, sql: &str, mask: SqlDepMask) -> Option<Vec<Vec<u8>>> {
         let shared = self.active_shared().cloned()?;

@@ -327,7 +327,11 @@ fn wp_query_and_readonly_sql_cache_invalidate_on_dependent_table_writes() {
             .is_none()
     );
     assert!(SqlDepMask::from_readonly_select("UPDATE wp_posts SET post_title = 'x'").is_none());
-    assert!(SqlDepMask::from_readonly_select("SELECT * FROM wp_links").is_none());
+    // Unmapped/custom tables map conservatively to SqlDepMask::OTHER.
+    assert_eq!(
+        SqlDepMask::from_readonly_select("SELECT * FROM wp_links"),
+        Some(SqlDepMask::OTHER)
+    );
 
     // WP_Query SQL allows SQL_CALC_FOUND_ROWS and tracks joined tables.
     let wpq_sql = "SELECT SQL_CALC_FOUND_ROWS wp_posts.ID FROM wp_posts LEFT JOIN wp_term_relationships ON (wp_posts.ID = wp_term_relationships.object_id) WHERE 1=1";
@@ -1367,4 +1371,236 @@ async fn single_flight_panic_and_non_cacheable_fallback_wake_all_waiters() {
             .is_none()
     );
     assert!(matches!(race_handle.await.unwrap(), FlightOutcome::Bypass));
+}
+
+#[test]
+fn query_rows_cache_strict_coherence_nondeterminism_and_isolation() {
+    use wprs_cache::SqlDepMask;
+
+    let shared: Arc<dyn PersistentCache> = Arc::new(SharedObjectCache::new(SharedCacheConfig {
+        max_entries: 1000,
+        ttl_secs: 60,
+    }));
+
+    // (c) Non-deterministic, locking, session, and non-SELECT SQL must NEVER be cached.
+    let uncacheable = [
+        "SELECT SQL_CALC_FOUND_ROWS ID FROM wp_posts",
+        "SELECT FOUND_ROWS()",
+        "SELECT LAST_INSERT_ID()",
+        "SELECT * FROM wp_posts ORDER BY RAND()",
+        "SELECT UUID() FROM wp_posts",
+        "SELECT * FROM wp_posts WHERE post_date < NOW()",
+        "SELECT * FROM wp_posts WHERE post_date < CURRENT_TIMESTAMP",
+        "SELECT UNIX_TIMESTAMP() FROM wp_posts",
+        "SELECT SYSDATE() FROM wp_posts",
+        "SELECT GET_LOCK('a', 1)",
+        "SELECT RELEASE_LOCK('a')",
+        "SELECT CONNECTION_ID()",
+        "SELECT USER()",
+        "SELECT DATABASE()",
+        "SELECT * FROM wp_posts WHERE ID = 1 FOR UPDATE",
+        "SELECT * FROM wp_posts WHERE ID = 1 LOCK IN SHARE MODE",
+        "SELECT * FROM wp_posts INTO OUTFILE '/tmp/out'",
+        "SHOW TABLES",
+        "DESCRIBE wp_posts",
+        "EXPLAIN SELECT * FROM wp_posts",
+        "SELECT @@version",
+        "SELECT @x := 1 FROM wp_posts",
+        "SELECT * FROM information_schema.tables",
+        "SELECT * FROM mysql.user",
+    ];
+    for sql in uncacheable {
+        assert!(
+            SqlDepMask::from_readonly_select(sql).is_none(),
+            "SQL must NOT be cacheable: {sql}"
+        );
+    }
+
+    // String literals containing keywords must NOT falsely reject pure SELECTs,
+    // and column names like `user_id` must NOT match `USER()`.
+    let safe_posts_sql = "SELECT ID, post_title FROM wp_posts WHERE post_author = 1 AND post_title = 'now() for update'";
+    assert_eq!(
+        SqlDepMask::from_readonly_select(safe_posts_sql),
+        Some(SqlDepMask::single(SharedGroup::Posts))
+    );
+    let safe_users_sql = "SELECT ID, user_login FROM wp_users WHERE ID = 1";
+    assert_eq!(
+        SqlDepMask::from_readonly_select(safe_users_sql),
+        Some(SqlDepMask::single(SharedGroup::Users))
+    );
+
+    // Unknown/plugin tables and table-less SELECTs map to SqlDepMask::OTHER.
+    let custom_sql = "SELECT id, label FROM wp_wprs_cf_groups WHERE active = 1";
+    assert_eq!(
+        SqlDepMask::from_readonly_select(custom_sql),
+        Some(SqlDepMask::OTHER)
+    );
+    assert_eq!(
+        SqlDepMask::from_readonly_select("SELECT 1"),
+        Some(SqlDepMask::OTHER)
+    );
+    let join_custom_sql =
+        "SELECT p.ID FROM wp_posts p INNER JOIN wp_custom_ext e ON e.post_id = p.ID";
+    assert_eq!(
+        SqlDepMask::from_readonly_select(join_custom_sql),
+        Some(SqlDepMask::single(SharedGroup::Posts).with(SharedGroup::Other))
+    );
+
+    // (a) Repeated SELECT hits cache (0 SQL) with table_prefix isolation.
+    let posts_mask = SqlDepMask::from_readonly_select(safe_posts_sql).unwrap();
+    let users_mask = SqlDepMask::from_readonly_select(safe_users_sql).unwrap();
+    let custom_mask = SqlDepMask::from_readonly_select(custom_sql).unwrap();
+
+    let posts_rows = Arc::new(vec![vec![("ID".to_owned(), Some(b"1".to_vec()))]]);
+    let users_rows = Arc::new(vec![vec![("ID".to_owned(), Some(b"1".to_vec()))]]);
+    let custom_rows = Arc::new(vec![vec![("id".to_owned(), Some(b"7".to_vec()))]]);
+    let blog2_rows = Arc::new(vec![vec![("ID".to_owned(), Some(b"2".to_vec()))]]);
+
+    {
+        let mut req1 = ObjectCache::with_shared(false, 1, Some(Arc::clone(&shared)));
+        let p_stamp = req1.dep_stamp(posts_mask).unwrap();
+        let u_stamp = req1.dep_stamp(users_mask).unwrap();
+        let c_stamp = req1.dep_stamp(custom_mask).unwrap();
+        req1.set_query_rows(
+            "wp_".into(),
+            safe_posts_sql.into(),
+            Arc::clone(&posts_rows),
+            p_stamp,
+        );
+        req1.set_query_rows(
+            "wp_2_".into(),
+            safe_posts_sql.into(),
+            Arc::clone(&blog2_rows),
+            p_stamp,
+        );
+        req1.set_query_rows(
+            "wp_".into(),
+            safe_users_sql.into(),
+            Arc::clone(&users_rows),
+            u_stamp,
+        );
+        req1.set_query_rows(
+            "wp_".into(),
+            custom_sql.into(),
+            Arc::clone(&custom_rows),
+            c_stamp,
+        );
+    }
+
+    {
+        let mut req2 = ObjectCache::with_shared(false, 1, Some(Arc::clone(&shared)));
+        let hit_p = req2
+            .get_query_rows("wp_", safe_posts_sql, posts_mask)
+            .expect("posts cache hit");
+        assert_eq!(hit_p[0][0].1.as_deref(), Some(b"1".as_slice()));
+        let hit_p2 = req2
+            .get_query_rows("wp_2_", safe_posts_sql, posts_mask)
+            .expect("blog2 prefix isolated hit");
+        assert_eq!(hit_p2[0][0].1.as_deref(), Some(b"2".as_slice()));
+        assert!(
+            req2.get_query_rows("wp_3_", safe_posts_sql, posts_mask)
+                .is_none()
+        );
+        assert!(
+            req2.get_query_rows("wp_", safe_users_sql, users_mask)
+                .is_some()
+        );
+        assert!(
+            req2.get_query_rows("wp_", custom_sql, custom_mask)
+                .is_some()
+        );
+    }
+
+    // (b) & (d) INSERT/UPDATE/DELETE on wp_posts immediately invalidates posts queries,
+    // while preserving unrelated users and custom queries!
+    shared.invalidate_sql("UPDATE wp_posts SET post_title = 'Updated' WHERE ID = 1");
+    {
+        let mut req3 = ObjectCache::with_shared(false, 1, Some(Arc::clone(&shared)));
+        assert!(
+            req3.get_query_rows("wp_", safe_posts_sql, posts_mask)
+                .is_none()
+        );
+        assert!(
+            req3.get_query_rows("wp_2_", safe_posts_sql, posts_mask)
+                .is_none()
+        );
+        // Unrelated tables remain cached!
+        assert!(
+            req3.get_query_rows("wp_", safe_users_sql, users_mask)
+                .is_some()
+        );
+        assert!(
+            req3.get_query_rows("wp_", custom_sql, custom_mask)
+                .is_some()
+        );
+    }
+
+    // Re-populate posts, then test DELETE on wp_users preserves posts.
+    {
+        let mut req4 = ObjectCache::with_shared(false, 1, Some(Arc::clone(&shared)));
+        let p_stamp = req4.dep_stamp(posts_mask).unwrap();
+        req4.set_query_rows(
+            "wp_".into(),
+            safe_posts_sql.into(),
+            Arc::clone(&posts_rows),
+            p_stamp,
+        );
+    }
+    shared.invalidate_sql("DELETE FROM wp_users WHERE ID = 99");
+    {
+        let mut req5 = ObjectCache::with_shared(false, 1, Some(Arc::clone(&shared)));
+        assert!(
+            req5.get_query_rows("wp_", safe_users_sql, users_mask)
+                .is_none()
+        );
+        assert!(
+            req5.get_query_rows("wp_", safe_posts_sql, posts_mask)
+                .is_some()
+        );
+    }
+
+    // Unclassified write on custom plugin table immediately invalidates SqlDepMask::OTHER.
+    shared.invalidate_sql("INSERT INTO wp_wprs_cf_groups (label) VALUES ('Hero')");
+    {
+        let mut req6 = ObjectCache::with_shared(false, 1, Some(Arc::clone(&shared)));
+        assert!(
+            req6.get_query_rows("wp_", custom_sql, custom_mask)
+                .is_none()
+        );
+    }
+
+    // Also test dep_derived write coherence.
+    let derived_mask = SqlDepMask::single(SharedGroup::Posts).with(SharedGroup::Options);
+    {
+        let req7 = ObjectCache::with_shared(false, 1, Some(Arc::clone(&shared)));
+        let stamp = req7.dep_stamp(derived_mask).unwrap();
+        req7.set_dep_derived(
+            "editor:preload:1".into(),
+            Arc::new("payload".to_owned()),
+            stamp,
+        );
+        let hit = req7
+            .get_dep_derived::<String>("editor:preload:1", derived_mask)
+            .expect("dep_derived hit");
+        assert_eq!(hit.as_str(), "payload");
+    }
+    // Unrelated write to comments preserves dep_derived(Posts | Options).
+    shared.invalidate_sql("INSERT INTO wp_comments (comment_post_ID) VALUES (1)");
+    {
+        let req8 = ObjectCache::with_shared(false, 1, Some(Arc::clone(&shared)));
+        assert!(
+            req8.get_dep_derived::<String>("editor:preload:1", derived_mask)
+                .is_some()
+        );
+    }
+    // Write to wp_options immediately invalidates dep_derived(Posts | Options).
+    shared
+        .invalidate_sql("UPDATE wp_options SET option_value = 'x' WHERE option_name = 'blogname'");
+    {
+        let req9 = ObjectCache::with_shared(false, 1, Some(Arc::clone(&shared)));
+        assert!(
+            req9.get_dep_derived::<String>("editor:preload:1", derived_mask)
+                .is_none()
+        );
+    }
 }

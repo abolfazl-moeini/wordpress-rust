@@ -3,14 +3,18 @@
 //! settings, REST preload data and enqueues to the page markup.
 use super::block_editor_settings::{EditorContext, get_block_editor_settings};
 use super::edit_form_blocks::{
-    add_query_arg, block_categories, block_editor_rest_api_preload, enqueue_block_editor_assets,
-    json, template_part_areas, user_global_styles_post_id,
+    add_query_arg, block_categories, block_categories_script, block_editor_rest_api_preload,
+    editor_registry_scripts, enqueue_block_editor_assets, json, template_part_areas,
+    user_global_styles_post_id,
 };
 use super::page::{self, Admin, lossy, option};
 use super::routes::Screen;
 use super::{Result, menu, require_unhooked, text, unsupported};
 use crate::{Ctx, login};
+use std::sync::Arc;
+use wprs_cache::{SharedGroup, SqlDepMask};
 use wprs_feeds::Response;
+use wprs_hooks::HookContext as _;
 use wprs_php::{Key, PhpArray, Value};
 use wprs_query::{QueryContext as _, Row};
 use wprs_theme::ThemeContext as _;
@@ -242,35 +246,126 @@ fn prepare(
         post = load_post(ctx, lossy(id).parse().unwrap_or(0))?;
     }
     let (stylesheet, bundled) = wprs_theme::bundled::current(ctx).map_err(|e| e.to_string())?;
-    let site_url = login::site_url(ctx, "", None)?;
-    let posts_per_page = option(ctx, "posts_per_page")?;
-    let styles = super::block_editor_settings::theme_styles(ctx)?;
-    let custom = vec![
-        ("siteUrl".to_string(), Value::String(site_url)),
-        ("postsPerPage".to_string(), posts_per_page),
-        ("styles".to_string(), list(styles)),
-        ("defaultTemplateTypes".to_string(), template_types),
-        (
-            "defaultTemplatePartAreas".to_string(),
-            template_part_areas(),
-        ),
-        ("supportsLayout".to_string(), Value::Bool(bundled.is_some())),
-        ("supportsTemplatePartsMode".to_string(), Value::Bool(false)),
-        (
-            "__experimentalAdditionalBlockPatterns".to_string(),
-            Value::Array(PhpArray::new()),
-        ),
-        (
-            "__experimentalAdditionalBlockPatternCategories".to_string(),
-            Value::Array(PhpArray::new()),
-        ),
-    ];
-    let context = EditorContext {
-        name: "core/edit-site",
-        post: post.as_ref(),
-        post_id: None,
+    let classic = wprs_theme::classic::loaded(ctx).is_some();
+    let settings_mask = SqlDepMask::single(SharedGroup::Options)
+        .with(SharedGroup::Posts)
+        .with(SharedGroup::PostMeta)
+        .with(SharedGroup::Terms)
+        .with(SharedGroup::ObjectTerms)
+        .with(SharedGroup::Users)
+        .with(SharedGroup::UserMeta);
+    let can_cache_init = post.is_none()
+        && !classic
+        && ctx.cache.shared_active()
+        && !ctx.connection.is_dirty_session()
+        && admin.styles.text_direction == "ltr"
+        && [
+            "allowed_block_types_all",
+            "allowed_block_types",
+            "block_editor_settings_all",
+            "block_editor_settings",
+            "should_load_block_editor_scripts_and_styles",
+            "image_size_names_choose",
+            "upload_size_limit",
+            "intermediate_image_sizes",
+            "mime_types",
+            "upload_mimes",
+            "wp_theme_json_get_style_nodes",
+            "wp_theme_json_data_default",
+            "wp_theme_json_data_blocks",
+            "wp_theme_json_data_theme",
+            "wp_theme_json_data_user",
+            "wp_get_custom_css",
+            "wp_print_styles",
+            "wp_print_scripts",
+            "wp_print_footer_scripts",
+            "style_loader_tag",
+            "script_loader_tag",
+            "enqueue_block_assets",
+            "style_loader_src",
+            "script_loader_src",
+            "print_styles_array",
+            "print_scripts_array",
+            "wp_script_attributes",
+            "wp_inline_script_attributes",
+            "attribute_escape",
+            "site_url",
+        ]
+        .iter()
+        .all(|h| !ctx.hooks().has(h, None, None).to_bool());
+
+    let cached_init_key = if can_cache_init {
+        let concat = wprs_scripts::script_concat_settings(ctx, true).map_err(|e| e.to_string())?;
+        let prefix = ctx.table_prefix();
+        let host = String::from_utf8_lossy(&ctx.request_host);
+        Some(format!(
+            "site_editor_init_js:{prefix}:{}:{host}:{}:{}",
+            admin.user_id,
+            usize::from(concat.concatenate_scripts),
+            usize::from(concat.compress_scripts),
+        ))
+    } else {
+        None
     };
-    let settings = get_block_editor_settings(ctx, admin, &context, custom)?;
+
+    let (init_js, custom_categories): (Arc<str>, Option<Value>) = if let Some(key) =
+        &cached_init_key
+        && let Some(hit) = ctx.cache.get_dep_derived::<Arc<str>>(key, settings_mask)
+    {
+        super::iframe_assets::enqueue_block_styles_assets(ctx, &mut admin.styles)?;
+        ((*hit).clone(), None)
+    } else {
+        let init_stamp = cached_init_key
+            .as_ref()
+            .and_then(|_| ctx.cache.dep_stamp(settings_mask));
+        let site_url = login::site_url(ctx, "", None)?;
+        let posts_per_page = option(ctx, "posts_per_page")?;
+        let styles = super::block_editor_settings::theme_styles(ctx)?;
+        let custom = vec![
+            ("siteUrl".to_string(), Value::String(site_url)),
+            ("postsPerPage".to_string(), posts_per_page),
+            ("styles".to_string(), list(styles)),
+            ("defaultTemplateTypes".to_string(), template_types),
+            (
+                "defaultTemplatePartAreas".to_string(),
+                template_part_areas(),
+            ),
+            ("supportsLayout".to_string(), Value::Bool(bundled.is_some())),
+            ("supportsTemplatePartsMode".to_string(), Value::Bool(false)),
+            (
+                "__experimentalAdditionalBlockPatterns".to_string(),
+                Value::Array(PhpArray::new()),
+            ),
+            (
+                "__experimentalAdditionalBlockPatternCategories".to_string(),
+                Value::Array(PhpArray::new()),
+            ),
+        ];
+        let context = EditorContext {
+            name: "core/edit-site",
+            post: post.as_ref(),
+            post_id: None,
+        };
+        let settings = get_block_editor_settings(ctx, admin, &context, custom)?;
+        let script: Arc<str> = format!(
+            "wp.domReady( function() {{\n\t\t\twp.editSite.initializeEditor( \"site-editor\", {} );\n\t\t}} );",
+            json(&settings)?
+        )
+        .into();
+        if let (Some(key), Some(expected)) = (cached_init_key, init_stamp)
+            && !ctx.connection.is_dirty_session()
+        {
+            ctx.cache
+                .set_dep_derived(key, Arc::new(Arc::clone(&script)), expected);
+        }
+        let cats = match &settings {
+            Value::Array(s) => s
+                .get(&Key::from_bytes(b"blockCategories".to_vec()))
+                .cloned(),
+            _ => None,
+        };
+        (script, cats)
+    };
     if request.isset("postType") && !request.isset("postId") {
         let name = request.string("postType").unwrap_or_default();
         if wprs_model::registry::post_type(name).is_none() {
@@ -333,16 +428,11 @@ fn prepare(
         }
     }
     block_editor_rest_api_preload(ctx, admin, &paths)?;
-    admin.scripts.add_inline_script(
-        "wp-edit-site",
-        &format!(
-            "wp.domReady( function() {{\n\t\t\twp.editSite.initializeEditor( \"site-editor\", {} );\n\t\t}} );",
-            json(&settings)?
-        ),
-        true,
-    );
+    admin
+        .scripts
+        .add_inline_script("wp-edit-site", &init_js, true);
     // Preload server-registered block schemas.
-    let (definitions, sources) = super::edit_form_blocks::editor_registry(ctx)?;
+    let (definitions_js, sources_js) = editor_registry_scripts(ctx)?;
     for hook in [
         "block_categories_all",
         "register_block_type_args",
@@ -353,36 +443,26 @@ fn prepare(
     ] {
         require_unhooked(ctx, hook)?;
     }
-    admin.scripts.add_inline_script(
-        "wp-blocks",
-        &format!(
-            "wp.blocks.unstable__bootstrapServerSideBlockDefinitions({});",
-            json(&definitions)?
-        ),
-        true,
-    );
-    if !matches!(&sources, Value::Array(a) if a.is_empty()) {
+    admin
+        .scripts
+        .add_inline_script("wp-blocks", &definitions_js, true);
+    if let Some(sources_js) = sources_js {
+        admin
+            .scripts
+            .add_inline_script("wp-blocks", &sources_js, true);
+    }
+    if let Some(cats) = custom_categories {
         admin.scripts.add_inline_script(
             "wp-blocks",
-            &format!(
-                "for ( const source of {} ) {{ wp.blocks.registerBlockBindingsSource( source ); }}",
-                json(&sources)?
-            ),
+            &format!("wp.blocks.setCategories( {} );", json(&cats)?),
             true,
         );
+    } else {
+        let _ = block_categories;
+        admin
+            .scripts
+            .add_inline_script("wp-blocks", block_categories_script(), true);
     }
-    let categories = match &settings {
-        Value::Array(s) => s
-            .get(&Key::from_bytes(b"blockCategories".to_vec()))
-            .cloned()
-            .unwrap_or_else(block_categories),
-        _ => block_categories(),
-    };
-    admin.scripts.add_inline_script(
-        "wp-blocks",
-        &format!("wp.blocks.setCategories( {} );", json(&categories)?),
-        true,
-    );
     admin.enqueue_script("wp-edit-site")?;
     admin.enqueue_script("wp-format-library")?;
     admin.enqueue_style("wp-edit-site")?;

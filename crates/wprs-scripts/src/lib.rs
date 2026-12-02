@@ -24,8 +24,10 @@ pub mod modules;
 pub mod script_loader_compat;
 pub mod script_modules_api;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt;
+use std::path::PathBuf;
+use std::sync::{Arc, OnceLock, RwLock};
 use wprs_formatting::{escaping::EscapeContext, url::UrlContext};
 use wprs_hooks::{apply_filters, do_action};
 use wprs_html::tag_processor::{AttributeValue, TagProcessor};
@@ -125,11 +127,32 @@ pub enum L10n {
     Map(Vec<(String, L10n)>),
 }
 
+/// Immutable pre-built base registry shared across requests via [`Arc`] for
+/// O(1) handle lookup and zero-copy per-request initialization with copy-on-write
+/// mutation.
+#[derive(Debug)]
+pub struct BaseDependencies {
+    pub kind: Kind,
+    pub default_version: String,
+    pub default_dirs: Vec<String>,
+    items: Vec<Dependency>,
+    index: HashMap<String, usize>,
+}
+
+impl BaseDependencies {
+    pub fn items(&self) -> &[Dependency] {
+        &self.items
+    }
+}
+
 /// WP_Scripts / WP_Styles state for one request.
 #[derive(Debug, Clone)]
 pub struct Dependencies {
     pub kind: Kind,
+    base: Option<Arc<BaseDependencies>>,
+    overrides: HashMap<usize, Dependency>,
     registered: Vec<Dependency>,
+    registered_index: HashMap<String, usize>,
     pub queue: Vec<String>,
     to_do: Vec<String>,
     pub done: Vec<String>,
@@ -141,7 +164,7 @@ pub struct Dependencies {
     pub default_dirs: Vec<String>,
     pub text_direction: String,
     pub locale: String,
-    pub languages_dir: Option<std::path::PathBuf>,
+    pub languages_dir: Option<PathBuf>,
     do_concat: bool,
     print_code: String,
     concat: String,
@@ -152,7 +175,10 @@ impl Dependencies {
     pub fn new(kind: Kind, base_url: &str, default_version: &str, default_dirs: &[&str]) -> Self {
         Self {
             kind,
+            base: None,
+            overrides: HashMap::new(),
             registered: Vec::new(),
+            registered_index: HashMap::new(),
             queue: Vec::new(),
             to_do: Vec::new(),
             done: Vec::new(),
@@ -172,11 +198,90 @@ impl Dependencies {
         }
     }
 
-    pub fn get(&self, handle: &str) -> Option<&Dependency> {
-        self.registered.iter().find(|d| d.handle == handle)
+    /// Initialize a per-request registry from an immutable [`BaseDependencies`]
+    /// template without cloning any registered [`Dependency`] items.
+    pub fn from_base(base: Arc<BaseDependencies>, base_url: &str) -> Self {
+        Self {
+            kind: base.kind,
+            default_version: base.default_version.clone(),
+            default_dirs: base.default_dirs.clone(),
+            base: Some(base),
+            overrides: HashMap::new(),
+            registered: Vec::new(),
+            registered_index: HashMap::new(),
+            queue: Vec::new(),
+            to_do: Vec::new(),
+            done: Vec::new(),
+            groups: HashMap::new(),
+            in_footer: Vec::new(),
+            base_url: base_url.into(),
+            content_url: String::new(),
+            text_direction: "ltr".into(),
+            locale: String::new(),
+            languages_dir: None,
+            do_concat: false,
+            print_code: String::new(),
+            concat: String::new(),
+            print_html: String::new(),
+        }
     }
+
+    /// Freeze this registry into an immutable [`BaseDependencies`] template for
+    /// sharing across requests via [`OnceLock`] + [`Arc`].
+    pub fn into_base(self) -> BaseDependencies {
+        let mut items = Vec::with_capacity(
+            self.base.as_ref().map_or(0, |b| b.items.len()) + self.registered.len(),
+        );
+        if let Some(base) = self.base {
+            for (idx, dep) in base.items.iter().enumerate() {
+                if let Some(overridden) = self.overrides.get(&idx) {
+                    items.push(overridden.clone());
+                } else {
+                    items.push(dep.clone());
+                }
+            }
+        }
+        items.extend(self.registered);
+        let mut index = HashMap::with_capacity(items.len());
+        for (idx, dep) in items.iter().enumerate() {
+            index.insert(dep.handle.clone(), idx);
+        }
+        BaseDependencies {
+            kind: self.kind,
+            default_version: self.default_version,
+            default_dirs: self.default_dirs,
+            items,
+            index,
+        }
+    }
+
+    #[inline]
+    pub fn get(&self, handle: &str) -> Option<&Dependency> {
+        if let Some(base) = &self.base
+            && let Some(&idx) = base.index.get(handle)
+        {
+            return Some(self.overrides.get(&idx).unwrap_or(&base.items[idx]));
+        }
+        self.registered_index
+            .get(handle)
+            .map(|&idx| &self.registered[idx])
+    }
+
+    #[inline]
     fn get_mut(&mut self, handle: &str) -> Option<&mut Dependency> {
-        self.registered.iter_mut().find(|d| d.handle == handle)
+        if let Some(base) = &self.base
+            && let Some(&idx) = base.index.get(handle)
+        {
+            return Some(
+                self.overrides
+                    .entry(idx)
+                    .or_insert_with(|| base.items[idx].clone()),
+            );
+        }
+        self.registered_index
+            .get(handle)
+            .copied()
+            .map(|idx| &mut self.registered[idx])
     }
 
     /// WP_Dependencies::add.
@@ -184,6 +289,8 @@ impl Dependencies {
         if self.get(&dependency.handle).is_some() {
             return false;
         }
+        let idx = self.registered.len();
+        self.registered_index.insert(dependency.handle.clone(), idx);
         self.registered.push(dependency);
         true
     }
@@ -290,23 +397,37 @@ impl Dependencies {
     /// The registered handles reachable from `handles` through dependencies,
     /// the set WP_Script_Modules::get_import_map walks.
     pub fn closure(&self, handles: &[String]) -> Vec<String> {
-        let mut seen: Vec<String> = Vec::new();
-        let mut stack: Vec<String> = handles.to_vec();
-        stack.extend(self.done.iter().cloned());
+        let mut seen: Vec<String> = Vec::with_capacity(handles.len() + self.done.len());
+        let mut seen_set: HashSet<&str> = HashSet::with_capacity(handles.len() + self.done.len());
+        let mut stack: Vec<&str> = Vec::with_capacity(handles.len() + self.done.len());
+        stack.extend(handles.iter().map(String::as_str));
+        stack.extend(self.done.iter().map(String::as_str));
         while let Some(handle) = stack.pop() {
-            if seen.contains(&handle) {
+            if seen_set.contains(handle) {
                 continue;
             }
-            let Some(d) = self.get(&handle) else {
+            let Some(d) = self.get(handle) else {
                 continue;
             };
-            stack.extend(d.deps.iter().cloned());
-            seen.push(handle);
+            seen_set.insert(d.handle.as_str());
+            stack.extend(d.deps.iter().map(String::as_str));
+            seen.push(d.handle.clone());
         }
         seen
     }
 
-    /// The registered items, in registration order.
+    /// The registered items (base items with overrides applied, followed by dynamically added items).
+    pub fn iter_registered(&self) -> impl Iterator<Item = &Dependency> {
+        let base_iter = self.base.iter().flat_map(|b| {
+            b.items
+                .iter()
+                .enumerate()
+                .map(|(idx, dep)| self.overrides.get(&idx).unwrap_or(dep))
+        });
+        base_iter.chain(self.registered.iter())
+    }
+
+    /// The dynamically registered items, in registration order.
     pub fn registered(&self) -> &[Dependency] {
         &self.registered
     }
@@ -398,30 +519,18 @@ impl Dependencies {
             .any(|dir| src.starts_with(dir.as_str()))
     }
 
-    /// WP_Dependencies::set_group, with WP_Scripts' calculated group.
-    fn set_group(&mut self, handle: &str, group: Option<i64>) -> bool {
-        let group = match self.kind {
-            Kind::Scripts => {
-                let mut calculated = i64::from(self.get(handle).is_some_and(|d| d.footer));
-                if let Some(group) = group
-                    && calculated > group
-                {
-                    calculated = group;
-                }
-                calculated
-            }
-            Kind::Styles => group.unwrap_or(0),
-        };
-        if self.groups.get(handle).is_some_and(|g| *g <= group) {
-            return false;
-        }
-        self.groups.insert(handle.into(), group);
-        true
-    }
-
     /// WP_Dependencies::all_deps.
-    fn all_deps_inner(
-        &mut self,
+    #[allow(clippy::too_many_arguments)]
+    fn all_deps_step(
+        base: Option<&BaseDependencies>,
+        overrides: &HashMap<usize, Dependency>,
+        registered: &[Dependency],
+        registered_index: &HashMap<String, usize>,
+        kind: Kind,
+        groups: &mut HashMap<String, i64>,
+        to_do: &mut Vec<String>,
+        to_do_set: &mut HashSet<String>,
+        done_set: &HashSet<&str>,
         handles: &[String],
         recursion: bool,
         group: Option<i64>,
@@ -429,29 +538,85 @@ impl Dependencies {
         if handles.is_empty() {
             return Ok(false);
         }
+        #[inline]
+        fn lookup_dep<'a>(
+            base: Option<&'a BaseDependencies>,
+            overrides: &'a HashMap<usize, Dependency>,
+            registered: &'a [Dependency],
+            registered_index: &HashMap<String, usize>,
+            handle: &str,
+        ) -> Option<&'a Dependency> {
+            if let Some(b) = base
+                && let Some(&idx) = b.index.get(handle)
+            {
+                return Some(overrides.get(&idx).unwrap_or(&b.items[idx]));
+            }
+            registered_index.get(handle).map(|&idx| &registered[idx])
+        }
+
         for handle in handles {
             if handle.contains('?') {
                 return unsupported("dependency handles with query arguments");
             }
-            let queued = self.to_do.contains(handle);
-            if self.done.contains(handle) {
+            if done_set.contains(handle.as_str()) {
                 continue;
             }
-            let moved = self.set_group(handle, group);
-            let new_group = self.groups[handle.as_str()];
+            let queued = to_do_set.contains(handle.as_str());
+            let dependency = lookup_dep(base, overrides, registered, registered_index, handle);
+            let calculated = match kind {
+                Kind::Scripts => {
+                    let mut c = i64::from(dependency.is_some_and(|d| d.footer));
+                    if let Some(g) = group
+                        && c > g
+                    {
+                        c = g;
+                    }
+                    c
+                }
+                Kind::Styles => group.unwrap_or(0),
+            };
+            let (moved, new_group) = match groups.get_mut(handle.as_str()) {
+                Some(existing) if *existing <= calculated => (false, *existing),
+                Some(existing) => {
+                    *existing = calculated;
+                    (true, calculated)
+                }
+                None => {
+                    groups.insert(handle.clone(), calculated);
+                    (true, calculated)
+                }
+            };
             if queued && !moved {
                 continue;
             }
-            let Some(dependency) = self.get(handle) else {
+            let Some(dependency) = dependency else {
                 // The registry is a ported subset: an unknown handle may be a
                 // real core item, so its absence cannot be reproduced.
                 return unsupported(format!("dependency on the unported handle {handle}"));
             };
-            let deps = dependency.deps.clone();
-            if let Some(missing) = deps.iter().find(|d| self.get(d).is_none()) {
+            if let Some(missing) = dependency
+                .deps
+                .iter()
+                .find(|d| lookup_dep(base, overrides, registered, registered_index, d).is_none())
+            {
                 return unsupported(format!("dependency on the unported handle {missing}"));
             }
-            if !deps.is_empty() && !self.all_deps_inner(&deps, true, Some(new_group))? {
+            if !dependency.deps.is_empty()
+                && !Self::all_deps_step(
+                    base,
+                    overrides,
+                    registered,
+                    registered_index,
+                    kind,
+                    groups,
+                    to_do,
+                    to_do_set,
+                    done_set,
+                    &dependency.deps,
+                    true,
+                    Some(new_group),
+                )?
+            {
                 if recursion {
                     return Ok(false);
                 }
@@ -460,7 +625,8 @@ impl Dependencies {
             if queued {
                 continue;
             }
-            self.to_do.push(handle.clone());
+            to_do_set.insert(handle.clone());
+            to_do.push(handle.clone());
         }
         Ok(true)
     }
@@ -471,11 +637,29 @@ impl Dependencies {
         ctx: &mut C,
         handles: &[String],
     ) -> Result<(), ScriptError> {
-        self.all_deps_inner(handles, false, None)?;
+        let done_set: HashSet<&str> = self.done.iter().map(String::as_str).collect();
+        let mut to_do_set: HashSet<String> = self.to_do.iter().cloned().collect();
+        Self::all_deps_step(
+            self.base.as_deref(),
+            &self.overrides,
+            &self.registered,
+            &self.registered_index,
+            self.kind,
+            &mut self.groups,
+            &mut self.to_do,
+            &mut to_do_set,
+            &done_set,
+            handles,
+            false,
+            None,
+        )?;
         let hook = match self.kind {
             Kind::Scripts => "print_scripts_array",
             Kind::Styles => "print_styles_array",
         };
+        if !ctx.hooks().has(hook, None, None).to_bool() {
+            return Ok(());
+        }
         let mut array = PhpArray::new();
         for (i, handle) in self.to_do.iter().enumerate() {
             array.insert(Key::Int(i as i64), text(handle));
@@ -501,18 +685,20 @@ impl Dependencies {
     ) -> Result<(), ScriptError> {
         let handles = self.queue.clone();
         self.all_deps(ctx, &handles)?;
-        for handle in self.to_do.clone() {
-            if !self.done.contains(&handle) && self.get(&handle).is_some() {
+        let to_do = std::mem::take(&mut self.to_do);
+        let mut done_set: HashSet<String> = self.done.iter().cloned().collect();
+        for handle in to_do {
+            if !done_set.contains(&handle) && self.get(&handle).is_some() {
                 let printed = match self.kind {
                     Kind::Scripts => self.do_script(ctx, &handle, group, settings, out)?,
                     Kind::Styles => self.do_style(ctx, &handle, out)?,
                 };
                 if printed {
-                    self.done.push(handle.clone());
+                    done_set.insert(handle.clone());
+                    self.done.push(handle);
                 }
-                if let Some(at) = self.to_do.iter().position(|h| *h == handle) {
-                    self.to_do.remove(at);
-                }
+            } else {
+                self.to_do.push(handle);
             }
         }
         Ok(())
@@ -539,12 +725,22 @@ impl Dependencies {
             return String::new();
         }
         let position = if after { "after" } else { "before" };
-        let mut parts = data.clone();
-        parts.push(format!(
-            "//# sourceURL={}",
-            rawurlencode(&format!("{handle}-js-{position}"))
-        ));
-        parts.join("\n").trim_matches('\n').to_string()
+        let source_url = rawurlencode(&format!("{handle}-js-{position}"));
+        let total_len: usize =
+            data.iter().map(|s| s.len() + 1).sum::<usize>() + 15 + source_url.len();
+        let mut out = String::with_capacity(total_len);
+        for part in data {
+            out.push_str(part);
+            out.push('\n');
+        }
+        out.push_str("//# sourceURL=");
+        out.push_str(&source_url);
+        let trimmed = out.trim_matches('\n');
+        if trimmed.len() == out.len() {
+            out
+        } else {
+            trimmed.to_owned()
+        }
     }
 
     /// WP_Scripts::get_inline_script_tag.
@@ -574,18 +770,23 @@ impl Dependencies {
         display: bool,
         out: &mut Vec<u8>,
     ) -> Result<Option<String>, ScriptError> {
-        let Some(mut output) = self.get(handle).and_then(|d| d.data.clone()) else {
+        let Some(data_ref) = self
+            .get(handle)
+            .and_then(|d| d.data.as_deref())
+            .filter(|d| !d.is_empty())
+        else {
             return Ok(None);
         };
-        if output.is_empty() {
-            return Ok(None);
-        }
-        if !self.do_concat {
-            output.push_str(&format!(
-                "\n//# sourceURL={}",
-                rawurlencode(&format!("{handle}-js-extra"))
-            ));
-        }
+        let output = if !self.do_concat {
+            let source_url = rawurlencode(&format!("{handle}-js-extra"));
+            let mut buf = String::with_capacity(data_ref.len() + 16 + source_url.len());
+            buf.push_str(data_ref);
+            buf.push_str("\n//# sourceURL=");
+            buf.push_str(&source_url);
+            buf
+        } else {
+            data_ref.to_owned()
+        };
         if display {
             out.extend(wp_get_inline_script_tag(
                 ctx,
@@ -613,17 +814,21 @@ impl Dependencies {
         if group.is_none() {
             self.in_footer.retain(|h| h != handle);
         }
-        let obj = self.get(handle).cloned().expect("registered handle");
+        // Extract only small metadata fields without cloning `before`/`after`/`data` payloads!
+        let (obj_src, obj_ver, obj_textdomain) = {
+            let obj = self.get(handle).expect("registered handle");
+            (obj.src.clone(), obj.ver.clone(), obj.textdomain.clone())
+        };
         let before = self.inline_script_tag(ctx, handle, false)?;
         let after = self.inline_script_tag(ctx, handle, true)?;
-        let translations_stop_concat = obj.textdomain.is_some();
+        let translations_stop_concat = obj_textdomain.is_some();
         // WP_Scripts::print_translations: load_script_textdomain finds no
         // JSON translation files for the default en_US locale.
         if self.do_concat {
             let filtered = apply_filters(
                 ctx,
                 "script_loader_src",
-                obj.src.as_deref().map_or(Value::Bool(false), text),
+                obj_src.as_deref().map_or(Value::Bool(false), text),
                 &[text(handle)],
             );
             let filtered_string = match &filtered {
@@ -643,12 +848,18 @@ impl Dependencies {
                 if let Some(code) = self.extra_script(ctx, handle, false, out)? {
                     self.print_code.push_str(&code);
                 }
-                self.concat.push_str(&format!("{handle},"));
+                self.concat.push_str(handle);
+                self.concat.push(',');
                 return Ok(true);
             }
         }
         self.extra_script(ctx, handle, true, out)?;
-        let translations_tag = self.print_translations_tag(ctx, handle, &obj)?;
+        let translations_tag = self.print_translations_tag(
+            ctx,
+            handle,
+            obj_textdomain.as_deref(),
+            obj_src.as_deref(),
+        )?;
         if !translations_tag.is_empty() {
             if self.do_concat {
                 self.print_html
@@ -657,14 +868,18 @@ impl Dependencies {
                 out.extend_from_slice(&translations_tag);
             }
         }
-        let inline_tag = [before.as_slice(), &after].concat();
-        let Some(mut src) = obj.src.clone().filter(|s| !s.is_empty()) else {
-            if !inline_tag.is_empty() {
+        let Some(mut src) = obj_src.filter(|s| !s.is_empty()) else {
+            if !before.is_empty() || !after.is_empty() {
                 if self.do_concat {
-                    self.print_html
-                        .push_str(&String::from_utf8_lossy(&inline_tag));
+                    if !before.is_empty() {
+                        self.print_html.push_str(&String::from_utf8_lossy(&before));
+                    }
+                    if !after.is_empty() {
+                        self.print_html.push_str(&String::from_utf8_lossy(&after));
+                    }
                 } else {
-                    out.extend(inline_tag);
+                    out.extend_from_slice(&before);
+                    out.extend_from_slice(&after);
                 }
             }
             return Ok(true);
@@ -674,27 +889,36 @@ impl Dependencies {
             || src.starts_with("https://")
             || (!self.content_url.is_empty() && src.starts_with(self.content_url.as_str()));
         if !absolute {
-            src = format!("{}{}", self.base_url, src);
+            let mut full = String::with_capacity(self.base_url.len() + src.len());
+            full.push_str(&self.base_url);
+            full.push_str(&src);
+            src = full;
         }
-        let ver_to_add = match &obj.ver {
-            Ver::Default => self.default_version.clone(),
-            Ver::Null => String::new(),
-            Ver::Text(v) if v.is_empty() => self.default_version.clone(),
-            Ver::Text(v) => v.clone(),
+        let ver_to_add = match &obj_ver {
+            Ver::Default => self.default_version.as_str(),
+            Ver::Null => "",
+            Ver::Text(v) if v.is_empty() => self.default_version.as_str(),
+            Ver::Text(v) => v.as_str(),
         };
         if !ver_to_add.is_empty() {
             let fragment = src.find('#').map(|at| src.split_off(at));
             src.push(if src.contains('?') { '&' } else { '?' });
             src.push_str("ver=");
-            src.push_str(&rawurlencode(&ver_to_add));
+            src.push_str(&rawurlencode(ver_to_add));
             if let Some(fragment) = fragment {
                 src.push_str(&fragment);
             }
         }
-        let filtered = apply_filters(ctx, "script_loader_src", text(&src), &[text(handle)]);
-        let src = wprs_formatting::url::esc_url_raw(ctx, filtered, Value::Null)
-            .map_err(|e| ScriptError(e.to_string()))?;
-        let src = string(src, "esc_url_raw")?;
+        let src = if ctx.hooks().has("script_loader_src", None, None).to_bool() {
+            let filtered = apply_filters(ctx, "script_loader_src", text(&src), &[text(handle)]);
+            let esc = wprs_formatting::url::esc_url_raw(ctx, filtered, Value::Null)
+                .map_err(|e| ScriptError(e.to_string()))?;
+            string(esc, "esc_url_raw")?
+        } else {
+            let esc = wprs_formatting::url::esc_url_raw(ctx, text(&src), Value::Null)
+                .map_err(|e| ScriptError(e.to_string()))?;
+            string(esc, "esc_url_raw")?
+        };
         if src.is_empty() {
             return Ok(true);
         }
@@ -705,12 +929,31 @@ impl Dependencies {
                 ("id".into(), text(&format!("{handle}-js"))),
             ],
         )?;
-        let tag = [before, tag, after].concat();
+        if !ctx.hooks().has("script_loader_tag", None, None).to_bool() {
+            if self.do_concat {
+                if !before.is_empty() {
+                    self.print_html.push_str(&String::from_utf8_lossy(&before));
+                }
+                self.print_html.push_str(&String::from_utf8_lossy(&tag));
+                if !after.is_empty() {
+                    self.print_html.push_str(&String::from_utf8_lossy(&after));
+                }
+            } else {
+                out.extend_from_slice(&before);
+                out.extend_from_slice(&tag);
+                out.extend_from_slice(&after);
+            }
+            return Ok(true);
+        }
+        let mut combined = Vec::with_capacity(before.len() + tag.len() + after.len());
+        combined.extend_from_slice(&before);
+        combined.extend_from_slice(&tag);
+        combined.extend_from_slice(&after);
         let tag = string(
             apply_filters(
                 ctx,
                 "script_loader_tag",
-                Value::String(tag),
+                Value::String(combined),
                 &[text(handle), text(&src)],
             ),
             "script_loader_tag",
@@ -728,9 +971,10 @@ impl Dependencies {
         &self,
         ctx: &mut C,
         handle: &str,
-        obj: &Dependency,
+        textdomain: Option<&str>,
+        raw_src: Option<&str>,
     ) -> Result<Vec<u8>, ScriptError> {
-        let Some(domain) = obj.textdomain.as_deref().filter(|d| !d.is_empty()) else {
+        let Some(domain) = textdomain.filter(|d| !d.is_empty()) else {
             return Ok(Vec::new());
         };
         if self.locale.is_empty() || self.locale == "en_US" {
@@ -739,28 +983,20 @@ impl Dependencies {
         let Some(lang_dir) = &self.languages_dir else {
             return Ok(Vec::new());
         };
-        let Some(raw_src) = obj.src.as_deref().filter(|s| !s.is_empty()) else {
+        let Some(raw_src) = raw_src.filter(|s| !s.is_empty()) else {
             return Ok(Vec::new());
         };
         let stripped = raw_src
             .strip_prefix(self.base_url.as_str())
             .unwrap_or(raw_src);
         let relative = stripped.trim_start_matches('/');
-        let unmin = relative
-            .strip_suffix(".min.js")
-            .map(|stem| format!("{stem}.js"))
-            .unwrap_or_else(|| relative.to_owned());
         let file_base = if domain == "default" {
             self.locale.clone()
         } else {
             format!("{domain}-{}", self.locale)
         };
-        let handle_path = lang_dir.join(format!("{file_base}-{handle}.json"));
-        let md5_hex = wprs_php::functions::md5_hex(unmin.as_bytes());
-        let md5_path = lang_dir.join(format!("{file_base}-{md5_hex}.json"));
-        let json_translations = std::fs::read_to_string(&handle_path)
-            .or_else(|_| std::fs::read_to_string(&md5_path))
-            .ok();
+        let json_translations =
+            load_jed_translations_cached(lang_dir, &file_base, handle, relative);
         let Some(json_translations) = json_translations else {
             return Ok(Vec::new());
         };
@@ -781,14 +1017,20 @@ impl Dependencies {
         if d.after.is_empty() {
             return None;
         }
-        let mut output = d.after.clone();
-        if !self.do_concat {
-            output.push(format!(
-                "/*# sourceURL={} */",
-                rawurlencode(&format!("{handle}-inline-css"))
-            ));
+        let total_len: usize = d.after.iter().map(|s| s.len() + 1).sum::<usize>() + 48;
+        let mut out = String::with_capacity(total_len);
+        for (i, part) in d.after.iter().enumerate() {
+            if i > 0 {
+                out.push('\n');
+            }
+            out.push_str(part);
         }
-        Some(output.join("\n"))
+        if !self.do_concat {
+            out.push_str("\n/*# sourceURL=");
+            out.push_str(&rawurlencode(&format!("{handle}-inline-css")));
+            out.push_str(" */");
+        }
+        Some(out)
     }
 
     /// WP_Styles::do_item.
@@ -798,7 +1040,15 @@ impl Dependencies {
         handle: &str,
         out: &mut Vec<u8>,
     ) -> Result<bool, ScriptError> {
-        let obj = self.get(handle).cloned().expect("registered handle");
+        let (obj_bool_src, obj_src, obj_ver, obj_media) = {
+            let obj = self.get(handle).expect("registered handle");
+            (
+                obj.bool_src.clone(),
+                obj.src.clone(),
+                obj.ver.clone(),
+                obj.media.clone(),
+            )
+        };
         let inline_style = self.inline_style(handle);
         let inline_style_tag = match &inline_style {
             Some(css) => {
@@ -810,17 +1060,18 @@ impl Dependencies {
             None => String::new(),
         };
         if self.do_concat
-            && obj.bool_src.is_none()
-            && let Some(src) = obj.src.as_ref().filter(|src| self.in_default_dir(src))
+            && obj_bool_src.is_none()
+            && let Some(src) = obj_src.as_ref().filter(|src| self.in_default_dir(src))
         {
             let _ = src;
-            self.concat.push_str(&format!("{handle},"));
+            self.concat.push_str(handle);
+            self.concat.push(',');
             if let Some(css) = inline_style {
                 self.print_code.push_str(&css);
             }
             return Ok(true);
         }
-        let href = match (&obj.bool_src, &obj.src) {
+        let href = match (&obj_bool_src, &obj_src) {
             (Some(url), _) => url.clone(),
             (None, Some(src)) if !src.is_empty() => {
                 let mut src = src.clone();
@@ -831,17 +1082,17 @@ impl Dependencies {
                 if !absolute {
                     src = format!("{}{}", self.base_url, src);
                 }
-                let ver_to_add = match &obj.ver {
-                    Ver::Default => self.default_version.clone(),
-                    Ver::Null => String::new(),
-                    Ver::Text(v) if v.is_empty() => self.default_version.clone(),
-                    Ver::Text(v) => v.clone(),
+                let ver_to_add = match &obj_ver {
+                    Ver::Default => self.default_version.as_str(),
+                    Ver::Null => "",
+                    Ver::Text(v) if v.is_empty() => self.default_version.as_str(),
+                    Ver::Text(v) => v.as_str(),
                 };
                 if !ver_to_add.is_empty() {
                     let fragment = src.find('#').map(|at| src.split_off(at));
                     src.push(if src.contains('?') { '&' } else { '?' });
                     src.push_str("ver=");
-                    src.push_str(&rawurlencode(&ver_to_add));
+                    src.push_str(&rawurlencode(ver_to_add));
                     if let Some(fragment) = fragment {
                         src.push_str(&fragment);
                     }
@@ -869,7 +1120,7 @@ impl Dependencies {
         if self.text_direction == "rtl" {
             return unsupported("right-to-left style link tags");
         }
-        let media = obj.media.clone().unwrap_or_else(|| "all".into());
+        let media = obj_media.unwrap_or_else(|| "all".into());
         let attr = |ctx: &mut C, value: &str| -> Result<String, ScriptError> {
             let escaped = wprs_formatting::escaping::esc_attr(ctx, value.as_bytes()).map_err(
                 |e| match e {
@@ -1163,11 +1414,138 @@ fn script_tag<C: ScriptsContext>(
     Ok(processor)
 }
 
+/// Cached JED JSON translation lookup keyed by `(lang_dir, file_base, handle, relative_src)`.
+fn load_jed_translations_cached(
+    lang_dir: &std::path::Path,
+    file_base: &str,
+    handle: &str,
+    relative: &str,
+) -> Option<Arc<str>> {
+    type JedKey = (PathBuf, String, String, String);
+    static JED_CACHE: OnceLock<RwLock<HashMap<JedKey, Option<Arc<str>>>>> = OnceLock::new();
+    let cache = JED_CACHE.get_or_init(|| RwLock::new(HashMap::new()));
+    let key = (
+        lang_dir.to_path_buf(),
+        file_base.to_owned(),
+        handle.to_owned(),
+        relative.to_owned(),
+    );
+    if let Ok(guard) = cache.read()
+        && let Some(hit) = guard.get(&key)
+    {
+        return hit.clone();
+    }
+    let unmin = relative
+        .strip_suffix(".min.js")
+        .map(|stem| format!("{stem}.js"))
+        .unwrap_or_else(|| relative.to_owned());
+    let handle_path = lang_dir.join(format!("{file_base}-{handle}.json"));
+    let md5_hex = wprs_php::functions::md5_hex(unmin.as_bytes());
+    let md5_path = lang_dir.join(format!("{file_base}-{md5_hex}.json"));
+    let loaded = std::fs::read_to_string(&handle_path)
+        .or_else(|_| std::fs::read_to_string(&md5_path))
+        .ok()
+        .map(Arc::<str>::from);
+    if let Ok(mut guard) = cache.write() {
+        if guard.len() > 2048 {
+            guard.clear();
+        }
+        guard.insert(key, loaded.clone());
+    }
+    loaded
+}
+
+#[inline]
+fn is_plain_attr_name(name: &str) -> bool {
+    !name.is_empty()
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'_')
+}
+
+#[inline]
+fn is_plain_attr_value(bytes: &[u8]) -> bool {
+    bytes
+        .iter()
+        .all(|&b| (0x20..0x7f).contains(&b) && !matches!(b, b'"' | b'\'' | b'&' | b'<' | b'>'))
+}
+
+/// Fast-path `<script ...>` opener when attributes are unhooked and plain ASCII
+/// without entities/quotes/duplicates (matching `TagProcessor::set_attribute` byte-for-byte).
+fn try_fast_script_open(attributes: &[(String, Value)], out: &mut Vec<u8>) -> bool {
+    // Refuse duplicate attribute names (case-insensitive) or `type` attribute
+    // (which can alter `<script>` modifiable text escaping rules).
+    for (i, (name, value)) in attributes.iter().enumerate() {
+        if !is_plain_attr_name(name) || name == "type" {
+            return false;
+        }
+        if attributes[..i].iter().any(|(prev, _)| prev == name) {
+            return false;
+        }
+        match value {
+            Value::String(s) if is_plain_attr_value(s) => {}
+            Value::Bool(true) | Value::Null | Value::Bool(false) => {}
+            _ => return false,
+        }
+    }
+    out.extend_from_slice(b"<script");
+    // Match WP_HTML_Tag_Processor's alphabetical order for newly added attributes.
+    let emit = |name: &str, value: &Value, out: &mut Vec<u8>| match value {
+        Value::Bool(false) => {}
+        Value::Bool(true) | Value::Null => {
+            out.push(b' ');
+            out.extend_from_slice(name.as_bytes());
+        }
+        Value::String(s) => {
+            out.push(b' ');
+            out.extend_from_slice(name.as_bytes());
+            out.extend_from_slice(b"=\"");
+            out.extend_from_slice(s);
+            out.push(b'"');
+        }
+        _ => unreachable!(),
+    };
+    match attributes.len() {
+        0 => {}
+        1 => emit(&attributes[0].0, &attributes[0].1, out),
+        2 => {
+            if attributes[0].0 <= attributes[1].0 {
+                emit(&attributes[0].0, &attributes[0].1, out);
+                emit(&attributes[1].0, &attributes[1].1, out);
+            } else {
+                emit(&attributes[1].0, &attributes[1].1, out);
+                emit(&attributes[0].0, &attributes[0].1, out);
+            }
+        }
+        _ => {
+            let mut order: Vec<usize> = (0..attributes.len()).collect();
+            order.sort_by(|&a, &b| attributes[a].0.cmp(&attributes[b].0));
+            for i in order {
+                emit(&attributes[i].0, &attributes[i].1, out);
+            }
+        }
+    }
+    out.push(b'>');
+    true
+}
+
 /// wp_get_script_tag.
 pub fn wp_get_script_tag<C: ScriptsContext>(
     ctx: &mut C,
     attributes: Vec<(String, Value)>,
 ) -> Result<Vec<u8>, ScriptError> {
+    if !ctx
+        .hooks()
+        .has("wp_script_attributes", None, None)
+        .to_bool()
+        && !ctx.hooks().has("attribute_escape", None, None).to_bool()
+    {
+        let mut html = Vec::with_capacity(128);
+        if try_fast_script_open(&attributes, &mut html) {
+            html.extend_from_slice(b"</script>\n");
+            return Ok(html);
+        }
+    }
     let attributes = apply_filters(
         ctx,
         "wp_script_attributes",
@@ -1188,7 +1566,23 @@ pub fn wp_get_inline_script_tag<C: ScriptsContext>(
     data: &str,
     attributes: Vec<(String, Value)>,
 ) -> Result<Vec<u8>, ScriptError> {
-    let data = format!("\n{}\n", data.trim_matches(['\n', '\r', ' ']));
+    let trimmed = data.trim_matches(['\n', '\r', ' ']);
+    if !ctx
+        .hooks()
+        .has("wp_inline_script_attributes", None, None)
+        .to_bool()
+        && !ctx.hooks().has("attribute_escape", None, None).to_bool()
+        && !trimmed.as_bytes().contains(&b'<')
+    {
+        let mut html = Vec::with_capacity(trimmed.len() + 64);
+        if try_fast_script_open(&attributes, &mut html) {
+            html.push(b'\n');
+            html.extend_from_slice(trimmed.as_bytes());
+            html.extend_from_slice(b"\n</script>\n");
+            return Ok(html);
+        }
+    }
+    let data = format!("\n{trimmed}\n");
     let attributes = apply_filters(
         ctx,
         "wp_inline_script_attributes",
@@ -1415,6 +1809,20 @@ mod tests {
         assert_eq!(
             wp_remove_surrounding_empty_script_tags("\t<script>a</script>\n").unwrap(),
             "a"
+        );
+    }
+
+    #[test]
+    fn fast_script_open_sorts_attributes_alphabetically() {
+        let mut out = Vec::new();
+        let attrs = vec![
+            ("src".into(), text("http://example.org/a.js")),
+            ("id".into(), text("a-js")),
+        ];
+        assert!(try_fast_script_open(&attrs, &mut out));
+        assert_eq!(
+            String::from_utf8(out).unwrap(),
+            "<script id=\"a-js\" src=\"http://example.org/a.js\">"
         );
     }
 }
