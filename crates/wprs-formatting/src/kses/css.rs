@@ -1,8 +1,13 @@
 //! kses.php::safecss_filter_attr, translated with its filters and the
 //! recursive function-stripping test.
 use crate::protocols::{self, ProtocolContext, ProtocolError};
+use std::collections::HashSet;
+use std::sync::LazyLock;
 use wprs_hooks::apply_filters;
 use wprs_php::{Key, PhpArray, Value, pcre};
+
+static DEFAULT_SAFE_STYLE_SET: LazyLock<HashSet<&'static [u8]>> =
+    LazyLock::new(|| SAFE_STYLE_CSS.iter().map(|s| s.as_bytes()).collect());
 
 const SAFE_STYLE_CSS: &[&str] = &[
     "background",
@@ -240,80 +245,108 @@ pub fn safecss_filter_attr<C: ProtocolContext>(
     ctx: &mut C,
     css: &[u8],
 ) -> Result<Vec<u8>, ProtocolError> {
-    let css = protocols::no_null(css, true);
-    let css: Vec<u8> = css
-        .into_iter()
-        .filter(|byte| !matches!(byte, b'\n' | b'\r' | b'\t'))
-        .collect();
-    let allowed_protocols = protocols::allowed_protocols(ctx)?;
-    let css_array: Vec<Vec<u8>> = protocols::trim(&css)
-        .split(|byte| *byte == b';')
-        .map(<[u8]>::to_vec)
-        .collect();
-    let allowed = apply_filters(
-        ctx,
-        "safe_style_css",
-        Value::Array(list(SAFE_STYLE_CSS)),
-        &[],
-    );
-    let mut allowed_attr: Vec<Vec<u8>> = match allowed {
-        Value::Array(values) => {
-            let mut out = Vec::new();
-            for (_, value) in values.iter() {
-                match value {
-                    Value::String(value) => out.push(value.clone()),
-                    _ => return Err(ProtocolError("non-string safe_style_css entry")),
-                }
-            }
-            out
-        }
-        Value::Null | Value::Bool(false) => Vec::new(),
-        _ => return Err(ProtocolError("non-array safe_style_css result")),
+    let has_null_or_ctrl = css
+        .iter()
+        .any(|&b| b == 0 || b == b'\\' || matches!(b, b'\n' | b'\r' | b'\t'));
+    let css: std::borrow::Cow<'_, [u8]> = if has_null_or_ctrl {
+        let stripped = protocols::no_null(css, true);
+        std::borrow::Cow::Owned(
+            stripped
+                .into_iter()
+                .filter(|byte| !matches!(byte, b'\n' | b'\r' | b'\t'))
+                .collect(),
+        )
+    } else {
+        std::borrow::Cow::Borrowed(css)
     };
-    if allowed_attr.is_empty() {
-        return Ok(css);
-    }
+    let mut allowed_protocols_cache: Option<PhpArray> = None;
+    // Trigger kses_allowed_protocols observation/validation identically to wp_allowed_protocols().
+    let _ = protocols::allowed_protocols_ref(ctx)?;
+    let custom_allowed: Option<Vec<Vec<u8>>> = if !ctx.hooks().observes_filter("safe_style_css") {
+        ctx.hooks().record_unobserved_filter("safe_style_css");
+        None
+    } else {
+        let allowed = apply_filters(
+            ctx,
+            "safe_style_css",
+            Value::Array(list(SAFE_STYLE_CSS)),
+            &[],
+        );
+        let list_out = match allowed {
+            Value::Array(values) => {
+                let mut out = Vec::with_capacity(values.len());
+                for (_, value) in values.iter() {
+                    match value {
+                        Value::String(value) => out.push(value.clone()),
+                        _ => return Err(ProtocolError("non-string safe_style_css entry")),
+                    }
+                }
+                out
+            }
+            Value::Null | Value::Bool(false) => Vec::new(),
+            _ => return Err(ProtocolError("non-array safe_style_css result")),
+        };
+        if list_out.is_empty() {
+            return Ok(css.into_owned());
+        }
+        Some(list_out)
+    };
     let contains = |list: &[&str], name: &[u8]| list.iter().any(|item| item.as_bytes() == name);
-    let mut out = Vec::new();
-    for css_item in css_array {
-        if css_item.is_empty() {
+    let mut custom_allowed = custom_allowed;
+    let mut out = Vec::with_capacity(css.len());
+    for raw_item in protocols::trim(&css).split(|byte| *byte == b';') {
+        if raw_item.is_empty() {
             continue;
         }
-        let css_item = protocols::trim(&css_item).to_vec();
-        let mut css_test_string = css_item.clone();
+        let css_item = protocols::trim(raw_item);
+        let mut css_test_string: std::borrow::Cow<'_, [u8]> = std::borrow::Cow::Borrowed(css_item);
         let mut found = false;
         let mut url_attr = false;
         let mut gradient_attr = false;
         let mut is_custom_var = false;
         let mut value_part: &[u8] = b"";
-        if let Some(colon) = css_item.iter().position(|byte| *byte == b':') {
-            let selector = protocols::trim(&css_item[..colon]).to_vec();
+        if let Some(colon) = wprs_php::find_byte(css_item, b':') {
+            let selector = protocols::trim(&css_item[..colon]);
             value_part = &css_item[colon + 1..];
-            let has_wildcard = allowed_attr.iter().any(|item| item == b"--*");
-            if has_wildcard
-                && selector.len() > 2
+            let valid_custom_var = selector.len() > 2
                 && selector.starts_with(b"--")
                 && selector[2..]
                     .iter()
-                    .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
-            {
-                allowed_attr.push(selector.clone());
-                is_custom_var = true;
-            }
-            if allowed_attr.iter().any(|item| item == &selector) {
-                found = true;
-                url_attr = contains(URL_DATA_TYPES, &selector);
-                gradient_attr = contains(GRADIENT_DATA_TYPES, &selector);
+                    .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'));
+            if let Some(allowed_attr) = custom_allowed.as_mut() {
+                let has_wildcard = allowed_attr.iter().any(|item| item == b"--*");
+                if has_wildcard && valid_custom_var {
+                    allowed_attr.push(selector.to_vec());
+                    is_custom_var = true;
+                }
+                if allowed_attr.iter().any(|item| item.as_slice() == selector) {
+                    found = true;
+                    url_attr = contains(URL_DATA_TYPES, selector);
+                    gradient_attr = contains(GRADIENT_DATA_TYPES, selector);
+                }
+            } else {
+                if valid_custom_var {
+                    is_custom_var = true;
+                    found = true;
+                } else if DEFAULT_SAFE_STYLE_SET.contains(selector) {
+                    found = true;
+                    url_attr = contains(URL_DATA_TYPES, selector);
+                    gradient_attr = contains(GRADIENT_DATA_TYPES, selector);
+                }
             }
             if is_custom_var {
                 let css_value = protocols::trim(value_part);
                 url_attr = css_value.starts_with(b"url(");
-                gradient_attr = css_value.windows(10).any(|window| window == b"-gradient(");
+                gradient_attr = wprs_php::contains_bytes(css_value, b"-gradient(");
             }
         } else {
             found = true;
         }
-        if found && url_attr {
+        if found && url_attr && wprs_php::contains_bytes(value_part, b"url(") {
+            if allowed_protocols_cache.is_none() {
+                allowed_protocols_cache = Some(protocols::allowed_protocols_ref(ctx)?.clone());
+            }
+            let allowed_protocols = allowed_protocols_cache.as_ref().expect("set");
             let matches =
                 pcre::preg_match_all(b"/url\\([^)]+\\)/", value_part).map_err(pcre_error)?;
             for groups in matches {
@@ -336,15 +369,16 @@ pub fn safecss_filter_attr<C: ProtocolContext>(
                 let url = protocols::trim(inner);
                 if url.is_empty()
                     || url == b"0"
-                    || protocols::bad_protocol(url, &allowed_protocols)? != url
+                    || protocols::bad_protocol(url, allowed_protocols)? != url
                 {
                     found = false;
                     break;
                 }
-                css_test_string = replace_all(&css_test_string, url_match, b"");
+                css_test_string =
+                    std::borrow::Cow::Owned(replace_all(&css_test_string, url_match, b""));
             }
         }
-        if found && gradient_attr {
+        if found && gradient_attr && wprs_php::contains_bytes(&css_test_string, b"-gradient(") {
             let matches = pcre::preg_match_all(
                 b"/(?:repeating-)?(?:linear|radial|conic)-gradient\\((?:[^()]|\\([^()]*\\))*\\)/",
                 &css_test_string,
@@ -355,28 +389,44 @@ pub fn safecss_filter_attr<C: ProtocolContext>(
                 .filter_map(|groups| groups[0].map(|(s, e)| css_test_string[s..e].to_vec()))
                 .collect();
             for gradient in found_matches {
-                css_test_string = replace_all(&css_test_string, &gradient, b"");
+                css_test_string =
+                    std::borrow::Cow::Owned(replace_all(&css_test_string, &gradient, b""));
             }
         }
         if found {
-            let Ok((stripped, _)) = pcre::preg_replace(FUNCTIONS, b"", &css_test_string, None)
-            else {
-                continue;
+            let needs_regex = css_test_string
+                .iter()
+                .any(|&b| matches!(b, b'\\' | b'(' | b'&' | b'=' | b'}' | b'/'));
+            let (allow, stripped) = if !needs_regex {
+                (true, css_test_string)
+            } else {
+                let Ok((stripped, _)) = pcre::preg_replace(FUNCTIONS, b"", &css_test_string, None)
+                else {
+                    continue;
+                };
+                let allow = pcre::preg_match(b"%[\\\\(&=}]|/\\*%", &stripped)
+                    .map_err(pcre_error)?
+                    .is_none();
+                (allow, std::borrow::Cow::Owned(stripped))
             };
-            let allow = pcre::preg_match(b"%[\\\\(&=}]|/\\*%", &stripped)
-                .map_err(pcre_error)?
-                .is_none();
-            let allow = apply_filters(
-                ctx,
-                "safecss_filter_attr_allow_css",
-                Value::Bool(allow),
-                &[Value::String(stripped)],
-            );
-            if allow.to_bool() {
+            let allow = if !ctx.hooks().observes_filter("safecss_filter_attr_allow_css") {
+                ctx.hooks()
+                    .record_unobserved_filter("safecss_filter_attr_allow_css");
+                allow
+            } else {
+                apply_filters(
+                    ctx,
+                    "safecss_filter_attr_allow_css",
+                    Value::Bool(allow),
+                    &[Value::String(stripped.into_owned())],
+                )
+                .to_bool()
+            };
+            if allow {
                 if !out.is_empty() {
                     out.push(b';');
                 }
-                out.extend_from_slice(&css_item);
+                out.extend_from_slice(css_item);
             }
         }
     }

@@ -643,6 +643,22 @@ pub fn feed_links_extra_with<C: ThemeContext>(
     for hook in ["default_feed", "feed_content_type"] {
         require_unhooked(ctx, hook)?;
     }
+    let f = main.flags;
+    if !(f.is_singular
+        || f.is_post_type_archive
+        || f.is_category
+        || f.is_tag
+        || f.is_tax
+        || f.is_author
+        || f.is_search)
+        && !ctx.hooks().observes_filter("feed_links_extra_args")
+        && !ctx.hooks().observes_filter("gettext")
+        && !ctx.hooks().observes_filter("gettext_with_context")
+    {
+        ctx.hooks()
+            .record_unobserved_filter("feed_links_extra_args");
+        return Ok(Vec::new());
+    }
     let sep_t = wprs_feeds::i18n::translate_context(ctx, "&raquo;", "feed link")?;
     let single_t = wprs_feeds::i18n::translate(ctx, "%1$s %2$s %3$s Comments Feed")?;
     let cat_t = wprs_feeds::i18n::translate(ctx, "%1$s %2$s %3$s Category Feed")?;
@@ -973,6 +989,24 @@ pub fn emoji_detection_script<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, T
     Ok(out)
 }
 
+/// Cached wrapper for [`font_faces`] keyed by `(ResolvedData, theme_uri)`.
+/// Checks the same unhooked guards before reusing cached `@font-face` markup.
+fn font_faces_cached<C: ThemeContext>(
+    ctx: &mut C,
+    resolved: &crate::theme_json::ResolvedData,
+) -> Result<Vec<u8>, ThemeError> {
+    require_unhooked(ctx, "wp_theme_json_get_font_families")?;
+    require_unhooked(ctx, "font_face_font_display")?;
+    require_unhooked(ctx, "theme_file_uri")?;
+    let theme_uri = crate::patterns::template_directory_uri(ctx)?;
+    if let Some(cached) = resolved.cached_font_faces(&theme_uri) {
+        return Ok(cached);
+    }
+    let out = font_faces(ctx, resolved.data())?;
+    resolved.store_font_faces(theme_uri, out.clone());
+    Ok(out)
+}
+
 /// wp_print_font_faces for the theme.json font families
 /// (WP_Font_Face_Resolver::get_fonts_from_theme_json and WP_Font_Face).
 pub(crate) fn font_faces<C: ThemeContext>(
@@ -998,8 +1032,7 @@ pub(crate) fn font_faces<C: ThemeContext>(
 /// wp_print_font_faces_from_style_variations().
 pub fn admin_font_faces<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, ThemeError> {
     let resolved = crate::global_styles::merged_resolved(ctx)?;
-    let merged = resolved.data();
-    let mut out = font_faces(ctx, merged)?;
+    let mut out = font_faces_cached(ctx, &resolved)?;
     // WP_Font_Face_Resolver::get_fonts_from_style_variations: every theme
     // style variation (no blockTypes) in ksort()ed path order contributes its
     // settings.typography.fontFamilies.theme list.
@@ -1658,11 +1691,11 @@ pub fn render<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, T
     let (queried, _) = get_queried_object(ctx, main)?;
     let site = site_url(ctx, "")?;
     let resolved = crate::global_styles::merged_resolved(ctx)?;
-    let merged = resolved.data();
 
     // Styles enqueued while rendering the template.
     let mut styles = Styles::default();
     let theme = crate::bundled::active(ctx)?;
+    let rtl = wprs_feeds::i18n::is_rtl(ctx)?;
     for handle in ctx.render_state().enqueued_styles.clone() {
         if handle == "wp-mediaelement" {
             // wp_audio_shortcode() / wp_video_shortcode().
@@ -1701,7 +1734,6 @@ pub fn render<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, T
             styles.enqueue(&handle);
             continue;
         }
-        let rtl = wprs_feeds::i18n::is_rtl(ctx)?;
         let Some(mut style) = crate::styles::block_style_for(&handle, &site, rtl) else {
             return unsupported(&format!("style handle {handle}"));
         };
@@ -1913,7 +1945,7 @@ pub fn render<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, T
     // wp_enqueue_block_support_styles closures, added while blocks rendered.
     head.extend(crate::block_settings::printed(ctx));
     // Priority 50: fonts.
-    head.extend(font_faces(ctx, merged)?);
+    head.extend(font_faces_cached(ctx, &resolved)?);
     // Priority 99: wp_site_icon.
     head.extend(site_icon_tags(ctx)?);
     // Priority 101: wp_custom_css_cb.
@@ -3063,7 +3095,6 @@ pub fn rest_legacy_widget_preview<C: ThemeContext>(
     let (queried, _) = get_queried_object(ctx, &main)?;
     let site = site_url(ctx, "")?;
     let resolved = crate::global_styles::merged_resolved(ctx)?;
-    let merged = resolved.data();
     let theme = crate::bundled::active(ctx)?;
 
     let mut styles = Styles::default();
@@ -3152,7 +3183,7 @@ pub fn rest_legacy_widget_preview<C: ThemeContext>(
     head.extend(canonical_and_shortlink(ctx, &main, &queried)?);
     let (module_head, module_foot) = modules(ctx)?;
     head.extend(module_head);
-    head.extend(font_faces(ctx, merged)?);
+    head.extend(font_faces_cached(ctx, &resolved)?);
     head.extend(site_icon_tags(ctx)?);
     head.extend(crate::customize_preview::custom_css_tag(ctx)?);
 

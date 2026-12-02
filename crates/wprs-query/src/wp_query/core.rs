@@ -88,8 +88,20 @@ pub struct WpQuery {
     /// remove_all_filters() does.
     pub allow_query_attachment_by_filename: bool,
     query_vars_changed: bool,
-    /// `md5( serialize( $this->query_vars ) )` as parse_query() and get_posts() last took it.
-    query_vars_hash: Option<String>,
+    /// Snapshot of `$this->query_vars` as parse_query() and get_posts() last saw it;
+    /// `md5( serialize( $this->query_vars ) )` is derived lazily on `query_vars_hash` reads.
+    query_vars_snapshot: Option<PhpArray>,
+}
+
+fn parse_i64_fast(bytes: &[u8]) -> i64 {
+    if !bytes.is_empty()
+        && bytes.iter().all(u8::is_ascii_digit)
+        && let Ok(s) = std::str::from_utf8(bytes)
+        && let Ok(n) = s.parse::<i64>()
+    {
+        return n;
+    }
+    Value::String(bytes.to_vec()).to_int()
 }
 
 pub fn post_field<'a>(post: &'a Row, name: &str) -> Option<&'a [u8]> {
@@ -98,11 +110,11 @@ pub fn post_field<'a>(post: &'a Row, name: &str) -> Option<&'a [u8]> {
         .and_then(|(_, v)| v.as_deref())
 }
 pub fn post_id(post: &Row) -> i64 {
-    post_field(post, "ID").map_or(0, |id| Value::String(id.to_vec()).to_int())
+    post_field(post, "ID").map_or(0, parse_i64_fast)
 }
 
 fn int_field(post: &Row, name: &str) -> i64 {
-    post_field(post, name).map_or(0, |v| Value::String(v.to_vec()).to_int())
+    post_field(post, name).map_or(0, parse_i64_fast)
 }
 
 /// post.php::get_post_status: attachments with the inherit status take
@@ -206,8 +218,8 @@ fn opt<C: QueryContext>(ctx: &mut C, name: &str) -> Result<Value, QueryError> {
 }
 
 impl WpQuery {
-    fn hash_query_vars(&self) -> Option<String> {
-        let bytes = wprs_php::storage::php_serialize(&Value::Array(self.vars.clone())).ok()?;
+    fn hash_vars(vars: &PhpArray) -> Option<String> {
+        let bytes = wprs_php::storage::php_serialize(&Value::Array(vars.clone())).ok()?;
         Some(wprs_php::functions::md5_hex(&bytes))
     }
 
@@ -215,12 +227,13 @@ impl WpQuery {
     pub fn compat_get(&self, name: &[u8]) -> Value {
         match name {
             b"query_vars_hash" => self
-                .query_vars_hash
+                .query_vars_snapshot
                 .as_ref()
-                .map_or(Value::Bool(false), |h| Value::String(h.as_bytes().to_vec())),
+                .and_then(Self::hash_vars)
+                .map_or(Value::Bool(false), |h| Value::String(h.into_bytes())),
             // A query that never parsed still has the property default, true.
             b"query_vars_changed" => {
-                Value::Bool(self.query_vars_hash.is_none() || self.query_vars_changed)
+                Value::Bool(self.query_vars_snapshot.is_none() || self.query_vars_changed)
             }
             _ => Value::Null,
         }
@@ -798,7 +811,7 @@ impl WpQuery {
         let f = &mut self.flags;
         f.is_embed = f.is_embed && (f.is_singular || f.is_404);
         self.query_vars_changed = false;
-        self.query_vars_hash = self.hash_query_vars();
+        self.query_vars_snapshot = Some(self.vars.clone());
         do_action(ctx, "parse_query", &[]);
         Ok(())
     }
@@ -807,7 +820,13 @@ impl WpQuery {
     pub fn get_posts<C: QueryContext>(&mut self, ctx: &mut C) -> Result<(), QueryError> {
         self.parse_query(ctx)?;
         do_action(ctx, "pre_get_posts", &[]);
-        Self::fill_query_vars(&mut self.vars);
+        if self
+            .query_vars_snapshot
+            .as_ref()
+            .is_none_or(|snap| !snap.same_arc(&self.vars))
+        {
+            Self::fill_query_vars(&mut self.vars);
+        }
         let prefix = ctx.table_prefix();
         let posts = format!("{prefix}posts");
         if !var_empty(&self.vars, "caller_get_posts") {
@@ -840,10 +859,17 @@ impl WpQuery {
         // Parse meta query.
         self.meta_query = MetaQuery::parse_query_vars(&self.vars)?;
         // Set a flag if a 'pre_get_posts' hook changed the query vars.
-        let hash = self.hash_query_vars();
-        if hash != self.query_vars_hash {
-            self.query_vars_changed = true;
-            self.query_vars_hash = hash;
+        if self
+            .query_vars_snapshot
+            .as_ref()
+            .is_none_or(|snap| !snap.same_arc(&self.vars))
+        {
+            let hash = Self::hash_vars(&self.vars);
+            let prev = self.query_vars_snapshot.as_ref().and_then(Self::hash_vars);
+            if hash != prev {
+                self.query_vars_changed = true;
+                self.query_vars_snapshot = Some(self.vars.clone());
+            }
         }
         let q = &mut self.vars;
         let f = self.flags;

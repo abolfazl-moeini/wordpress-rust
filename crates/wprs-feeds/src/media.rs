@@ -187,7 +187,9 @@ pub fn wp_get_loading_optimization_attributes<C: FeedContext>(
         return finish(ctx, loading_attrs, tag_name, attr, context);
     }
     for filter in ["the_content", "widget_text_content", "widget_block_content"] {
-        if !is_context(filter.as_bytes()) && ctx.hooks().doing(Some(filter)) {
+        let doing = (filter == "the_content" && ctx.feed_state().doing_the_content > 0)
+            || ctx.hooks().doing(Some(filter));
+        if !is_context(filter.as_bytes()) && doing {
             return finish(ctx, loading_attrs, tag_name, attr, context);
         }
     }
@@ -832,6 +834,24 @@ pub fn wp_filter_content_tags<C: FeedContext>(
     content: &[u8],
     context: Option<&[u8]>,
 ) -> Result<Vec<u8>, FeedError> {
+    let has_media_tag =
+        wprs_php::contains_bytes(content, b"<img") || wprs_php::contains_bytes(content, b"<iframe");
+    if !has_media_tag {
+        if !ctx.hooks().observes_filter("wp_lazy_loading_enabled") {
+            ctx.hooks()
+                .record_unobserved_filter("wp_lazy_loading_enabled");
+            return Ok(content.to_vec());
+        }
+        let context = match context {
+            Some(c) => text(c),
+            None => ctx
+                .hooks()
+                .current()
+                .map_or(Value::Bool(false), |c| text(c.as_bytes())),
+        };
+        let _ = wp_lazy_loading_enabled(ctx, "iframe", &context);
+        return Ok(content.to_vec());
+    }
     let context = match context {
         Some(c) => text(c),
         None => ctx

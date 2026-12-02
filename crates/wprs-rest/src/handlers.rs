@@ -32,6 +32,10 @@ use crate::{
     Matched, Outcome, RestContext, RestError, RestErrorResponse, RestResponse, assoc, list, params,
     text,
 };
+use std::any::{Any, TypeId};
+use std::cell::RefCell;
+use std::collections::{HashMap, HashSet};
+use std::sync::{Arc, OnceLock, RwLock};
 use wprs_php::{PhpArray, Value};
 
 /// WP_REST_Server::READABLE.
@@ -257,23 +261,75 @@ fn all<C: RestContext + 'static>() -> Vec<Handler<C>> {
     .collect()
 }
 
+struct HandlerTables<C> {
+    by_route_method: HashMap<(&'static str, &'static str), Callback<C>>,
+    logged_in_routes: HashSet<&'static str>,
+}
+
+fn handler_tables_for<C: RestContext + 'static>() -> Arc<HandlerTables<C>> {
+    static GLOBAL: OnceLock<RwLock<HashMap<TypeId, Arc<dyn Any + Send + Sync>>>> = OnceLock::new();
+    let tid = TypeId::of::<C>();
+    let global = GLOBAL.get_or_init(|| RwLock::new(HashMap::new()));
+    if let Some(existing) = global.read().expect("rest handler table lock").get(&tid) {
+        return Arc::clone(existing)
+            .downcast::<HandlerTables<C>>()
+            .expect("rest handler table type");
+    }
+    let entries = all::<C>();
+    let mut by_route_method = HashMap::with_capacity(entries.len() * 2);
+    let mut logged_in_routes = HashSet::with_capacity(entries.len());
+    for h in entries {
+        if h.logged_in {
+            logged_in_routes.insert(h.route);
+        }
+        for &m in h.methods {
+            let prev = by_route_method.insert((h.route, m), h.callback);
+            debug_assert!(prev.is_none(), "two REST handlers for {m} {}", h.route);
+        }
+    }
+    let arc = Arc::new(HandlerTables {
+        by_route_method,
+        logged_in_routes,
+    });
+    let erased: Arc<dyn Any + Send + Sync> = Arc::clone(&arc) as Arc<dyn Any + Send + Sync>;
+    global
+        .write()
+        .expect("rest handler table lock")
+        .entry(tid)
+        .or_insert(erased);
+    arc
+}
+
+fn with_handler_tables<C: RestContext + 'static, R>(f: impl FnOnce(&HandlerTables<C>) -> R) -> R {
+    thread_local! {
+        static TLS: RefCell<Option<(TypeId, Arc<dyn Any + Send + Sync>)>> = const { RefCell::new(None) };
+    }
+    let tid = TypeId::of::<C>();
+    TLS.with(|slot| {
+        let mut guard = slot.borrow_mut();
+        if let Some((cached_tid, ref erased)) = *guard
+            && cached_tid == tid
+        {
+            return f(erased
+                .downcast_ref::<HandlerTables<C>>()
+                .expect("rest handler table type"));
+        }
+        let arc = handler_tables_for::<C>();
+        let result = f(&arc);
+        *guard = Some((tid, arc as Arc<dyn Any + Send + Sync>));
+        result
+    })
+}
+
 /// The ported callback for `method` on `route`, if any.
 pub(crate) fn find<C: RestContext + 'static>(route: &str, method: &str) -> Option<Callback<C>> {
-    let mut found = all::<C>()
-        .into_iter()
-        .filter(|h| h.route == route && h.methods.contains(&method));
-    let first = found.next();
-    debug_assert!(
-        found.next().is_none(),
-        "two REST handlers for {method} {route}"
-    );
-    first.map(|h| h.callback)
+    with_handler_tables::<C, _>(|tables| tables.by_route_method.get(&(route, method)).copied())
 }
 
 /// Whether a logged-in request may reach `route`: some handler of the route
 /// is ported for logged-in users.
 pub(crate) fn logged_in_ported<C: RestContext + 'static>(route: &str) -> bool {
-    all::<C>().iter().any(|h| h.route == route && h.logged_in)
+    with_handler_tables::<C, _>(|tables| tables.logged_in_routes.contains(route))
 }
 
 /// Every module's permission callbacks. Order does not matter: a route and
@@ -329,15 +385,60 @@ pub(crate) fn find_permission<C: RestContext>(
     route: &str,
     method: &str,
 ) -> Option<PermissionCallback<C>> {
-    let mut found = all_permissions::<C>()
-        .into_iter()
-        .filter(|p| p.route == route && p.methods.contains(&method));
-    let first = found.next();
-    debug_assert!(
-        found.next().is_none(),
-        "two REST permission callbacks for {method} {route}"
-    );
-    first.map(|p| p.callback)
+    type Table<C> = HashMap<(&'static str, &'static str), PermissionCallback<C>>;
+
+    fn table_for<C: RestContext>() -> Arc<Table<C>> {
+        static GLOBAL: OnceLock<RwLock<HashMap<TypeId, Arc<dyn Any + Send + Sync>>>> =
+            OnceLock::new();
+        let tid = TypeId::of::<C>();
+        let global = GLOBAL.get_or_init(|| RwLock::new(HashMap::new()));
+        if let Some(existing) = global.read().expect("rest perm table lock").get(&tid) {
+            return Arc::clone(existing)
+                .downcast::<Table<C>>()
+                .expect("rest perm table type");
+        }
+        let entries = all_permissions::<C>();
+        let mut map: Table<C> = HashMap::with_capacity(entries.len() * 2);
+        for p in entries {
+            for &m in p.methods {
+                let prev = map.insert((p.route, m), p.callback);
+                debug_assert!(
+                    prev.is_none(),
+                    "two REST permission callbacks for {m} {}",
+                    p.route
+                );
+            }
+        }
+        let arc = Arc::new(map);
+        let erased: Arc<dyn Any + Send + Sync> = Arc::clone(&arc) as Arc<dyn Any + Send + Sync>;
+        global
+            .write()
+            .expect("rest perm table lock")
+            .entry(tid)
+            .or_insert(erased);
+        arc
+    }
+
+    thread_local! {
+        static TLS: RefCell<Option<(TypeId, Arc<dyn Any + Send + Sync>)>> = const { RefCell::new(None) };
+    }
+    let tid = TypeId::of::<C>();
+    TLS.with(|slot| {
+        let mut guard = slot.borrow_mut();
+        if let Some((cached_tid, ref erased)) = *guard
+            && cached_tid == tid
+        {
+            return erased
+                .downcast_ref::<Table<C>>()
+                .expect("rest perm table type")
+                .get(&(route, method))
+                .copied();
+        }
+        let arc = table_for::<C>();
+        let result = arc.get(&(route, method)).copied();
+        *guard = Some((tid, arc as Arc<dyn Any + Send + Sync>));
+        result
+    })
 }
 
 /// Every module's argument checks. Order does not matter: a route and method
@@ -371,15 +472,60 @@ pub(crate) fn find_validator<C: RestContext>(
     route: &str,
     method: &str,
 ) -> Option<ValidateCallback<C>> {
-    let mut found = all_validators::<C>()
-        .into_iter()
-        .filter(|v| v.route == route && v.methods.contains(&method));
-    let first = found.next();
-    debug_assert!(
-        found.next().is_none(),
-        "two REST argument checks for {method} {route}"
-    );
-    first.map(|v| v.callback)
+    type Table<C> = HashMap<(&'static str, &'static str), ValidateCallback<C>>;
+
+    fn table_for<C: RestContext>() -> Arc<Table<C>> {
+        static GLOBAL: OnceLock<RwLock<HashMap<TypeId, Arc<dyn Any + Send + Sync>>>> =
+            OnceLock::new();
+        let tid = TypeId::of::<C>();
+        let global = GLOBAL.get_or_init(|| RwLock::new(HashMap::new()));
+        if let Some(existing) = global.read().expect("rest validator table lock").get(&tid) {
+            return Arc::clone(existing)
+                .downcast::<Table<C>>()
+                .expect("rest validator table type");
+        }
+        let entries = all_validators::<C>();
+        let mut map: Table<C> = HashMap::with_capacity(entries.len() * 2);
+        for v in entries {
+            for &m in v.methods {
+                let prev = map.insert((v.route, m), v.callback);
+                debug_assert!(
+                    prev.is_none(),
+                    "two REST argument checks for {m} {}",
+                    v.route
+                );
+            }
+        }
+        let arc = Arc::new(map);
+        let erased: Arc<dyn Any + Send + Sync> = Arc::clone(&arc) as Arc<dyn Any + Send + Sync>;
+        global
+            .write()
+            .expect("rest validator table lock")
+            .entry(tid)
+            .or_insert(erased);
+        arc
+    }
+
+    thread_local! {
+        static TLS: RefCell<Option<(TypeId, Arc<dyn Any + Send + Sync>)>> = const { RefCell::new(None) };
+    }
+    let tid = TypeId::of::<C>();
+    TLS.with(|slot| {
+        let mut guard = slot.borrow_mut();
+        if let Some((cached_tid, ref erased)) = *guard
+            && cached_tid == tid
+        {
+            return erased
+                .downcast_ref::<Table<C>>()
+                .expect("rest validator table type")
+                .get(&(route, method))
+                .copied();
+        }
+        let arc = table_for::<C>();
+        let result = arc.get(&(route, method)).copied();
+        *guard = Some((tid, arc as Arc<dyn Any + Send + Sync>));
+        result
+    })
 }
 
 /// Write arguments validated by their handlers rather than by the generic

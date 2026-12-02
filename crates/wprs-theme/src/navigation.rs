@@ -625,64 +625,76 @@ pub fn render_navigation<C: ThemeContext>(
     block: &Block,
 ) -> Result<Vec<u8>, ThemeError> {
     // Migrate deprecated rgbTextColor / rgbBackgroundColor to custom colors.
-    let mut nav = block.clone();
-    if let Value::Array(attrs) = &mut nav.attrs {
-        let rgb_text = attrs
-            .get_bytes(b"rgbTextColor")
-            .filter(|v| !matches!(v, Value::Null))
-            .cloned();
-        let text_empty = attrs.get_bytes(b"textColor").is_none_or(|v| !v.to_bool());
-        if let Some(color) = rgb_text
-            && text_empty
-        {
-            attrs.insert(Key::from_bytes(b"customTextColor".to_vec()), color);
+    let needs_color_migration = matches!(
+        &block.attrs,
+        Value::Array(attrs)
+            if attrs.get_bytes(b"rgbTextColor").is_some()
+                || attrs.get_bytes(b"rgbBackgroundColor").is_some()
+    );
+    let nav: std::borrow::Cow<'_, Block> = if needs_color_migration {
+        let mut owned = block.clone();
+        if let Value::Array(attrs) = &mut owned.attrs {
+            let rgb_text = attrs
+                .get_bytes(b"rgbTextColor")
+                .filter(|v| !matches!(v, Value::Null))
+                .cloned();
+            let text_empty = attrs.get_bytes(b"textColor").is_none_or(|v| !v.to_bool());
+            if let Some(color) = rgb_text
+                && text_empty
+            {
+                attrs.insert(Key::from_bytes(b"customTextColor".to_vec()), color);
+            }
+            let rgb_bg = attrs
+                .get_bytes(b"rgbBackgroundColor")
+                .filter(|v| !matches!(v, Value::Null))
+                .cloned();
+            let bg_empty = attrs
+                .get_bytes(b"backgroundColor")
+                .is_none_or(|v| !v.to_bool());
+            if let Some(color) = rgb_bg
+                && bg_empty
+            {
+                attrs.insert(Key::from_bytes(b"customBackgroundColor".to_vec()), color);
+            }
+            attrs.remove(&Key::from_bytes(b"rgbTextColor".to_vec()));
+            attrs.remove(&Key::from_bytes(b"rgbBackgroundColor".to_vec()));
         }
-        let rgb_bg = attrs
-            .get_bytes(b"rgbBackgroundColor")
-            .filter(|v| !matches!(v, Value::Null))
-            .cloned();
-        let bg_empty = attrs
-            .get_bytes(b"backgroundColor")
-            .is_none_or(|v| !v.to_bool());
-        if let Some(color) = rgb_bg
-            && bg_empty
-        {
-            attrs.insert(Key::from_bytes(b"customBackgroundColor".to_vec()), color);
-        }
-        attrs.remove(&Key::from_bytes(b"rgbTextColor".to_vec()));
-        attrs.remove(&Key::from_bytes(b"rgbBackgroundColor".to_vec()));
-    }
-    let is_responsive = string(&nav, "overlayMenu").as_deref() != Some(b"never")
-        || attribute(&nav, &["isResponsive"]).is_some_and(Value::to_bool);
-    let (children, from_inline) = inner_blocks(ctx, &nav)?;
+        std::borrow::Cow::Owned(owned)
+    } else {
+        std::borrow::Cow::Borrowed(block)
+    };
+    let nav = nav.as_ref();
+    let is_responsive = string(nav, "overlayMenu").as_deref() != Some(b"never")
+        || attribute(nav, &["isResponsive"]).is_some_and(Value::to_bool);
+    let (children, from_inline) = inner_blocks(ctx, nav)?;
     // Prevent navigation blocks referencing themselves from rendering.
     if block_tree_has_block_type(&children, b"core/navigation") {
         return Ok(Vec::new());
     }
     let has_sub = has_submenus(ctx, &children)?;
     let visibility = crate::navigation_items::submenu_visibility(
-        attribute(&nav, &["openSubmenusOnClick"]),
-        attribute(&nav, &["submenuVisibility"]),
+        attribute(nav, &["openSubmenusOnClick"]),
+        attribute(nav, &["submenuVisibility"]),
     );
-    let show_submenu_icon = attribute(&nav, &["showSubmenuIcon"]).is_none_or(Value::to_bool);
+    let show_submenu_icon = attribute(nav, &["showSubmenuIcon"]).is_none_or(Value::to_bool);
     let is_interactive =
         (has_sub && (visibility == b"click" || show_submenu_icon)) || is_responsive;
     if is_interactive {
         crate::script_modules::enqueue(ctx, "@wordpress/block-library/navigation/view");
     }
-    let classes = navigation_classes(&nav, is_responsive)?;
-    let styles = navigation_styles(&nav)?;
+    let classes = navigation_classes(nav, is_responsive)?;
+    let styles = navigation_styles(nav)?;
     let is_within_overlay =
-        attribute(&nav, &["_isWithinOverlayTemplatePart"]).is_some_and(Value::to_bool);
+        attribute(nav, &["_isWithinOverlayTemplatePart"]).is_some_and(Value::to_bool);
     // get_nav_attributes(): runs before get_inner_block_markup().
     let name = if is_within_overlay {
-        navigation_name(ctx, &nav)?
+        navigation_name(ctx, nav)?
     } else {
-        unique_navigation_name(ctx, &nav)?
+        unique_navigation_name(ctx, nav)?
     };
     let mut attrs = wrapper_attributes(
         ctx,
-        &nav,
+        nav,
         &classes,
         &styles,
         (!name.is_empty() && name != b"0").then_some(name.as_slice()),
@@ -700,19 +712,19 @@ pub fn render_navigation<C: ThemeContext>(
     // get_inner_blocks_html().
     let container = wrapper_attributes(
         ctx,
-        &nav,
+        nav,
         &[b"wp-block-navigation__container ".as_slice(), &classes].concat(),
         &styles,
         None,
     )?;
-    let context_source = if from_inline { block } else { &nav };
+    let context_source = if from_inline { block } else { nav };
     let rendered = render_children(ctx, context_source, &children, from_inline)?;
     let mut inner_html = group_list_items(&container, rendered);
     if has_sub && is_interactive {
         inner_html = add_directives_to_submenu(inner_html, visibility == b"hover");
     }
     let body = if is_responsive {
-        responsive_container_markup(ctx, &nav, inner_html, is_interactive)?
+        responsive_container_markup(ctx, nav, inner_html, is_interactive)?
     } else {
         inner_html
     };
@@ -770,7 +782,7 @@ fn get_overlay_blocks_from_template_part<C: ThemeContext>(
             (stylesheet, overlay_id)
         }
     };
-    let Some(part) = crate::template::get_published_part(ctx, &theme, &slug)? else {
+    let Some(part) = crate::template::get_published_part_cached(ctx, &theme, &slug)? else {
         return Ok(Vec::new());
     };
     let run_shortcodes = |ctx: &mut C, input: &[u8]| -> Result<Vec<u8>, ThemeError> {

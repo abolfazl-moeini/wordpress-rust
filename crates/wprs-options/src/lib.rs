@@ -24,7 +24,7 @@ fn build_decoded_alloptions(all: &Value) -> Option<Arc<HashMap<Vec<u8>, Value>>>
     let Value::Array(arr) = all else {
         return None;
     };
-    let mut decoded = HashMap::new();
+    let mut decoded = HashMap::with_capacity(arr.len());
     for (k, v) in arr.iter() {
         if matches!(v, Value::Null) {
             continue;
@@ -33,6 +33,28 @@ fn build_decoded_alloptions(all: &Value) -> Option<Arc<HashMap<Vec<u8>, Value>>>
             Key::String(bytes) => bytes.clone(),
             Key::Int(n) => n.to_string().into_bytes(),
         };
+        let is_url = matches!(
+            name.as_slice(),
+            b"home" | b"siteurl" | b"category_base" | b"tag_base"
+        );
+        if is_url {
+            let Value::String(bytes) = v else {
+                // Non-string URL option must fall back to the slow path so
+                // `OptionError::Unsupported` is raised faithfully.
+                continue;
+            };
+            if name.as_slice() == b"home" && bytes.is_empty() {
+                // Empty `home` delegates to `get(ctx, "siteurl", None)` (including
+                // `pre_option_siteurl` / `option_siteurl` hooks), so omit it here.
+                continue;
+            }
+            let mut trimmed = bytes.as_slice();
+            while matches!(trimmed.last(), Some(b'/' | b'\\')) {
+                trimmed = &trimmed[..trimmed.len() - 1];
+            }
+            decoded.insert(name, decode_stored(trimmed));
+            continue;
+        }
         let val = match v {
             Value::String(bytes) => decode_stored(bytes),
             other => other.clone(),
@@ -252,12 +274,19 @@ fn load_all_projected<C: OptionsContext, Output>(
 }
 
 fn default<C: HookContext>(ctx: &mut C, name: &str, value: Value, passed: bool) -> Value {
-    apply_filters(
-        ctx,
-        &format!("default_option_{name}"),
-        value,
-        &[string(name.as_bytes()), Value::Bool(passed)],
-    )
+    with_prefixed_hook("default_option_", name, |hook| {
+        if ctx.hooks().observes_filter(hook) {
+            apply_filters(
+                ctx,
+                hook,
+                value,
+                &[string(name.as_bytes()), Value::Bool(passed)],
+            )
+        } else {
+            ctx.hooks().record_unobserved_filter(hook);
+            value
+        }
+    })
 }
 /// wp-includes/option.php::get_option for string option names. None means the
 /// caller omitted the default argument; Some(false) preserves passed_default.
@@ -298,10 +327,8 @@ pub fn get<C: OptionsContext>(
     if flags.setup_config_defined {
         return Ok(Value::Bool(false));
     }
-    let is_url_option = matches!(name, "home" | "siteurl" | "category_base" | "tag_base");
     if !flags.installing
         && !flags.multisite
-        && !is_url_option
         && ctx.cache().shared_active()
         && !ctx.hooks().observes_filter("pre_wp_load_alloptions")
         && !ctx.hooks().observes_filter("alloptions")
@@ -309,20 +336,19 @@ pub fn get<C: OptionsContext>(
         && let Some(decoded_map) = ctx
             .cache()
             .get_options_derived::<HashMap<Vec<u8>, Value>>(DECODED_ALLOPTIONS_KEY)
+        && let Some(decoded) = decoded_map.get(name.as_bytes()).cloned()
     {
         ctx.hooks()
             .record_unobserved_filter("pre_wp_load_alloptions");
         ctx.hooks().record_unobserved_filter("alloptions");
-        if let Some(decoded) = decoded_map.get(name.as_bytes()).cloned() {
-            return Ok(with_prefixed_hook("option_", name, |option_hook| {
-                if ctx.hooks().observes_filter(option_hook) {
-                    apply_filters(ctx, option_hook, decoded, &[string(name.as_bytes())])
-                } else {
-                    ctx.hooks().record_unobserved_filter(option_hook);
-                    decoded
-                }
-            }));
-        }
+        return Ok(with_prefixed_hook("option_", name, |option_hook| {
+            if ctx.hooks().observes_filter(option_hook) {
+                apply_filters(ctx, option_hook, decoded, &[string(name.as_bytes())])
+            } else {
+                ctx.hooks().record_unobserved_filter(option_hook);
+                decoded
+            }
+        }));
     }
     let mut value;
     if !flags.installing {

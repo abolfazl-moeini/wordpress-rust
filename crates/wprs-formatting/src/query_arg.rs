@@ -14,6 +14,8 @@ impl fmt::Display for QueryArgError {
 }
 impl std::error::Error for QueryArgError {}
 
+const HEX_UPPER: &[u8; 16] = b"0123456789ABCDEF";
+
 /// PHP urlencode.
 pub fn urlencode(bytes: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(bytes.len());
@@ -23,7 +25,11 @@ pub fn urlencode(bytes: &[u8]) -> Vec<u8> {
         } else if c == b' ' {
             out.push(b'+');
         } else {
-            out.extend_from_slice(format!("%{c:02X}").as_bytes());
+            out.extend_from_slice(&[
+                b'%',
+                HEX_UPPER[(c >> 4) as usize],
+                HEX_UPPER[(c & 0x0f) as usize],
+            ]);
         }
     }
     out
@@ -36,7 +42,11 @@ pub fn rawurlencode(bytes: &[u8]) -> Vec<u8> {
         if c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_' | b'.' | b'~') {
             out.push(c);
         } else {
-            out.extend_from_slice(format!("%{c:02X}").as_bytes());
+            out.extend_from_slice(&[
+                b'%',
+                HEX_UPPER[(c >> 4) as usize],
+                HEX_UPPER[(c & 0x0f) as usize],
+            ]);
         }
     }
     out
@@ -106,64 +116,91 @@ pub fn wp_parse_str<C: HookContext>(ctx: &mut C, input: &[u8]) -> Value {
     wprs_hooks::apply_filters(ctx, "wp_parse_str", Value::Array(parsed), &[])
 }
 
+/// Exact zero-regex equivalent of `preg_replace( '#=(&|$)#', '$1', $ret )`.
+fn strip_empty_equals(input: &[u8]) -> Vec<u8> {
+    let mut needs = false;
+    for (i, &b) in input.iter().enumerate() {
+        if b == b'=' && (i + 1 == input.len() || input[i + 1] == b'&') {
+            needs = true;
+            break;
+        }
+    }
+    if !needs {
+        return input.to_vec();
+    }
+    let mut out = Vec::with_capacity(input.len());
+    for (i, &b) in input.iter().enumerate() {
+        if b == b'=' && (i + 1 == input.len() || input[i + 1] == b'&') {
+            continue;
+        }
+        out.push(b);
+    }
+    out
+}
+
 /// functions.php::add_query_arg with an explicit URL.
 pub fn add_query_arg<C: HookContext>(
     ctx: &mut C,
     args: &[(Vec<u8>, Value)],
     uri: &[u8],
 ) -> Result<Vec<u8>, QueryArgError> {
-    let (mut uri, frag) = match uri.iter().position(|c| *c == b'#') {
-        Some(at) => (uri[..at].to_vec(), uri[at..].to_vec()),
-        None => (uri.to_vec(), Vec::new()),
-    };
-    let mut protocol: &[u8] = b"";
-    for candidate in [b"http://".as_slice(), b"https://".as_slice()] {
-        if uri.len() >= candidate.len() && uri[..candidate.len()].eq_ignore_ascii_case(candidate) {
-            protocol = candidate;
-            uri = uri[candidate.len()..].to_vec();
-            break;
-        }
-    }
-    let protocol = if protocol.is_empty() {
-        Vec::new()
-    } else {
-        // stripos matched case-insensitively; PHP keeps the literal prefix.
-        protocol.to_vec()
-    };
-    let (base, query) = if let Some(at) = uri.iter().position(|c| *c == b'?') {
-        (uri[..=at].to_vec(), uri[at + 1..].to_vec())
-    } else if !protocol.is_empty() || !uri.contains(&b'=') {
-        ([uri.as_slice(), b"?"].concat(), Vec::new())
-    } else {
-        (Vec::new(), uri.clone())
-    };
-    let parsed = wprs_php::functions::parse_str_lists(&query)
-        .unwrap_or_else(|| wprs_php::functions::parse_str_arrays(&query));
     if ctx.hooks().has("wp_parse_str", None, None).to_bool() {
         return Err(QueryArgError("wp_parse_str filter callbacks"));
     }
-    let mut qs = urlencode_flat(&parsed)?;
+    let (uri_no_frag, frag) = match uri.iter().position(|c| *c == b'#') {
+        Some(at) => (&uri[..at], &uri[at..]),
+        None => (uri, &[][..]),
+    };
+    let (protocol, rest): (&[u8], &[u8]) =
+        if uri_no_frag.len() >= 7 && uri_no_frag[..7].eq_ignore_ascii_case(b"http://") {
+            (b"http://", &uri_no_frag[7..])
+        } else if uri_no_frag.len() >= 8 && uri_no_frag[..8].eq_ignore_ascii_case(b"https://") {
+            (b"https://", &uri_no_frag[8..])
+        } else {
+            (b"", uri_no_frag)
+        };
+    let (base, query, add_qmark) = if let Some(at) = rest.iter().position(|c| *c == b'?') {
+        (&rest[..=at], &rest[at + 1..], false)
+    } else if !protocol.is_empty() || !rest.contains(&b'=') {
+        (rest, &[][..], true)
+    } else {
+        (&[][..], rest, false)
+    };
+    let mut qs = if query.is_empty() {
+        PhpArray::with_capacity(args.len())
+    } else {
+        let parsed = wprs_php::functions::parse_str_lists(query)
+            .unwrap_or_else(|| wprs_php::functions::parse_str_arrays(query));
+        urlencode_flat(&parsed)?
+    };
     for (key, value) in args {
-        qs.insert(Key::from_bytes(key.clone()), value.clone());
-    }
-    let keys: Vec<Key> = qs
-        .iter()
-        .filter(|(_, v)| matches!(v, Value::Bool(false)))
-        .map(|(k, _)| k.clone())
-        .collect();
-    for key in keys {
-        qs.remove(&key);
+        if matches!(value, Value::Bool(false)) {
+            qs.remove_bytes(key);
+        } else {
+            qs.insert(Key::from_bytes(key.clone()), value.clone());
+        }
     }
     let ret = build_query(&qs)?;
     let ret = trim_byte(&ret, b'?');
-    let ret = wprs_php::pcre::preg_replace(b"#=(&|$)#", b"$1", ret, None)
-        .map_err(|_| QueryArgError("add_query_arg regular expression"))?
-        .0;
-    let mut ret = [protocol.as_slice(), &base, &ret, &frag].concat();
-    while ret.last() == Some(&b'?') {
-        ret.pop();
+    let ret = strip_empty_equals(ret);
+    let mut out = Vec::with_capacity(
+        protocol.len() + base.len() + usize::from(add_qmark) + ret.len() + frag.len(),
+    );
+    out.extend_from_slice(protocol);
+    out.extend_from_slice(base);
+    if add_qmark {
+        out.push(b'?');
     }
-    Ok(replace_all(&ret, b"?#", b"#"))
+    out.extend_from_slice(&ret);
+    out.extend_from_slice(frag);
+    while out.last() == Some(&b'?') {
+        out.pop();
+    }
+    if wprs_php::contains_bytes(&out, b"?#") {
+        Ok(replace_all(&out, b"?#", b"#"))
+    } else {
+        Ok(out)
+    }
 }
 
 fn value_as_query_string(v: &Value) -> Vec<u8> {

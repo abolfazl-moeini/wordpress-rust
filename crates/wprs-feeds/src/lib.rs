@@ -103,6 +103,9 @@ pub struct FeedState {
     /// The template_redirect Link headers (rest_output_link_header with the
     /// queried resource route), computed by the theme before the feed renders.
     pub link_headers: Option<Vec<(String, String)>>,
+    /// Nesting depth of `the_content` default fast-path execution, so
+    /// `wp_get_loading_optimization_attributes` still observes `doing('the_content')`.
+    pub doing_the_content: u32,
     /// The `$content_width` global a classic theme sets.
     pub content_width: Option<i64>,
     /// When true, `WP_Embed::$usecache` is false (set by `cache_oembed`).

@@ -4,7 +4,8 @@
 //! are bytes; without the `u` modifier matching is byte-oriented, as in PHP.
 //! Supported modifiers: i, m, s, x, u, U, S (a no-op). The `e` modifier and the other
 //! rarely used ones are rejected explicitly. Compiled patterns are cached.
-use pcre2::bytes::{Regex, RegexBuilder};
+pub use pcre2::bytes::Regex;
+use pcre2::bytes::RegexBuilder;
 use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::HashMap;

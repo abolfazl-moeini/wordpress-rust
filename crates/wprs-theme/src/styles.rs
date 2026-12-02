@@ -221,7 +221,7 @@ pub(crate) fn style_tag<C: ThemeContext>(
         out.extend_from_slice(b" */");
         let body = &out[body_start..];
         let mut pos = 0;
-        while let Some(off) = body[pos..].iter().position(|&b| b == b'<') {
+        while let Some(off) = wprs_php::find_byte(&body[pos..], b'<') {
             let at = pos + off;
             if body
                 .get(at..at + 8)
@@ -259,7 +259,7 @@ pub(crate) fn print_styles<C: ThemeContext>(
     for handle in handles {
         visit(styles, handle, &mut order)?;
     }
-    let mut out = Vec::new();
+    let mut out = Vec::with_capacity(48 * 1024);
     for handle in order {
         let style = styles
             .registered

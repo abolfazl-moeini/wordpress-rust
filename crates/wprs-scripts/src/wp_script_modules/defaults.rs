@@ -54,7 +54,10 @@ pub fn registry() -> &'static [Module] {
 }
 
 pub fn get(id: &str) -> Option<&'static Module> {
-    registry().iter().find(|m| m.id == id)
+    static BY_ID: OnceLock<std::collections::HashMap<&'static str, &'static Module>> =
+        OnceLock::new();
+    let map = BY_ID.get_or_init(|| registry().iter().map(|m| (m.id.as_str(), m)).collect());
+    map.get(id).copied()
 }
 
 /// The script modules registered/enqueued for one request.

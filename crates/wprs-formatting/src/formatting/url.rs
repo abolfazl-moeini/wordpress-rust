@@ -39,21 +39,66 @@ pub fn esc_url<C: UrlContext>(
     if original == Value::String(Vec::new()) {
         return Ok(original);
     }
+    // Zero-alloc fast path for clean http(s):// URLs with default protocols and
+    // unobserved filters.
+    if let Value::String(ref bytes) = original
+        && matches!(protocols, Value::Null)
+        && (bytes.starts_with(b"http://") || bytes.starts_with(b"https://"))
+        && bytes.iter().all(|&b| {
+            b.is_ascii_alphanumeric()
+                || matches!(
+                    b,
+                    b'-' | b'~'
+                        | b'+'
+                        | b'_'
+                        | b'.'
+                        | b'?'
+                        | b'#'
+                        | b'='
+                        | b'!'
+                        | b','
+                        | b'/'
+                        | b':'
+                        | b'@'
+                        | b'$'
+                        | b'|'
+                        | b'*'
+                        | b'('
+                        | b')'
+                )
+        })
+        && ctx.protocol_state().is_default()
+        && !ctx.hooks().observes_filter("kses_allowed_protocols")
+        && !ctx.hooks().observes_filter("clean_url")
+    {
+        if ctx.hooks().did_action("wp_loaded") == 0 {
+            ctx.hooks()
+                .record_unobserved_filter("kses_allowed_protocols");
+        }
+        ctx.hooks().record_unobserved_filter("clean_url");
+        return Ok(original);
+    }
     let input = string(&original)?;
     let start = input
         .iter()
         .position(|b| !matches!(b, b' ' | b'\t' | b'\n' | b'\r' | 0 | 11))
         .unwrap_or(input.len());
-    let mut url = protocols::replace_all(&input[start..], b" ", b"%20");
+    let trimmed = &input[start..];
+    let mut url = if trimmed.contains(&b' ') {
+        protocols::replace_all(trimmed, b" ", b"%20")
+    } else {
+        trimmed.to_vec()
+    };
     url.retain(|b| {
         b.is_ascii_alphanumeric() || *b >= 128 || b"-~+_.?#=!&;,/:%@$|*'()[]".contains(b)
     });
     if url.is_empty() {
         return Ok(Value::String(url));
     }
-    if !url
-        .get(..7)
-        .is_some_and(|v| v.eq_ignore_ascii_case(b"mailto:"))
+    if url.contains(&b'%')
+        && !url
+            .get(..7)
+            .is_some_and(|v| v.eq_ignore_ascii_case(b"mailto:"))
     {
         url = protocols::deep_replace(
             &[
@@ -65,7 +110,9 @@ pub fn esc_url<C: UrlContext>(
             &url,
         );
     }
-    url = protocols::replace_all(&url, b";//", b"://");
+    if wprs_php::contains_bytes(&url, b";//") {
+        url = protocols::replace_all(&url, b";//", b"://");
+    }
     if !url.contains(&b':') && !matches!(url.first(), Some(b'/' | b'#' | b'?')) && !php_file(&url) {
         let https = matches!(&protocols, Value::Array(a) if a.iter().next().is_some_and(|(_,v)| *v == Value::String(b"https".to_vec())));
         url = [
@@ -78,10 +125,14 @@ pub fn esc_url<C: UrlContext>(
         ]
         .concat();
     }
-    if context == Value::String(b"display".to_vec()) {
-        url = normalize_entities(&url, b"html", ctx.url_entity_tables());
-        url = protocols::replace_all(&url, b"&amp;", b"&#038;");
-        url = protocols::replace_all(&url, b"'", b"&#039;");
+    if matches!(&context, Value::String(s) if s == b"display") {
+        if url.contains(&b'&') {
+            url = normalize_entities(&url, b"html", ctx.url_entity_tables());
+            url = protocols::replace_all(&url, b"&amp;", b"&#038;");
+        }
+        if url.contains(&b'\'') {
+            url = protocols::replace_all(&url, b"'", b"&#039;");
+        }
     }
     if url.contains(&b'[') || url.contains(&b']') {
         let parts = wp_parse_url(&url, -1);
@@ -135,6 +186,10 @@ pub fn esc_url<C: UrlContext>(
             return Ok(Value::String(Vec::new()));
         }
         url = good;
+    }
+    if !ctx.hooks().observes_filter("clean_url") {
+        ctx.hooks().record_unobserved_filter("clean_url");
+        return Ok(Value::String(url));
     }
     Ok(apply_filters(
         ctx,

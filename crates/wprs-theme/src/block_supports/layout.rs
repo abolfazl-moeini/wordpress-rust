@@ -446,6 +446,72 @@ pub fn states<C: ThemeContext>(
     crate::states::render(ctx, value, content)
 }
 
+/// Find the inclusive end byte index (`>` position) of a simple leading HTML
+/// opening tag (after optional ASCII whitespace), so `TagProcessor` only scans
+/// and rewrites that tag prefix instead of copying tens of KiB of inner markup.
+/// Returns `None` if there is any comment/doctype/closer/unclosed tag before it.
+fn leading_open_tag_end(content: &[u8]) -> Option<usize> {
+    let mut i = 0;
+    while i < content.len() && content[i].is_ascii_whitespace() {
+        i += 1;
+    }
+    if content.get(i) != Some(&b'<') {
+        return None;
+    }
+    let next = *content.get(i + 1)?;
+    if !next.is_ascii_alphabetic() {
+        return None;
+    }
+    i += 2;
+    let mut quote: Option<u8> = None;
+    while i < content.len() {
+        let b = content[i];
+        match quote {
+            Some(q) => {
+                if b == q {
+                    quote = None;
+                }
+            }
+            None => match b {
+                b'"' | b'\'' => quote = Some(b),
+                b'>' => return Some(i),
+                b'<' => return None,
+                _ => {}
+            },
+        }
+        i += 1;
+    }
+    None
+}
+
+/// Add `classes` to the very first tag in `content`, avoiding copying the entire
+/// HTML tail when `content` starts with a standard opening tag.
+fn add_classes_to_first_tag(content: &[u8], classes: &[&[u8]]) -> Vec<u8> {
+    if let Some(gt) = leading_open_tag_end(content) {
+        let mut tags = TagProcessor::new(&content[..=gt]);
+        if tags.next_tag(None) {
+            for class in classes {
+                tags.add_class(class);
+            }
+            let updated_prefix = tags.get_updated_html();
+            let tail = &content[gt + 1..];
+            let mut out = Vec::with_capacity(updated_prefix.len() + tail.len());
+            out.extend_from_slice(&updated_prefix);
+            out.extend_from_slice(tail);
+            return out;
+        }
+        return content.to_vec();
+    }
+    let mut tags = TagProcessor::new(content);
+    if !tags.next_tag(None) {
+        return content.to_vec();
+    }
+    for class in classes {
+        tags.add_class(class);
+    }
+    tags.get_updated_html()
+}
+
 pub fn render<C: ThemeContext>(
     ctx: &mut C,
     value: &Value,
@@ -456,107 +522,116 @@ pub fn render<C: ThemeContext>(
     let block_type = block_name.and_then(registry::get_registered);
     let supports = registry::block_has_support(block_type, &["layout"], false)
         || registry::block_has_support(block_type, &["__experimentalLayout"], false);
-    let data = global_styles::data(ctx)?;
-    let queries = viewport_media_queries(ctx)?;
-    for breakpoint in ["@mobile", "@tablet"] {
-        let style = attr(value, &["style", breakpoint])?;
-        if !(style["spacing"].is_null()
-            || style["spacing"].is_object()
-            || style["spacing"].as_array().is_some_and(Vec::is_empty))
-        {
-            return Ok(None);
+    let attrs_opt = wprs_blocks::render::shallow_block_attrs(value);
+    let has_style = attrs_opt
+        .and_then(|a| a.get_bytes(b"style"))
+        .is_some_and(|v| !matches!(v, Value::Null));
+    if !supports && !has_style {
+        return Ok(Some(content.to_vec()));
+    }
+    let resolved = global_styles::resolved(ctx)?;
+    let data = resolved.data();
+    let queries = resolved.viewport_queries();
+    if has_style {
+        for breakpoint in ["@mobile", "@tablet"] {
+            let style = attr(value, &["style", breakpoint])?;
+            if !(style["spacing"].is_null()
+                || style["spacing"].is_object()
+                || style["spacing"].as_array().is_some_and(Vec::is_empty))
+            {
+                return Ok(None);
+            }
         }
     }
     // Child layout: the block's own flex/grid child sizing, with the
     // viewport (`@mobile`/`@tablet`) child layout overrides.
     let mut outer: Vec<String> = Vec::new();
-    let child = attr(value, &["style", "layout"])?;
-    let mut viewport_children = Vec::new();
-    for (breakpoint, media_query) in queries.iter().map(|(b, q)| (*b, q.as_str())) {
-        let viewport = child_values(&attr(value, &["style", breakpoint, "layout"])?);
-        if !viewport.is_empty() {
-            viewport_children.push((breakpoint, media_query, viewport));
-        }
-    }
-    if !is_empty(Some(&child)) || !viewport_children.is_empty() {
-        let base = child_values(&child);
-        let parent = match value {
-            Value::Array(fields) => fields
-                .get_bytes(b"parentLayout")
-                .map_or(Ok(Json::Null), json)?,
-            _ => Json::Null,
-        };
-        let parent = match parent {
-            Json::Null => Map::new(),
-            Json::Array(values) if values.is_empty() => Map::new(),
-            Json::Object(values) => values,
-            _ => return Ok(None),
-        };
-        // wp_unique_id_from_values() over the child layout, the parent's
-        // grid sizing and each viewport's child layout.
-        let as_php = |values: &Map<String, Json>| {
-            if values.is_empty() {
-                Json::Array(Vec::new())
-            } else {
-                Json::Object(values.clone())
-            }
-        };
-        let parent_sizing: Map<String, Json> = parent
-            .iter()
-            .filter(|(key, _)| matches!(key.as_str(), "minimumColumnWidth" | "columnCount"))
-            .map(|(key, value)| (key.clone(), value.clone()))
-            .collect();
-        let mut input = Map::new();
-        input.insert("layout".into(), as_php(&base));
-        input.insert("parentLayout".into(), as_php(&parent_sizing));
-        for (breakpoint, _, viewport) in &viewport_children {
-            input.insert((*breakpoint).into(), Json::Object(viewport.clone()));
-        }
-        let input = serde_json::to_string(&Json::Object(input))
-            .expect("layout JSON")
-            .replace('/', "\\/");
-        if !input.is_ascii() {
-            return Ok(None);
-        }
-        let hash = format!("{:x}", Md5::digest(input.as_bytes()));
-        let class = format!("wp-container-content-{}", &hash[..8]);
-        let mut rules = child_layout_rules(&base, &parent, None)?;
-        for (_, media_query, viewport) in &viewport_children {
-            for (_, declarations) in child_layout_rules(&base, &parent, Some(viewport))? {
-                rules.push(((*media_query).to_string(), declarations));
+    if has_style {
+        let child = attr(value, &["style", "layout"])?;
+        let mut viewport_children = Vec::new();
+        for (breakpoint, media_query) in queries.iter().map(|(b, q)| (*b, q.as_str())) {
+            let viewport = child_values(&attr(value, &["style", breakpoint, "layout"])?);
+            if !viewport.is_empty() {
+                viewport_children.push((breakpoint, media_query, viewport));
             }
         }
-        if !rules.is_empty() {
-            for (group, declarations) in rules {
-                let declarations: Vec<crate::style_engine::Declaration> = declarations
-                    .into_iter()
-                    .map(|(property, value)| (property.into_bytes(), value.into_bytes()))
-                    .collect();
-                crate::style_engine::store_grouped_rule(
-                    ctx,
-                    &format!(".{class}"),
-                    &group,
-                    &declarations,
-                )?;
+        if !is_empty(Some(&child)) || !viewport_children.is_empty() {
+            let base = child_values(&child);
+            let parent = match value {
+                Value::Array(fields) => fields
+                    .get_bytes(b"parentLayout")
+                    .map_or(Ok(Json::Null), json)?,
+                _ => Json::Null,
+            };
+            let parent = match parent {
+                Json::Null => Map::new(),
+                Json::Array(values) if values.is_empty() => Map::new(),
+                Json::Object(values) => values,
+                _ => return Ok(None),
+            };
+            // wp_unique_id_from_values() over the child layout, the parent's
+            // grid sizing and each viewport's child layout.
+            let as_php = |values: &Map<String, Json>| {
+                if values.is_empty() {
+                    Json::Array(Vec::new())
+                } else {
+                    Json::Object(values.clone())
+                }
+            };
+            let parent_sizing: Map<String, Json> = parent
+                .iter()
+                .filter(|(key, _)| matches!(key.as_str(), "minimumColumnWidth" | "columnCount"))
+                .map(|(key, value)| (key.clone(), value.clone()))
+                .collect();
+            let mut input = Map::new();
+            input.insert("layout".into(), as_php(&base));
+            input.insert("parentLayout".into(), as_php(&parent_sizing));
+            for (breakpoint, _, viewport) in &viewport_children {
+                input.insert((*breakpoint).into(), Json::Object(viewport.clone()));
             }
-            outer.push(class);
+            let input = serde_json::to_string(&Json::Object(input))
+                .expect("layout JSON")
+                .replace('/', "\\/");
+            if !input.is_ascii() {
+                return Ok(None);
+            }
+            let hash = format!("{:x}", Md5::digest(input.as_bytes()));
+            let class = format!("wp-container-content-{}", &hash[..8]);
+            let mut rules = child_layout_rules(&base, &parent, None)?;
+            for (_, media_query, viewport) in &viewport_children {
+                for (_, declarations) in child_layout_rules(&base, &parent, Some(viewport))? {
+                    rules.push(((*media_query).to_string(), declarations));
+                }
+            }
+            if !rules.is_empty() {
+                for (group, declarations) in rules {
+                    let declarations: Vec<crate::style_engine::Declaration> = declarations
+                        .into_iter()
+                        .map(|(property, value)| (property.into_bytes(), value.into_bytes()))
+                        .collect();
+                    crate::style_engine::store_grouped_rule(
+                        ctx,
+                        &format!(".{class}"),
+                        &group,
+                        &declarations,
+                    )?;
+                }
+                outer.push(class);
+            }
         }
     }
     if !supports && outer.is_empty() {
         return Ok(Some(content.to_vec()));
     }
-    let mut tags = TagProcessor::new(content);
-    if !tags.next_tag(None) {
-        return Ok(Some(content.to_vec()));
-    }
     if !supports {
-        for class in &outer {
-            tags.add_class(class.as_bytes());
-        }
-        return Ok(Some(tags.get_updated_html()));
+        let refs: Vec<&[u8]> = outer.iter().map(String::as_bytes).collect();
+        return Ok(Some(add_classes_to_first_tag(content, &refs)));
     }
-    for class in &outer {
-        tags.add_class(class.as_bytes());
+    // Check that `content` actually has a tag before emitting layout styles.
+    let fast_prefix_end = leading_open_tag_end(content);
+    let has_tag = fast_prefix_end.is_some() || TagProcessor::new(content).next_tag(None);
+    if !has_tag {
+        return Ok(Some(content.to_vec()));
     }
     let explicit = attr(value, &["layout"])?;
     let mut used = if explicit.is_null() {
@@ -591,7 +666,7 @@ pub fn render<C: ThemeContext>(
         _ => return Ok(None),
     };
     let mut classes = Vec::new();
-    if kind == "constrained" && global_styles::root_padding_aware(ctx)? {
+    if kind == "constrained" && resolved.root_padding_aware() {
         classes.push("has-global-padding".to_string());
     }
     for (property, prefix) in [
@@ -616,14 +691,16 @@ pub fn render<C: ThemeContext>(
         classes.push("is-nowrap".into());
     }
     classes.push(class.into());
-    let gap = sanitize_gap(attr(value, &["style", "spacing", "blockGap"])?);
-    let spacing = attr(value, &["style", "spacing"])?;
+    let (gap, spacing) = if has_style {
+        (
+            sanitize_gap(attr(value, &["style", "spacing", "blockGap"])?),
+            attr(value, &["style", "spacing"])?,
+        )
+    } else {
+        (Json::Null, Json::Null)
+    };
     let skip_gap = registry::should_skip_serialization(block_type, "spacing", Some("blockGap"));
-    let has_gap = data["settings"]["spacing"]
-        .get("blockGap")
-        .map_or(data["settings"]["appearanceTools"] == true, |value| {
-            !value.is_null()
-        });
+    let has_gap = resolved.has_gap();
     let name = String::from_utf8_lossy(block_name.unwrap_or_default());
     // `??` treats a null block-level blockGap as unset.
     let mut fallback = data["styles"]["blocks"][name.as_ref()]["spacing"]
@@ -662,23 +739,25 @@ pub fn render<C: ThemeContext>(
     // Viewport (`@mobile`/`@tablet`) container layout and blockGap
     // overrides under the site's breakpoints.
     let mut viewports = Vec::new();
-    for (breakpoint, media_query) in queries.iter().map(|(b, q)| (*b, q.as_str())) {
-        let style = attr(value, &["style", breakpoint])?;
-        if !(style.is_object() || style.is_array()) {
-            continue;
-        }
-        let container = viewport_container(&style)?;
-        if !container.is_empty() {
-            input.push(serde_json::json!({"breakpoint": breakpoint, "layout": container}));
-        }
-        let viewport_gap = Some(&style["spacing"]["blockGap"])
-            .filter(|value| !value.is_null())
-            .map(|value| sanitize_gap(value.clone()));
-        if let Some(value) = &viewport_gap {
-            input.push(serde_json::json!({"breakpoint": breakpoint, "blockGap": value}));
-        }
-        if !container.is_empty() || viewport_gap.is_some() {
-            viewports.push((media_query, container, viewport_gap));
+    if has_style {
+        for (breakpoint, media_query) in queries.iter().map(|(b, q)| (*b, q.as_str())) {
+            let style = attr(value, &["style", breakpoint])?;
+            if !(style.is_object() || style.is_array()) {
+                continue;
+            }
+            let container = viewport_container(&style)?;
+            if !container.is_empty() {
+                input.push(serde_json::json!({"breakpoint": breakpoint, "layout": container}));
+            }
+            let viewport_gap = Some(&style["spacing"]["blockGap"])
+                .filter(|value| !value.is_null())
+                .map(|value| sanitize_gap(value.clone()));
+            if let Some(value) = &viewport_gap {
+                input.push(serde_json::json!({"breakpoint": breakpoint, "blockGap": value}));
+            }
+            if !container.is_empty() || viewport_gap.is_some() {
+                viewports.push((media_query, container, viewport_gap));
+            }
         }
     }
     let input = Json::Array(input);
@@ -744,6 +823,32 @@ pub fn render<C: ThemeContext>(
             .replace('/', "-")
     ));
     if let Some(wrapper) = inner_wrapper(value) {
+        if let Some(gt) = fast_prefix_end {
+            let mut prefix_tags = TagProcessor::new(&content[..=gt]);
+            if prefix_tags.next_tag(None)
+                && matches!(prefix_tags.get_attribute(b"class"), Some(Attribute::Value(val)) if wprs_php::contains_bytes(&val, &wrapper))
+            {
+                for class in &outer {
+                    prefix_tags.add_class(class.as_bytes());
+                }
+                for class in &classes {
+                    prefix_tags.add_class(class.as_bytes());
+                }
+                let updated_prefix = prefix_tags.get_updated_html();
+                let tail = &content[gt + 1..];
+                let mut out = Vec::with_capacity(updated_prefix.len() + tail.len());
+                out.extend_from_slice(&updated_prefix);
+                out.extend_from_slice(tail);
+                return Ok(Some(out));
+            }
+        }
+        let mut tags = TagProcessor::new(content);
+        if !tags.next_tag(None) {
+            return Ok(Some(content.to_vec()));
+        }
+        for class in &outer {
+            tags.add_class(class.as_bytes());
+        }
         loop {
             if matches!(tags.get_attribute(b"class"), Some(Attribute::Value(val)) if wprs_php::contains_bytes(&val, &wrapper))
             {
@@ -753,11 +858,20 @@ pub fn render<C: ThemeContext>(
                 break;
             }
         }
+        for class in classes {
+            tags.add_class(class.as_bytes());
+        }
+        Ok(Some(tags.get_updated_html()))
+    } else {
+        let mut all_classes: Vec<&[u8]> = Vec::with_capacity(outer.len() + classes.len());
+        for class in &outer {
+            all_classes.push(class.as_bytes());
+        }
+        for class in &classes {
+            all_classes.push(class.as_bytes());
+        }
+        Ok(Some(add_classes_to_first_tag(content, &all_classes)))
     }
-    for class in classes {
-        tags.add_class(class.as_bytes());
-    }
-    Ok(Some(tags.get_updated_html()))
 }
 
 /// layout.php::wp_get_layout_child_values, in the layout's own key order.

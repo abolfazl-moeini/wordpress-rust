@@ -150,6 +150,34 @@ pub fn wpautop(text: &[u8], br: bool) -> Result<Vec<u8>, PcreError> {
     {
         return Ok(Vec::new());
     }
+    // Zero-regex fast path for single-line plain text (no `<`, `\n`, `\r`).
+    if !text.iter().any(|&c| matches!(c, b'<' | b'\n' | b'\r'))
+        && text.iter().any(|&c| !c.is_ascii_whitespace())
+    {
+        let mut out = Vec::with_capacity(text.len() + 8);
+        out.extend_from_slice(b"<p>");
+        out.extend_from_slice(text);
+        out.extend_from_slice(b"</p>\n");
+        return Ok(out);
+    }
+    // Zero-regex fast path for a single `<p>...</p>` paragraph (optional
+    // leading/trailing newlines, plain text inside).
+    let trimmed_nl = {
+        let s = text.iter().position(|&c| c != b'\n').unwrap_or(text.len());
+        let e = text.iter().rposition(|&c| c != b'\n').map_or(s, |i| i + 1);
+        &text[s..e]
+    };
+    if let Some(inner) = trimmed_nl
+        .strip_prefix(b"<p>")
+        .and_then(|s| s.strip_suffix(b"</p>"))
+        && !inner.iter().any(|&c| matches!(c, b'<' | b'\n' | b'\r'))
+        && inner.iter().any(|&c| !c.is_ascii_whitespace())
+    {
+        let mut out = Vec::with_capacity(trimmed_nl.len() + 1);
+        out.extend_from_slice(trimmed_nl);
+        out.push(b'\n');
+        return Ok(out);
+    }
     let mut buf = Vec::with_capacity(text.len() + 1);
     buf.extend_from_slice(text);
     buf.push(b'\n');
@@ -340,13 +368,10 @@ pub fn shortcode_unautop<C: TexturizeContext>(
 }
 
 /// formatting.php::capital_P_dangit.
-pub fn capital_p_dangit<C: HookContext>(ctx: &mut C, text: &[u8]) -> Vec<u8> {
+/// Non-title branch of `capital_P_dangit` (used when the active filter is `the_content`).
+pub fn capital_p_dangit_content(text: &[u8]) -> Vec<u8> {
     if !contains(text, b"Wordpress") {
         return text.to_vec();
-    }
-    let filter = ctx.hooks().current().map(str::to_string);
-    if matches!(filter.as_deref(), Some("the_title" | "wp_title")) {
-        return replace(text, b"Wordpress", b"WordPress");
     }
     let mut text = text.to_vec();
     for (from, to) in [
@@ -359,4 +384,15 @@ pub fn capital_p_dangit<C: HookContext>(ctx: &mut C, text: &[u8]) -> Vec<u8> {
         text = replace_owned(text, from, to);
     }
     text
+}
+
+pub fn capital_p_dangit<C: HookContext>(ctx: &mut C, text: &[u8]) -> Vec<u8> {
+    if !contains(text, b"Wordpress") {
+        return text.to_vec();
+    }
+    let filter = ctx.hooks().current().map(str::to_string);
+    if matches!(filter.as_deref(), Some("the_title" | "wp_title")) {
+        return replace(text, b"Wordpress", b"WordPress");
+    }
+    capital_p_dangit_content(text)
 }

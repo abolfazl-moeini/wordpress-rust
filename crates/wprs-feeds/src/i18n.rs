@@ -4,39 +4,64 @@ use crate::{FeedContext, FeedError};
 use std::sync::Arc;
 use wprs_php::Value;
 
+fn is_english_locale<C: FeedContext>(ctx: &mut C) -> Result<Option<String>, FeedError> {
+    match wprs_options::get(ctx, "WPLANG", None)? {
+        Value::String(bytes) => {
+            let trimmed =
+                bytes
+                    .iter()
+                    .position(|b| !b.is_ascii_whitespace())
+                    .map_or(&[][..], |start| {
+                        let end = bytes
+                            .iter()
+                            .rposition(|b| !b.is_ascii_whitespace())
+                            .map_or(start, |i| i + 1);
+                        &bytes[start..end]
+                    });
+            if trimmed.is_empty() || trimmed == b"en_US" {
+                Ok(None)
+            } else {
+                Ok(Some(String::from_utf8_lossy(trimmed).into_owned()))
+            }
+        }
+        _ => Ok(None),
+    }
+}
+
 /// Current site locale (`get_locale()`): `WPLANG` option, defaulting to `"en_US"`.
 pub fn site_locale<C: FeedContext>(ctx: &mut C) -> Result<String, FeedError> {
-    let raw = match wprs_options::get(ctx, "WPLANG", None)? {
-        Value::String(bytes) => String::from_utf8_lossy(&bytes).trim().to_owned(),
-        _ => String::new(),
-    };
-    if raw.is_empty() {
-        Ok("en_US".to_owned())
-    } else {
-        Ok(raw)
-    }
+    Ok(is_english_locale(ctx)?.unwrap_or_else(|| "en_US".to_owned()))
 }
 
 /// Load the cached default-domain `.mo` catalog and `WpLocale` for this site.
 pub fn loaded_locale<C: FeedContext>(
     ctx: &mut C,
 ) -> Result<Arc<wprs_i18n::LoadedLocale>, FeedError> {
-    let locale = site_locale(ctx)?;
-    if locale == "en_US" {
+    let Some(locale) = is_english_locale(ctx)? else {
         return Ok(wprs_i18n::LoadedLocale::english());
-    }
+    };
     let lang_dir = ctx.languages_dir();
     Ok(wprs_i18n::load_default_locale(lang_dir.as_deref(), &locale))
 }
 
 /// Mirrors `wp-includes/l10n.php::is_rtl()`.
 pub fn is_rtl<C: FeedContext>(ctx: &mut C) -> Result<bool, FeedError> {
-    Ok(loaded_locale(ctx)?.wp_locale.is_rtl())
+    let Some(locale) = is_english_locale(ctx)? else {
+        return Ok(false);
+    };
+    let lang_dir = ctx.languages_dir();
+    Ok(wprs_i18n::load_default_locale(lang_dir.as_deref(), &locale)
+        .wp_locale
+        .is_rtl())
 }
 
 /// Mirrors `wp-includes/l10n.php::__()`.
 pub fn translate<C: FeedContext>(ctx: &mut C, msgid: &str) -> Result<String, FeedError> {
-    let loaded = loaded_locale(ctx)?;
+    let Some(locale) = is_english_locale(ctx)? else {
+        return Ok(msgid.to_owned());
+    };
+    let lang_dir = ctx.languages_dir();
+    let loaded = wprs_i18n::load_default_locale(lang_dir.as_deref(), &locale);
     Ok(loaded.catalog.translate(msgid, None).to_owned())
 }
 
@@ -46,7 +71,11 @@ pub fn translate_context<C: FeedContext>(
     msgid: &str,
     context: &str,
 ) -> Result<String, FeedError> {
-    let loaded = loaded_locale(ctx)?;
+    let Some(locale) = is_english_locale(ctx)? else {
+        return Ok(msgid.to_owned());
+    };
+    let lang_dir = ctx.languages_dir();
+    let loaded = wprs_i18n::load_default_locale(lang_dir.as_deref(), &locale);
     Ok(loaded.catalog.translate(msgid, Some(context)).to_owned())
 }
 
@@ -57,7 +86,15 @@ pub fn translate_plural<C: FeedContext>(
     plural: &str,
     count: i64,
 ) -> Result<String, FeedError> {
-    let loaded = loaded_locale(ctx)?;
+    let Some(locale) = is_english_locale(ctx)? else {
+        return Ok(if count == 1 {
+            singular.to_owned()
+        } else {
+            plural.to_owned()
+        });
+    };
+    let lang_dir = ctx.languages_dir();
+    let loaded = wprs_i18n::load_default_locale(lang_dir.as_deref(), &locale);
     Ok(loaded
         .catalog
         .translate_plural(singular, plural, count, None)

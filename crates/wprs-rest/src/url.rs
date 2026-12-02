@@ -30,11 +30,13 @@ pub fn rest_url<C: RestContext>(ctx: &mut C, path: &[u8]) -> Result<Vec<u8>, Res
         path
     };
     let start = path.iter().position(|c| *c != b'/').unwrap_or(path.len());
-    let path = [b"/".as_slice(), &path[start..]].concat();
+    let mut normalized = Vec::with_capacity(1 + path.len() - start);
+    normalized.push(b'/');
+    normalized.extend_from_slice(&path[start..]);
     if wprs_options::get(ctx, "permalink_structure", None)?.to_bool() {
         return Ok(wprs_feeds::permalinks::rest_url(
             ctx,
-            &String::from_utf8_lossy(&path),
+            &String::from_utf8_lossy(&normalized),
         )?);
     }
     let mut url = wprs_feeds::links::home_url(ctx, b"", text(b"rest"))?;
@@ -45,12 +47,28 @@ pub fn rest_url<C: RestContext>(ctx: &mut C, path: &[u8]) -> Result<Vec<u8>, Res
     if !url.ends_with(b"index.php") {
         url.extend_from_slice(b"index.php");
     }
-    let url = add_query_arg(ctx, &[(b"rest_route".to_vec(), text(&path))], &url)?;
+    let url = if !url.contains(&b'?')
+        && !url.contains(&b'#')
+        && (url.starts_with(b"http://") || url.starts_with(b"https://"))
+        && !normalized.contains(&b'=')
+        && !normalized.contains(&b'?')
+        && !ctx.hooks().has("wp_parse_str", None, None).to_bool()
+    {
+        url.extend_from_slice(b"?rest_route=");
+        url.extend_from_slice(&normalized);
+        url
+    } else {
+        add_query_arg(ctx, &[(b"rest_route".to_vec(), text(&normalized))], &url)?
+    };
+    if !ctx.hooks().observes_filter("rest_url") {
+        ctx.hooks().record_unobserved_filter("rest_url");
+        return Ok(url);
+    }
     match apply_filters(
         ctx,
         "rest_url",
-        text(&url),
-        &[text(&path), Value::Null, text(b"rest")],
+        Value::String(url),
+        &[Value::String(normalized), Value::Null, text(b"rest")],
     ) {
         Value::String(s) => Ok(s),
         _ => unsupported("non-string rest_url filter result"),
