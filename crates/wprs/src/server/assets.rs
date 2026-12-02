@@ -22,7 +22,12 @@ use std::{
     },
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
-use wprs_cache::page_cache::{compute_etag, gzip_compress_bytes};
+use wprs_cache::page_cache::{
+    AcceptedEncodings, ContentEncoding, brotli_compress_bytes, compute_etag, gzip_compress_bytes,
+};
+
+/// Fast Brotli quality for static assets and combined bundles (cached in memory).
+const ASSET_BROTLI_QUALITY: u32 = 5;
 
 const ASSET_SHARDS: usize = 16;
 const ASSET_SHARD_MASK: usize = ASSET_SHARDS - 1;
@@ -184,6 +189,8 @@ struct CachedFileEntry {
     body: Bytes,
     gzip: Option<Bytes>,
     gzip_length: Option<HeaderValue>,
+    brotli: Option<Bytes>,
+    brotli_length: Option<HeaderValue>,
     #[allow(dead_code)]
     etag: Arc<str>,
     seq: u64,
@@ -201,6 +208,8 @@ struct CachedCombinedEntry {
     content_length: HeaderValue,
     gzip: Option<Bytes>,
     gzip_length: Option<HeaderValue>,
+    brotli: Option<Bytes>,
+    brotli_length: Option<HeaderValue>,
     file_stamps: Arc<Vec<FileStamp>>,
     validated_at: Instant,
     seq: u64,
@@ -413,7 +422,7 @@ impl AssetCache {
         query: &str,
         if_none_match: Option<&[u8]>,
         range: Option<&[u8]>,
-        client_gzip: bool,
+        accepted: AcceptedEncodings,
     ) -> Option<Response> {
         if !is_asset_candidate(raw_path) {
             return None;
@@ -430,7 +439,7 @@ impl AssetCache {
                 method,
                 query,
                 if_none_match,
-                client_gzip,
+                accepted,
             );
         }
         if !public(&path)
@@ -473,7 +482,7 @@ impl AssetCache {
                 .insert(header::ALLOW, HeaderValue::from_static("GET, HEAD"));
             return Some(response);
         }
-        Some(build_file_response(&cached, method, range, client_gzip))
+        Some(build_file_response(&cached, method, range, accepted))
     }
 
     fn try_serve_combined_cached(
@@ -483,7 +492,7 @@ impl AssetCache {
         method: &str,
         query: &str,
         if_none_match: Option<&[u8]>,
-        client_gzip: bool,
+        accepted: AcceptedEncodings,
     ) -> Option<Response> {
         let key = (asset_root.to_path_buf(), styles, query.to_owned());
         let entry = {
@@ -517,7 +526,7 @@ impl AssetCache {
             &entry,
             method,
             if_none_match,
-            client_gzip,
+            accepted,
         ))
     }
 }
@@ -526,7 +535,7 @@ fn build_file_response(
     cached: &CachedFileEntry,
     method: &str,
     range: Option<&[u8]>,
-    client_gzip: bool,
+    accepted: AcceptedEncodings,
 ) -> Response {
     let length = cached.body.len();
     if let Some(range_header) = range {
@@ -566,16 +575,30 @@ fn build_file_response(
             ParsedRange::Ignore => {}
         }
     }
-    if client_gzip && let (Some(gz), Some(gz_len)) = (&cached.gzip, &cached.gzip_length) {
+    let encoding = accepted.choose(cached.brotli.is_some(), cached.gzip.is_some());
+    let encoded_payload = match encoding {
+        ContentEncoding::Brotli => cached
+            .brotli
+            .as_ref()
+            .zip(cached.brotli_length.as_ref())
+            .map(|(b, l)| (b, l, HeaderValue::from_static("br"))),
+        ContentEncoding::Gzip => cached
+            .gzip
+            .as_ref()
+            .zip(cached.gzip_length.as_ref())
+            .map(|(b, l)| (b, l, HeaderValue::from_static("gzip"))),
+        ContentEncoding::Identity => None,
+    };
+    if let Some((payload, payload_len, ce_header)) = encoded_payload {
         let mut response = Response::new(if method == "HEAD" {
             Body::empty()
         } else {
-            Body::from(gz.clone())
+            Body::from(payload.clone())
         });
         let headers = response.headers_mut();
         headers.insert(header::CONTENT_TYPE, cached.content_type.clone());
-        headers.insert(header::CONTENT_LENGTH, gz_len.clone());
-        headers.insert(header::CONTENT_ENCODING, HeaderValue::from_static("gzip"));
+        headers.insert(header::CONTENT_LENGTH, payload_len.clone());
+        headers.insert(header::CONTENT_ENCODING, ce_header);
         headers.insert(header::VARY, HeaderValue::from_static("Accept-Encoding"));
         headers.insert(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"));
         headers.insert(
@@ -620,7 +643,7 @@ fn build_combined_response(
     entry: &CachedCombinedEntry,
     method: &str,
     if_none_match: Option<&[u8]>,
-    client_gzip: bool,
+    accepted: AcceptedEncodings,
 ) -> Response {
     if let Some(header_val) = if_none_match
         && if_none_match_stripslashes_matches(header_val, &entry.etag)
@@ -629,11 +652,24 @@ fn build_combined_response(
         *response.status_mut() = StatusCode::NOT_MODIFIED;
         return response;
     }
-    let use_gzip = client_gzip && entry.gzip.is_some();
+    let encoding = accepted.choose(entry.brotli.is_some(), entry.gzip.is_some());
+    let encoded_payload = match encoding {
+        ContentEncoding::Brotli => entry
+            .brotli
+            .as_ref()
+            .zip(entry.brotli_length.as_ref())
+            .map(|(b, l)| (b, l, HeaderValue::from_static("br"))),
+        ContentEncoding::Gzip => entry
+            .gzip
+            .as_ref()
+            .zip(entry.gzip_length.as_ref())
+            .map(|(b, l)| (b, l, HeaderValue::from_static("gzip"))),
+        ContentEncoding::Identity => None,
+    };
     let body = if method == "HEAD" {
         Body::empty()
-    } else if let Some(gz) = entry.gzip.as_ref().filter(|_| use_gzip) {
-        Body::from(gz.clone())
+    } else if let Some((payload, _, _)) = encoded_payload {
+        Body::from(payload.clone())
     } else {
         Body::from(entry.body.clone())
     };
@@ -646,10 +682,10 @@ fn build_combined_response(
         HeaderValue::from_static("public, max-age=31536000"),
     );
     headers.insert(header::EXPIRES, cached_expires_header());
-    if use_gzip && let Some(gz_len) = &entry.gzip_length {
-        headers.insert(header::CONTENT_ENCODING, HeaderValue::from_static("gzip"));
+    if let Some((_, payload_len, ce_header)) = encoded_payload {
+        headers.insert(header::CONTENT_ENCODING, ce_header);
         headers.insert(header::VARY, HeaderValue::from_static("Accept-Encoding"));
-        headers.insert(header::CONTENT_LENGTH, gz_len.clone());
+        headers.insert(header::CONTENT_LENGTH, payload_len.clone());
     } else {
         headers.insert(header::CONTENT_LENGTH, entry.content_length.clone());
     }
@@ -755,12 +791,21 @@ pub fn serve(
     etag: Option<&[u8]>,
     range: Option<&[u8]>,
 ) -> Option<Response> {
-    serve_with_cache(root, None, method, raw_path, query, etag, range, false)
+    serve_with_cache(
+        root,
+        None,
+        method,
+        raw_path,
+        query,
+        etag,
+        range,
+        AcceptedEncodings::IDENTITY,
+    )
 }
 
 /// Full blocking static asset + `load-scripts.php`/`load-styles.php` handler
-/// that populates `cache` (when supplied) and supports gzip encoding when
-/// `client_gzip` is `true`.
+/// that populates `cache` (when supplied) and supports negotiated Brotli / gzip
+/// encoding per RFC 9110.
 #[allow(clippy::too_many_arguments)]
 pub fn serve_with_cache(
     root: &Path,
@@ -770,7 +815,7 @@ pub fn serve_with_cache(
     query: &str,
     etag: Option<&[u8]>,
     range: Option<&[u8]>,
-    client_gzip: bool,
+    accepted: AcceptedEncodings,
 ) -> Option<Response> {
     let path = match decode(raw_path) {
         Some(path) => path,
@@ -792,7 +837,7 @@ pub fn serve_with_cache(
             &path,
             query,
             etag,
-            client_gzip,
+            accepted,
         ));
     }
     if !namespace(&path) {
@@ -863,7 +908,7 @@ pub fn serve_with_cache(
             .filter(|e| e.len == len && e.mtime == mtime)
             .cloned()
         {
-            return Some(build_file_response(&cached, method, range, client_gzip));
+            return Some(build_file_response(&cached, method, range, accepted));
         }
     }
 
@@ -874,13 +919,18 @@ pub fn serve_with_cache(
     let body = Bytes::from(raw_bytes);
     let content_type: HeaderValue = content_type_str.parse().unwrap();
     let content_length: HeaderValue = body.len().into();
-    let gzip = if is_compressible_extension(&ext_lower) {
-        gzip_compress_bytes(&body, Compression::new(5))
+    let (gzip, brotli) = if is_compressible_extension(&ext_lower) {
+        (
+            gzip_compress_bytes(&body, Compression::new(5)),
+            brotli_compress_bytes(&body, ASSET_BROTLI_QUALITY),
+        )
     } else {
-        None
+        (None, None)
     };
     let gzip_length = gzip.as_ref().map(|g| g.len().into());
-    let byte_size = body.len() + gzip.as_ref().map_or(0, Bytes::len);
+    let brotli_length = brotli.as_ref().map(|b| b.len().into());
+    let byte_size =
+        body.len() + gzip.as_ref().map_or(0, Bytes::len) + brotli.as_ref().map_or(0, Bytes::len);
     let entry = CachedFileEntry {
         mtime,
         len,
@@ -890,10 +940,12 @@ pub fn serve_with_cache(
         body,
         gzip,
         gzip_length,
+        brotli,
+        brotli_length,
         seq: cache.map_or(0, AssetCache::next_seq),
         byte_size,
     };
-    let response = build_file_response(&entry, method, range, client_gzip);
+    let response = build_file_response(&entry, method, range, accepted);
     if let Some(asset_cache) = cache {
         asset_cache.put_file(file, entry);
     }
@@ -1007,7 +1059,7 @@ fn combined(
     path: &str,
     query: &str,
     if_none_match: Option<&[u8]>,
-    client_gzip: bool,
+    accepted: AcceptedEncodings,
 ) -> Response {
     use wprs_php::{Key, Value};
     let styles = path == "/wp-admin/load-styles.php";
@@ -1018,7 +1070,7 @@ fn combined(
             method,
             query,
             if_none_match,
-            client_gzip,
+            accepted,
         )
     {
         return hit;
@@ -1130,7 +1182,10 @@ fn combined(
     let content_length: HeaderValue = body.len().into();
     let gzip = gzip_compress_bytes(&body, Compression::new(5));
     let gzip_length = gzip.as_ref().map(|g| g.len().into());
-    let byte_size = body.len() + gzip.as_ref().map_or(0, Bytes::len);
+    let brotli = brotli_compress_bytes(&body, ASSET_BROTLI_QUALITY);
+    let brotli_length = brotli.as_ref().map(|b| b.len().into());
+    let byte_size =
+        body.len() + gzip.as_ref().map_or(0, Bytes::len) + brotli.as_ref().map_or(0, Bytes::len);
     let content_type = if styles {
         HeaderValue::from_static("text/css; charset=UTF-8")
     } else {
@@ -1145,12 +1200,14 @@ fn combined(
         content_length,
         gzip,
         gzip_length,
+        brotli,
+        brotli_length,
         file_stamps: Arc::new(file_stamps),
         validated_at: Instant::now(),
         seq: cache.map_or(0, AssetCache::next_seq),
         byte_size,
     };
-    let response = build_combined_response(&entry, method, None, client_gzip);
+    let response = build_combined_response(&entry, method, None, accepted);
     if let Some(asset_cache) = cache {
         asset_cache.put_combined((root.to_path_buf(), styles, query.to_owned()), entry);
     }
@@ -1334,7 +1391,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn asset_cache_edge_hits_gzip_and_mtime_invalidation() {
+    async fn asset_cache_edge_hits_gzip_brotli_and_mtime_invalidation() {
         use flate2::read::GzDecoder;
         use std::io::Read;
 
@@ -1343,10 +1400,15 @@ mod tests {
         fs::write(site.0.join("wp-includes/js/big.js"), big_js.as_bytes()).unwrap();
 
         let cache = AssetCache::new(&site.0);
+        let identity = AcceptedEncodings::IDENTITY;
+        let gzip_only = AcceptedEncodings::parse(Some(b"gzip"));
+        let br_and_gzip = AcceptedEncodings::parse(Some(b"gzip, deflate, br"));
+        let gzip_preferred = AcceptedEncodings::parse(Some(b"gzip;q=1.0, br;q=0.5"));
+
         // Cold edge check misses before first load.
         assert!(
             cache
-                .try_serve_edge("GET", "/wp-includes/js/big.js", "", None, None, false)
+                .try_serve_edge("GET", "/wp-includes/js/big.js", "", None, None, identity)
                 .is_none()
         );
         // First blocking serve populates the cache.
@@ -1358,7 +1420,7 @@ mod tests {
             "",
             None,
             None,
-            false,
+            identity,
         )
         .unwrap();
         assert_eq!(first.status(), StatusCode::OK);
@@ -1372,11 +1434,12 @@ mod tests {
             big_js.as_bytes()
         );
 
-        // Warm edge hit without gzip returns exact raw bytes & headers.
+        // Warm edge hit without Accept-Encoding returns exact raw bytes & headers.
         let edge_raw = cache
-            .try_serve_edge("GET", "/wp-includes/js/big.js", "", None, None, false)
+            .try_serve_edge("GET", "/wp-includes/js/big.js", "", None, None, identity)
             .expect("warm edge hit");
         assert!(edge_raw.headers().get(header::CONTENT_ENCODING).is_none());
+        assert!(edge_raw.headers().get(header::VARY).is_none());
         assert_eq!(
             axum::body::to_bytes(edge_raw.into_body(), 65536)
                 .await
@@ -1387,7 +1450,7 @@ mod tests {
 
         // Warm edge hit WITH gzip returns valid pre-compressed gzip payload.
         let edge_gz = cache
-            .try_serve_edge("GET", "/wp-includes/js/big.js", "", None, None, true)
+            .try_serve_edge("GET", "/wp-includes/js/big.js", "", None, None, gzip_only)
             .expect("warm gzip edge hit");
         assert_eq!(edge_gz.headers()[header::CONTENT_ENCODING], "gzip");
         assert_eq!(edge_gz.headers()[header::VARY], "Accept-Encoding");
@@ -1400,7 +1463,35 @@ mod tests {
         decoder.read_to_end(&mut decoded).unwrap();
         assert_eq!(decoded, big_js.as_bytes());
 
-        // Range request with gzip still serves uncompressed 206 Partial Content.
+        // Warm edge hit WITH `gzip, deflate, br` prefers Brotli and round-trips identically.
+        let edge_br = cache
+            .try_serve_edge("GET", "/wp-includes/js/big.js", "", None, None, br_and_gzip)
+            .expect("warm brotli edge hit");
+        assert_eq!(edge_br.headers()[header::CONTENT_ENCODING], "br");
+        assert_eq!(edge_br.headers()[header::VARY], "Accept-Encoding");
+        let br_bytes = axum::body::to_bytes(edge_br.into_body(), 65536)
+            .await
+            .unwrap();
+        assert!(br_bytes.len() < big_js.len());
+        let mut br_decoder = brotli::Decompressor::new(br_bytes.as_ref(), 4096);
+        let mut br_decoded = Vec::new();
+        br_decoder.read_to_end(&mut br_decoded).unwrap();
+        assert_eq!(br_decoded, big_js.as_bytes());
+
+        // Q-value preference (`gzip;q=1.0, br;q=0.5`) picks gzip over br.
+        let edge_q = cache
+            .try_serve_edge(
+                "GET",
+                "/wp-includes/js/big.js",
+                "",
+                None,
+                None,
+                gzip_preferred,
+            )
+            .expect("warm q-value edge hit");
+        assert_eq!(edge_q.headers()[header::CONTENT_ENCODING], "gzip");
+
+        // Range request with br/gzip still serves uncompressed 206 Partial Content.
         let partial = cache
             .try_serve_edge(
                 "GET",
@@ -1408,7 +1499,7 @@ mod tests {
                 "",
                 None,
                 Some(b"bytes=0-15"),
-                true,
+                br_and_gzip,
             )
             .expect("warm range hit");
         assert_eq!(partial.status(), StatusCode::PARTIAL_CONTENT);
@@ -1429,7 +1520,7 @@ mod tests {
         .unwrap();
         assert!(
             cache
-                .try_serve_edge("GET", "/wp-includes/js/big.js", "", None, None, false)
+                .try_serve_edge("GET", "/wp-includes/js/big.js", "", None, None, identity)
                 .is_none()
         );
         let reloaded = serve_with_cache(
@@ -1440,7 +1531,7 @@ mod tests {
             "",
             None,
             None,
-            false,
+            identity,
         )
         .unwrap();
         assert_eq!(

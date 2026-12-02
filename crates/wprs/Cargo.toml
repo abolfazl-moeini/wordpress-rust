@@ -12,9 +12,11 @@ harness-commands = []
 [dependencies]
 toml = "1.2"
 axum = "0.8"
+brotli = { version = "8", default-features = false, features = ["std"] }
 bytes = "1"
 flate2 = "1"
 httpdate = "1"
+mimalloc = "0.1"
 chrono = { version = "0.4", default-features = false, features = ["std"] }
 chrono-tz = "0.10"
 clap = { version = "4", features = ["derive"] }

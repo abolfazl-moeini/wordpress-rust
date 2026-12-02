@@ -7,12 +7,13 @@ pub mod page_cache;
 pub mod shared;
 
 pub use page_cache::{
-    CachedHttpResponse, PageCache, PageCacheConfig, PageCacheKey, PageCacheKeyRef, PageCacheLookup,
+    AcceptedEncodings, CachedHttpResponse, ContentEncoding, FlightGuard, FlightOutcome, FlightSlot,
+    FlightWaiter, PageCache, PageCacheConfig, PageCacheKey, PageCacheKeyRef, PageCacheLookup,
     PageCacheStats,
 };
 pub use shared::{
-    DepStamp, EpochStamp, PersistentCache, SharedCacheConfig, SharedCacheStats, SharedGroup,
-    SharedObjectCache, SqlDepMask,
+    DepStamp, EpochStamp, PageBucket, PageDepMask, PageEpochStamp, PageEpochs, PersistentCache,
+    SharedCacheConfig, SharedCacheStats, SharedGroup, SharedObjectCache, SqlDepMask,
 };
 
 use std::{
