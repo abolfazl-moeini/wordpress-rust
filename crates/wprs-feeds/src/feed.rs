@@ -836,15 +836,23 @@ fn the_content_default_fast<C: FeedContext>(
         let skip_wpautop = if run_blocks_and_tags {
             let (rendered, has_blocks) = wprs_blocks::render::do_blocks(ctx, &out)?;
             out = rendered;
+            if has_blocks {
+                ctx.feed_state().wpautop_after_unautop = true;
+            }
             has_blocks
         } else {
             false
         };
         out = texturize::wptexturize(ctx, &out)?;
-        if !skip_wpautop {
+        if skip_wpautop {
+            out = autop::shortcode_unautop(ctx, &out)?;
+        } else if ctx.feed_state().wpautop_after_unautop {
+            out = autop::shortcode_unautop(ctx, &out)?;
             out = autop::wpautop(&out, true)?;
+        } else {
+            out = autop::wpautop(&out, true)?;
+            out = autop::shortcode_unautop(ctx, &out)?;
         }
-        out = autop::shortcode_unautop(ctx, &out)?;
         if ctx
             .feed_state()
             .post
@@ -1931,6 +1939,9 @@ fn restore_wpautop_cb<C: FeedContext + 'static>(
         );
         ctx.hooks()
             .remove("the_content", "_restore_wpautop_hook", priority);
+        if priority == 11 {
+            ctx.feed_state().wpautop_after_unautop = true;
+        }
     }
     Ok(a.first().cloned().unwrap_or(Value::Null))
 }

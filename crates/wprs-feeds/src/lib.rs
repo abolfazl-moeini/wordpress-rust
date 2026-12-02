@@ -106,6 +106,10 @@ pub struct FeedState {
     /// Nesting depth of `the_content` default fast-path execution, so
     /// `wp_get_loading_optimization_attributes` still observes `doing('the_content')`.
     pub doing_the_content: u32,
+    /// True once `do_blocks` + `_restore_wpautop_hook` has removed and re-added
+    /// `wpautop` at priority 10 on `the_content`, moving it after
+    /// `shortcode_unautop` for the remainder of the request (matching PHP).
+    pub wpautop_after_unautop: bool,
     /// The `$content_width` global a classic theme sets.
     pub content_width: Option<i64>,
     /// When true, `WP_Embed::$usecache` is false (set by `cache_oembed`).

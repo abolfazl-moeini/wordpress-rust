@@ -54,8 +54,11 @@ pub fn find_byte(haystack: &[u8], needle: u8) -> Option<usize> {
     while i + 8 <= len {
         let word = u64::from_ne_bytes(haystack[i..i + 8].try_into().unwrap());
         let mut m = swar_eq_mask(word, splat);
-        if m != 0 {
-            return Some(i + next_swar_lane(&mut m));
+        while m != 0 {
+            let pos = i + next_swar_lane(&mut m);
+            if haystack[pos] == needle {
+                return Some(pos);
+            }
         }
         i += 8;
     }
@@ -96,7 +99,11 @@ pub fn find_bytes(haystack: &[u8], needle: &[u8]) -> Option<usize> {
         while both != 0 {
             let lane = next_swar_lane(&mut both);
             let pos = i + lane;
-            if haystack[pos + 1..pos + last_idx] == needle[1..last_idx] {
+            // Verify the full slice because `swar_eq_mask`'s borrow from a
+            // matching `0x00` lane into an adjacent `0x01` lane can trigger a
+            // false positive on higher lanes (e.g. `&` `0x26` followed by `'`
+            // `0x27`, or `<` `0x3c` followed by `=` `0x3d`).
+            if &haystack[pos..pos + nlen] == needle {
                 return Some(pos);
             }
         }
@@ -197,5 +204,11 @@ mod swar_search_tests {
             b"data-wp-"
         ));
         assert!(contains_ascii_icase(b"data-wp-", b"data-wp-"));
+        // Regression: SWAR borrow from 0x00 into adjacent 0x01 lane must never
+        // produce a false positive match in find_bytes or find_byte.
+        assert_eq!(find_bytes(b";:'\"?,.>abcdef", b"'\""), Some(2));
+        assert_eq!(find_bytes(b"&'\"abcdef", b"&\""), None);
+        assert_eq!(find_bytes(b"<=>abcdef", b"<>"), None);
+        assert_eq!(find_bytes(b"&#8217;&#8221;abc", b"'&"), None);
     }
 }
