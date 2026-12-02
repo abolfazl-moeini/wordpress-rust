@@ -1193,7 +1193,11 @@ pub fn get_preview_post_link_with<C: FeedContext>(
             link = filter(ctx, "set_url_scheme", link, &[text(b"http"), Value::Null])?;
         }
         let mut args = query_args.to_vec();
-        args.push((b"preview".to_vec(), text(b"true")));
+        if let Some(slot) = args.iter_mut().find(|(k, _)| k.as_slice() == b"preview") {
+            slot.1 = text(b"true");
+        } else {
+            args.push((b"preview".to_vec(), text(b"true")));
+        }
         link = wprs_formatting::query_arg::add_query_arg(ctx, &args, &link)
             .map_err(|error| FeedError::Unsupported(error.to_string()))?;
     }

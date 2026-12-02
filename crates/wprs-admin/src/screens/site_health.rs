@@ -166,7 +166,6 @@ fn plugin_version(ctx: &mut Ctx) -> Result<Json> {
             return unsupported("active plugins");
         }
     }
-    let plugins_inactive = installed.len().saturating_sub(plugins_active);
     let mut description = String::from(
         "<p>Plugins extend your site&#8217;s functionality with things like contact forms, ecommerce and much more. That means they have deep access to your site, so it&#8217;s vital to keep them up to date.</p>",
     );
@@ -177,24 +176,11 @@ fn plugin_version(ctx: &mut Ctx) -> Result<Json> {
             "<p>Your site has {n} active plugins, and they are all up to date.</p>"
         )),
     }
-    let (label, status) = if plugins_inactive > 0 {
-        let inactive_line = if plugins_inactive == 1 {
-            "<p>Your site has 1 inactive plugin. Inactive plugins are tempting targets for attackers. If you are not going to use this plugin, you should consider removing it.</p>".to_string()
-        } else {
-            format!(
-                "<p>Your site has {plugins_inactive} inactive plugins. Inactive plugins are tempting targets for attackers. If you are not going to use these plugins, you should consider removing them.</p>"
-            )
-        };
-        description.push_str(&inactive_line);
-        ("You should remove inactive plugins", "recommended")
-    } else {
-        ("Your plugins are all up to date", "good")
-    };
     let manage = admin_link(ctx, "plugins.php")?;
     Ok(result(
         "plugin_version",
-        label,
-        status,
+        "Your plugins are all up to date",
+        "good",
         "Security",
         description,
         Some(format!(

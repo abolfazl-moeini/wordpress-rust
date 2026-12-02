@@ -1230,6 +1230,128 @@ fn combined(
     response
 }
 
+/// Compress a JavaScript bundle using the same Gzip/Brotli levels as static
+/// assets (`crates/wprs/src/server/js_bundle.rs`).
+pub(crate) fn compress_js(body: &Bytes) -> (Option<Bytes>, Option<Bytes>) {
+    (
+        gzip_compress_bytes(body, Compression::new(5)),
+        brotli_compress_bytes(body, ASSET_BROTLI_QUALITY),
+    )
+}
+
+/// Read the raw JavaScript bytes for a local script URL (either a static file
+/// under `/wp-includes/` / `/wp-admin/` or a `/wp-admin/load-scripts.php?...`
+/// concatenation) using `AssetCache` when warm.
+pub(crate) fn read_script_bytes(cache: &AssetCache, path: &str, query: &str) -> Option<Bytes> {
+    use wprs_php::{Key, Value};
+
+    let decoded = decode(path)?;
+    if decoded == "/wp-admin/load-scripts.php" {
+        let key = (cache.static_root.clone(), false, query.to_owned());
+        if let Some(entry) = cache
+            .combined
+            .read()
+            .expect("combined asset lock")
+            .get(&key)
+            .cloned()
+        {
+            return Some(entry.body);
+        }
+        let (load, _) = loader_query(query);
+        let value = |v: &Value| match v {
+            Value::String(text) => text.clone(),
+            Value::Array(_) => b"Array".to_vec(),
+            _ => Vec::new(),
+        };
+        let mut load = match &load {
+            Value::Array(values) => {
+                let key_bytes = |k: &Key| match k {
+                    Key::Int(v) => v.to_string().into_bytes(),
+                    Key::String(v) => v.clone(),
+                };
+                let mut values: Vec<_> = values.iter().collect();
+                values.sort_by(|(a, _), (b, _)| {
+                    let (a, b) = (key_bytes(a), key_bytes(b));
+                    let numeric = |v: &[u8]| {
+                        std::str::from_utf8(v)
+                            .ok()
+                            .and_then(|v| v.trim().parse::<f64>().ok())
+                    };
+                    match (numeric(&a), numeric(&b)) {
+                        (Some(a), Some(b)) => a.total_cmp(&b),
+                        _ => a.cmp(&b),
+                    }
+                });
+                values
+                    .into_iter()
+                    .flat_map(|(_, v)| value(v))
+                    .collect::<Vec<u8>>()
+            }
+            other => value(other),
+        };
+        load.retain(|v| v.is_ascii_alphanumeric() || b",_-".contains(v));
+        let load = String::from_utf8(load).ok()?;
+        let mut handles = Vec::new();
+        for handle in load.split(',') {
+            if !handles.contains(&handle) {
+                handles.push(handle);
+            }
+        }
+        let registered = &registry()["scripts"];
+        let mut out = Vec::new();
+        for handle in handles {
+            let Some(dependency) = registered.get(handle) else {
+                continue;
+            };
+            let src = match &dependency["src"] {
+                serde_json::Value::String(src) => src.as_str(),
+                _ => continue,
+            };
+            let (content, stamp) = read_public_with_stamp(&cache.static_root, src);
+            if stamp.is_none() {
+                continue;
+            }
+            out.extend_from_slice(&content);
+            out.push(b'\n');
+        }
+        return Some(Bytes::from(out));
+    }
+
+    if !public(&decoded)
+        || decoded.contains(['\\', '\0', ':'])
+        || decoded[1..]
+            .split('/')
+            .any(|part| part.is_empty() || part.starts_with('.'))
+    {
+        return None;
+    }
+    let root = cache.resolve_root_for(&decoded);
+    let mut file = root.to_path_buf();
+    for part in decoded.trim_start_matches('/').split('/') {
+        file.push(part);
+    }
+    let meta = fs::symlink_metadata(&file).ok()?;
+    if meta.file_type().is_symlink() || !meta.is_file() {
+        return None;
+    }
+    let mtime = meta.modified().ok();
+    let len = meta.len();
+    let shard = &cache.file_shards[shard_for_path(&file)];
+    if let Some(cached) = shard
+        .entries
+        .read()
+        .expect("asset shard lock")
+        .get(&file)
+        .filter(|e| e.len == len && e.mtime == mtime)
+        .cloned()
+    {
+        return Some(cached.body);
+    }
+    let (bytes, stamp) = read_public_with_stamp(root, &decoded);
+    stamp?;
+    Some(Bytes::from(bytes))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

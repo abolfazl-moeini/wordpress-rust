@@ -336,11 +336,9 @@ fn plupload_default_settings(
     for (pattern, _) in mimes {
         extensions.extend(pattern.split('|').map(str::to_string));
     }
-    if wprs_theme::ThemeContext::theme_state(ctx).mobile {
-        return unsupported("plupload settings for mobile browsers");
-    }
+    let is_mobile = wprs_theme::ThemeContext::theme_state(ctx).mobile;
     let upload_nonce = nonce(ctx, "media-form")?;
-    let defaults = assoc(vec![
+    let mut default_entries = vec![
         ("file_data_name", text(b"async-upload")),
         ("url", text(b"/wp-admin/async-upload.php")),
         (
@@ -366,14 +364,24 @@ fn plupload_default_settings(
                 ("_wpnonce", text(upload_nonce.as_bytes())),
             ]),
         ),
-    ]);
+    ];
+    let ua = ctx.user_agent.as_deref().unwrap_or_default();
+    let can_upload = wprs_php::functions_php::_device_can_upload(is_mobile, ua);
+    // iOS 7.x video upload workaround from wp-includes/media.php.
+    if is_mobile
+        && wprs_php::contains_bytes(ua, b"OS 7_")
+        && wprs_php::contains_bytes(ua, b"like Mac OS X")
+    {
+        default_entries.push(("multi_selection", Value::Bool(false)));
+    }
+    let defaults = assoc(default_entries);
     let settings = assoc(vec![
         ("defaults", defaults),
         (
             "browser",
             assoc(vec![
-                ("mobile", Value::Bool(false)),
-                ("supported", Value::Bool(true)),
+                ("mobile", Value::Bool(is_mobile)),
+                ("supported", Value::Bool(can_upload)),
             ]),
         ),
         ("limitExceeded", Value::Bool(false)),
@@ -441,8 +449,10 @@ pub(crate) fn print_media_templates(ctx: &mut Ctx, deprecated: bool) -> Result<S
     ] {
         require_unhooked(ctx, hook)?;
     }
-    if wprs_theme::ThemeContext::theme_state(ctx).mobile {
-        return unsupported("media templates for mobile devices");
+    let is_mobile = wprs_theme::ThemeContext::theme_state(ctx).mobile;
+    let ua = ctx.user_agent.as_deref().unwrap_or_default();
+    if !wprs_php::functions_php::_device_can_upload(is_mobile, ua) {
+        return unsupported("media templates for devices that cannot upload");
     }
     let site = lossy(&option_bytes(ctx, "siteurl")?);
     let view = if option_bytes(ctx, "wp_attachment_pages_enabled")? == b"1" {

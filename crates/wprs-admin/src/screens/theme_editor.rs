@@ -200,7 +200,7 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
         .get()
         .cloned()
         .ok_or("no install root")?;
-    let dir = super::content_subdir(&root, "themes").join(&stylesheet);
+    let dir = super::theme_dir(&root, &stylesheet);
     let allowed = allowed_files(&dir)?;
     let (relative, file) = if file_arg.is_empty() {
         let Some((_, path)) = allowed.iter().find(|(k, _)| k == "style.css") else {
@@ -349,7 +349,11 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
             let url = esc_url(ctx, &url)?;
             out.push_str(&format!("<div id=\"message\" class=\"notice notice-info\"><p><p><strong>Did you know?</strong></p><p>There is no need to change your CSS here &mdash; you can edit and live preview CSS changes in the <a href=\"{url}\">built-in CSS editor</a>.</p></p></div>"));
         }
-        let min = PathBuf::from(format!("{}.min.css", path.trim_end_matches(".css")));
+        let physical_path = file.to_string_lossy();
+        let min = PathBuf::from(format!(
+            "{}.min.css",
+            physical_path.trim_end_matches(".css")
+        ));
         if min.exists() {
             out.push_str("<div id=\"wp-css-min-warning\" class=\"notice notice-warning\"><p><p><strong>There is a minified version of this stylesheet.</strong></p><p>It is likely that this unminified stylesheet will not be served to visitors.</p></p></div>");
         }

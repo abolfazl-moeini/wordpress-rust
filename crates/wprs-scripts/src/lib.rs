@@ -1470,6 +1470,14 @@ fn is_plain_attr_value(bytes: &[u8]) -> bool {
         .all(|&b| (0x20..0x7f).contains(&b) && !matches!(b, b'"' | b'\'' | b'&' | b'<' | b'>'))
 }
 
+#[inline]
+fn is_plain_src_url(bytes: &[u8]) -> bool {
+    (bytes.starts_with(b"http://") || bytes.starts_with(b"https://") || bytes.starts_with(b"/"))
+        && bytes
+            .iter()
+            .all(|&b| b.is_ascii_alphanumeric() || b"-._~:/?#@!()*+,;=%".contains(&b))
+}
+
 /// Fast-path `<script ...>` opener when attributes are unhooked and plain ASCII
 /// without entities/quotes/duplicates (matching `TagProcessor::set_attribute` byte-for-byte).
 fn try_fast_script_open(attributes: &[(String, Value)], out: &mut Vec<u8>) -> bool {
@@ -1483,7 +1491,8 @@ fn try_fast_script_open(attributes: &[(String, Value)], out: &mut Vec<u8>) -> bo
             return false;
         }
         match value {
-            Value::String(s) if is_plain_attr_value(s) => {}
+            Value::String(s) if name == "src" && is_plain_src_url(s) => {}
+            Value::String(s) if name != "src" && is_plain_attr_value(s) => {}
             Value::Bool(true) | Value::Null | Value::Bool(false) => {}
             _ => return false,
         }
@@ -1539,6 +1548,7 @@ pub fn wp_get_script_tag<C: ScriptsContext>(
         .has("wp_script_attributes", None, None)
         .to_bool()
         && !ctx.hooks().has("attribute_escape", None, None).to_bool()
+        && !ctx.hooks().has("clean_url", None, None).to_bool()
     {
         let mut html = Vec::with_capacity(128);
         if try_fast_script_open(&attributes, &mut html) {
@@ -1572,6 +1582,7 @@ pub fn wp_get_inline_script_tag<C: ScriptsContext>(
         .has("wp_inline_script_attributes", None, None)
         .to_bool()
         && !ctx.hooks().has("attribute_escape", None, None).to_bool()
+        && !ctx.hooks().has("clean_url", None, None).to_bool()
         && !trimmed.as_bytes().contains(&b'<')
     {
         let mut html = Vec::with_capacity(trimmed.len() + 64);

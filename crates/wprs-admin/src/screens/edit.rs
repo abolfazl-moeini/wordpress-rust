@@ -2784,12 +2784,8 @@ fn page_templates(ctx: &mut Ctx) -> Result<String> {
         return unsupported("child themes in the page template dropdown");
     }
     let root = crate::login::INSTALL_ROOT.get().ok_or("no install root")?;
-    let json = std::fs::read(
-        super::content_subdir(root, "themes")
-            .join(&stylesheet)
-            .join("theme.json"),
-    )
-    .map_err(|_| "unreadable theme.json")?;
+    let json = std::fs::read(super::theme_dir(root, &stylesheet).join("theme.json"))
+        .map_err(|_| "unreadable theme.json")?;
     let json: serde_json::Value =
         serde_json::from_slice(&json).map_err(|_| "invalid theme.json")?;
     let mut templates: Vec<(String, String)> = Vec::new();

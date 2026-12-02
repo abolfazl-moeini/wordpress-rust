@@ -679,6 +679,7 @@ page_cache_ttl_secs = 60
 max_body_bytes = 16777216
 request_timeout_secs = 120
 compression = true
+bundle_admin_scripts = true
 
 [themes]
 installed = ["twentytwentyone"]

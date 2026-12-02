@@ -91,6 +91,12 @@ pub struct ServerConfig {
     /// always receive raw uncompressed bytes with unmodified headers.
     #[serde(default = "default_compression")]
     pub compression: bool,
+    /// Combine contiguous static `wp-admin` `<script>` tags (including Gutenberg
+    /// bundles and static inline scripts) into immutable pre-compressed bundles
+    /// served from `/__wprs/bundle/<hash>.js`. Defaults to `false` so strict
+    /// WordPress 7.1.4 HTML parity tests remain unchanged.
+    #[serde(default)]
+    pub bundle_admin_scripts: bool,
 }
 
 fn default_max_body_bytes() -> usize {
@@ -111,6 +117,7 @@ impl Default for ServerConfig {
             max_body_bytes: default_max_body_bytes(),
             request_timeout_secs: default_request_timeout_secs(),
             compression: default_compression(),
+            bundle_admin_scripts: false,
         }
     }
 }

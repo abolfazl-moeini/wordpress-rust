@@ -29,7 +29,15 @@ fn physical(virtual_path: &[u8]) -> Result<PathBuf> {
     let relative = String::from_utf8_lossy(virtual_path)
         .trim_start_matches('/')
         .to_string();
-    Ok(root.join(relative))
+    let direct = root.join(&relative);
+    if direct.exists() {
+        return Ok(direct);
+    }
+    let assets = root.join("assets").join(&relative);
+    if assets.exists() {
+        return Ok(assets);
+    }
+    Ok(direct)
 }
 
 /// WP_Theme::scandir( $path, $extensions, $depth, $relative_path ): None is

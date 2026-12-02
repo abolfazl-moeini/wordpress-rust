@@ -71,6 +71,7 @@ page_cache_ttl_secs = 60
 max_body_bytes = 16777216          # 16 MiB (keep in sync with nginx client_max_body_size)
 request_timeout_secs = 120
 compression = true
+bundle_admin_scripts = true        # fold wp-admin/Gutenberg JS tags into immutable Brotli bundles
 
 # Compiled classic themes to expose in Appearance -> Themes.
 # Bundled block themes (Twenty Twenty-Five, Twenty Twenty-Four, Twenty Twenty-Three)

@@ -12,6 +12,8 @@ mod admin;
 mod ai_obj_vectors;
 #[path = "server/assets.rs"]
 mod assets;
+#[path = "server/js_bundle.rs"]
+mod js_bundle;
 mod auto_extensions {
     include!(concat!(env!("OUT_DIR"), "/auto_extensions.rs"));
 }
@@ -1005,6 +1007,7 @@ impl Ctx {
 struct Boot {
     asset_root: PathBuf,
     asset_cache: Arc<assets::AssetCache>,
+    js_bundles: Arc<js_bundle::JsBundleCache>,
     workers: rayon::ThreadPool,
     database: Arc<wprs_db::Database>,
     shared_cache: Option<Arc<dyn wprs_cache::PersistentCache>>,
@@ -1515,6 +1518,16 @@ async fn entry_point(boot: &Arc<Boot>, request: Request) -> impl IntoResponse {
         .map(|v| v.as_bytes());
     let range = headers.get(axum::http::header::RANGE).map(|v| v.as_bytes());
 
+    // Fast path 0: Immutable bundled wp-admin JavaScript served zero-copy on
+    // the Tokio edge (`[server] bundle_admin_scripts = true`).
+    if raw_path.starts_with("/__wprs/bundle/")
+        && let Some(response) = boot
+            .js_bundles
+            .serve_edge(raw_method, raw_path, accepted_encodings)
+    {
+        return response;
+    }
+
     // Fast path 1: Warm static assets and combined load-scripts.php /
     // load-styles.php bundles served zero-copy directly on the Tokio edge.
     if assets::is_asset_candidate(raw_path)
@@ -1957,7 +1970,22 @@ async fn entry_point(boot: &Arc<Boot>, request: Request) -> impl IntoResponse {
                 dispatch(&mut ctx, &effective_path, &query)
             };
             let mut response = match routed {
-                Ok(Some(feed)) => {
+                Ok(Some(mut feed)) => {
+                    if state.server_limits.bundle_admin_scripts
+                        && feed.status == 200
+                        && effective_path.starts_with("/wp-admin/")
+                        && feed.body.len() > 256
+                        && feed.headers.iter().any(|(k, v)| {
+                            k.eq_ignore_ascii_case("content-type")
+                                && v.to_ascii_lowercase().starts_with("text/html")
+                        })
+                    {
+                        feed.body = js_bundle::bundle_admin_html(
+                            feed.body,
+                            &state.asset_cache,
+                            &state.js_bundles,
+                        );
+                    }
                     let body_bytes = bytes::Bytes::from(feed.body);
                     if let Some(guard) = flight_guard.take() {
                         if wprs_cache::page_cache::is_response_cacheable(
@@ -2443,14 +2471,13 @@ impl wprs_plugin_cf::WprsCfContext for Ctx {
         {
             return Vec::new();
         }
-        let themes_dir = if root.join("wp-content/themes").is_dir() {
-            root.join("wp-content/themes")
-        } else if root.join("assets/wp-content/themes").is_dir() {
-            root.join("assets/wp-content/themes")
+        let direct = root.join("wp-content/themes").join(&stylesheet);
+        let theme_root = if direct.is_dir() {
+            direct
         } else {
-            root.join("wp-content/themes")
+            let assets = root.join("assets/wp-content/themes").join(&stylesheet);
+            if assets.is_dir() { assets } else { direct }
         };
-        let theme_root = themes_dir.join(stylesheet);
         vec![theme_root.join("wprs-cf-json"), theme_root.join("acf-json")]
     }
 
@@ -2651,6 +2678,7 @@ fn boot(
         multisite: config.multisite_config(),
         asset_root: asset_root.to_path_buf(),
         asset_cache: Arc::new(assets::AssetCache::new(asset_root)),
+        js_bundles: Arc::new(js_bundle::JsBundleCache::new()),
         secrets,
         unported_login_constant,
         unported_write_constant: WRITE_CONSTANTS
