@@ -6,7 +6,7 @@ This inventory records source symbols and runtime registrations. Verified entrie
 
 | Kind | Total | Verified |
 | --- | ---: | ---: |
-| admin-ajax | 96 | 93 |
+| admin-ajax | 96 | 94 |
 | admin-entry | 135 | 135 |
 | ajax-callback | 96 | 92 |
 | block | 115 | 115 |
@@ -64,7 +64,7 @@ This inventory records source symbols and runtime registrations. Verified entrie
 | admin-ajax | POST health-check-background-updates | wp-admin/admin-ajax.php | verified | src/admin/screen_ajax.rs::health_check_test; admin:core-writes |
 | admin-ajax | POST health-check-dotorg-communication | wp-admin/admin-ajax.php | verified | src/admin/screen_ajax.rs::health_check_test; admin:core-writes |
 | admin-ajax | POST health-check-get-sizes | wp-admin/admin-ajax.php | verified | src/admin/screen_ajax.rs::health_check_sizes; admin:core-writes |
-| admin-ajax | POST health-check-is-in-debug-mode | wp-admin/admin-ajax.php | not started |  |
+| admin-ajax | POST health-check-is-in-debug-mode | wp-admin/admin-ajax.php | verified | wp-admin/wprs-admin/src/screens/includes/ajax_actions/screen.rs::health_check_test; admin:core-writes |
 | admin-ajax | POST health-check-loopback-requests | wp-admin/admin-ajax.php | verified | src/admin/screen_ajax.rs::health_check_test; admin:core-writes |
 | admin-ajax | POST health-check-site-status-result | wp-admin/admin-ajax.php | verified | src/admin/screen_ajax.rs::site_status_result; admin:core-writes |
 | admin-ajax | POST heartbeat | wp-admin/admin-ajax.php | verified | wp-admin/wprs-admin/src/screens/admin_ajax.rs::serve; site-editor:administrator:heartbeat-post-lock, site-editor:administrator:heartbeat-site-editor |
