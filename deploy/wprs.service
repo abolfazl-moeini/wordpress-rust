@@ -5,7 +5,7 @@
 
 [Unit]
 Description=WordPress Rust (wprs) HTTP Server
-Documentation=https://github.com/wordpress-rust/wprs
+Documentation=https://github.com/cullenwebber/wordpress-rust
 After=network-online.target mysql.service mariadb.service
 Wants=network-online.target
 
