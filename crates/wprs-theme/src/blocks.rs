@@ -249,75 +249,108 @@ pub(crate) fn wrapper_attributes<C: ThemeContext>(
     // generation until the corresponding source support callback is ported.
     let name = block.name.as_deref().unwrap_or_default();
     let block_type = registry::get_registered(name);
+    let attrs_empty = matches!(&block.attrs, Value::Array(a) if a.is_empty());
     // WP_Block_Supports::apply_block_supports, in registration order.
-    let colors = crate::supports::colors(ctx, block)?;
-    let typography = crate::supports::typography(ctx, block)?;
-    let border = crate::supports::border(ctx, block)?;
-    let spacing = crate::supports::spacing(ctx, block)?;
-    let dimensions = crate::supports::dimensions(ctx, block)?;
-    let shadow = crate::supports::shadow(ctx, block)?;
-    let mut classes = Vec::<Vec<u8>>::new();
+    let (colors, typography, border, spacing, dimensions, shadow) = if attrs_empty {
+        Default::default()
+    } else {
+        (
+            crate::supports::colors(ctx, block)?,
+            crate::supports::typography(ctx, block)?,
+            crate::supports::border(ctx, block)?,
+            crate::supports::spacing(ctx, block)?,
+            crate::supports::dimensions(ctx, block)?,
+            crate::supports::shadow(ctx, block)?,
+        )
+    };
+    let mut class_parts: Vec<Vec<u8>> = Vec::with_capacity(6);
     if !extra.is_empty() {
-        classes.push(extra.to_vec());
+        class_parts.push(extra.to_vec());
     }
-    if registry::block_has_support(block_type, &["align"], false)
-        && let Some(align) = string(block, "align")
-    {
-        classes.push([b"align".as_slice(), &align].concat());
-    }
-    if registry::block_has_support(block_type, &["customClassName"], true)
-        && let Some(class) = string(block, "className")
-    {
-        classes.push(class);
+    if !attrs_empty {
+        if registry::block_has_support(block_type, &["align"], false)
+            && let Some(align) = string(block, "align")
+        {
+            class_parts.push([b"align".as_slice(), &align].concat());
+        }
+        if registry::block_has_support(block_type, &["customClassName"], true)
+            && let Some(class) = string(block, "className")
+        {
+            class_parts.push(class);
+        }
     }
     if registry::block_has_support(block_type, &["className"], true) {
-        let generated = format!(
-            "wp-block-{}",
-            String::from_utf8_lossy(name).trim_start_matches("core/")
-        );
-        match apply_filters(
-            ctx,
-            "block_default_classname",
-            Value::String(generated.into_bytes()),
-            &[Value::String(name.to_vec())],
-        ) {
-            Value::String(s) if !s.is_empty() => classes.push(s),
-            Value::String(_) | Value::Null | Value::Bool(false) => (),
-            _ => return unsupported("block_default_classname coercion"),
+        let short = name.strip_prefix(b"core/").unwrap_or(name);
+        let mut generated = Vec::with_capacity(9 + short.len());
+        generated.extend_from_slice(b"wp-block-");
+        generated.extend_from_slice(short);
+        if !ctx.hooks().observes_filter("block_default_classname") {
+            ctx.hooks()
+                .record_unobserved_filter("block_default_classname");
+            class_parts.push(generated);
+        } else {
+            match apply_filters(
+                ctx,
+                "block_default_classname",
+                Value::String(generated),
+                &[Value::String(name.to_vec())],
+            ) {
+                Value::String(s) if !s.is_empty() => class_parts.push(s),
+                Value::String(_) | Value::Null | Value::Bool(false) => (),
+                _ => return unsupported("block_default_classname coercion"),
+            }
         }
     }
     for class in [colors.class, typography.class, border.class] {
         if !class.is_empty() {
-            classes.push(class);
+            class_parts.push(class);
         }
     }
-    let joined = classes.join(&b' ');
-    let mut classes = Vec::<Vec<u8>>::new();
-    for class in joined
-        .split(|b| b" \t\n\r\x0b\x0c".contains(b))
-        .filter(|s| !s.is_empty())
-    {
-        if !classes.iter().any(|existing| existing == class) {
-            classes.push(class.to_vec());
+    let mut unique_tokens: Vec<&[u8]> = Vec::with_capacity(8);
+    let mut classes_len = 0usize;
+    for part in &class_parts {
+        for token in part
+            .split(|b| matches!(b, b' ' | b'\t' | b'\n' | b'\r' | 0x0b | 0x0c))
+            .filter(|s| !s.is_empty())
+        {
+            if !unique_tokens.contains(&token) {
+                if !unique_tokens.is_empty() {
+                    classes_len += 1;
+                }
+                classes_len += token.len();
+                unique_tokens.push(token);
+            }
         }
     }
-    let classes = classes.join(&b' ');
+    let mut classes = Vec::with_capacity(classes_len);
+    for (i, token) in unique_tokens.iter().enumerate() {
+        if i > 0 {
+            classes.push(b' ');
+        }
+        classes.extend_from_slice(token);
+    }
     let mut out = Vec::with_capacity(classes.len() + 32);
     // WP_Block_Supports::apply_block_supports joins each support's style with
     // a space; get_block_wrapper_attributes trims it and runs safecss.
-    let style = [
+    let style_parts = [
         colors.style,
         typography.style,
         border.style,
         spacing.style,
         dimensions.style,
         shadow.style,
-    ]
-    .into_iter()
-    .filter(|style| !style.is_empty())
-    .collect::<Vec<_>>()
-    .join(&b' ');
-    if !style.is_empty() || !extra_style.is_empty() {
+    ];
+    let has_support_style = style_parts.iter().any(|s| !s.is_empty());
+    if has_support_style || !extra_style.is_empty() {
+        let mut style = Vec::new();
+        for part in &style_parts {
+            if !part.is_empty() {
+                if !style.is_empty() {
+                    style.push(b' ');
+                }
+                style.extend_from_slice(part);
+            }
+        }
         // array_filter( array( rtrim( trim( $new ), ';' ), rtrim( trim( $extra ), ';' ) ) ).
         let mut trimmed = Vec::with_capacity(style.len() + extra_style.len() + 1);
         for part in [style.as_slice(), extra_style] {
@@ -342,7 +375,8 @@ pub(crate) fn wrapper_attributes<C: ThemeContext>(
     out.extend_from_slice(b"class=\"");
     out.extend_from_slice(&escaped_classes);
     out.push(b'"');
-    if registry::block_has_support(block_type, &["anchor"], false)
+    if !attrs_empty
+        && registry::block_has_support(block_type, &["anchor"], false)
         && let Some(anchor) = string(block, "anchor")
     {
         let escaped_anchor = escaped(ctx, &anchor)?;
@@ -350,7 +384,8 @@ pub(crate) fn wrapper_attributes<C: ThemeContext>(
         out.extend_from_slice(&escaped_anchor);
         out.push(b'"');
     }
-    let stored_aria = if registry::block_has_support(block_type, &["ariaLabel"], false)
+    let stored_aria = if !attrs_empty
+        && registry::block_has_support(block_type, &["ariaLabel"], false)
         && !registry::should_skip_serialization(block_type, "ariaLabel", None)
     {
         string(block, "ariaLabel")
@@ -476,7 +511,7 @@ pub fn render<C: ThemeContext>(
             if ctx.theme_state().rendering_parts.contains(&id) {
                 return Ok(Some(Vec::new()));
             }
-            let Some(part) = crate::template::get_published_part(ctx, &theme, &slug)? else {
+            let Some(part) = crate::template::get_published_part_cached(ctx, &theme, &slug)? else {
                 return Ok(Some(Vec::new()));
             };
             let action = if part.source == "theme" {

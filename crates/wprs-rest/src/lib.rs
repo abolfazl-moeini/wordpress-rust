@@ -608,6 +608,89 @@ impl Matched {
     }
 }
 
+/// Precompiled route entry for fast REST dispatch without per-request PCRE compilation
+/// or linear scans across unrelated prefixes.
+struct CompiledRouteEntry {
+    index: usize,
+    methods: &'static [&'static str],
+    client_media_only: bool,
+    /// Non-empty ASCII lowercase literal prefix before the first regex metacharacter.
+    literal_prefix: Vec<u8>,
+    /// True when the entire pattern is literal ASCII (no regex metacharacters).
+    exact_literal: bool,
+    regex: std::sync::Arc<wprs_php::pcre::Regex>,
+    named_captures: Vec<(usize, String)>,
+}
+
+struct CompiledRouteTable {
+    entries: Vec<CompiledRouteEntry>,
+    /// Case-insensitive exact route -> route indices in registration order.
+    /// Used when an exact literal route matches AND no earlier non-literal route
+    /// in `entries` can match that path.
+    exact_safe: std::collections::HashMap<Vec<u8>, Vec<usize>>,
+}
+
+fn compiled_routes() -> &'static CompiledRouteTable {
+    static TABLE: std::sync::OnceLock<CompiledRouteTable> = std::sync::OnceLock::new();
+    TABLE.get_or_init(|| {
+        let mut entries = Vec::with_capacity(routes::ROUTES.len());
+        let mut exact_candidates: std::collections::HashMap<Vec<u8>, Vec<usize>> =
+            std::collections::HashMap::new();
+        for (index, &(pattern, methods)) in routes::ROUTES.iter().enumerate() {
+            let client_media_only = routes::CLIENT_MEDIA_ROUTES.contains(&pattern);
+            let regex = wprs_php::pcre::compile(format!("@^{pattern}$@i").as_bytes())
+                .expect("pinned REST route regex");
+            let named_captures = regex
+                .capture_names()
+                .iter()
+                .enumerate()
+                .filter_map(|(i, n)| n.as_ref().map(|name| (i, name.clone())))
+                .collect();
+            let meta_pos = pattern.bytes().position(|b| {
+                matches!(
+                    b,
+                    b'(' | b'[' | b'\\' | b'.' | b'*' | b'+' | b'?' | b'^' | b'$' | b'|' | b'{'
+                )
+            });
+            let exact_literal = meta_pos.is_none() && pattern.is_ascii();
+            let literal_prefix = pattern[..meta_pos.unwrap_or(pattern.len())]
+                .to_ascii_lowercase()
+                .into_bytes();
+            if exact_literal {
+                exact_candidates
+                    .entry(literal_prefix.clone())
+                    .or_default()
+                    .push(index);
+            }
+            entries.push(CompiledRouteEntry {
+                index,
+                methods,
+                client_media_only,
+                literal_prefix,
+                exact_literal,
+                regex,
+                named_captures,
+            });
+        }
+        // Only put a literal route in `exact_safe` if NO earlier dynamic route
+        // matches that exact literal path (preserving exact first-match semantics).
+        let mut exact_safe = std::collections::HashMap::with_capacity(exact_candidates.len());
+        for (lit, indices) in exact_candidates {
+            let first_idx = indices[0];
+            let shadowed = entries[..first_idx]
+                .iter()
+                .any(|e| !e.exact_literal && e.regex.captures(&lit).ok().flatten().is_some());
+            if !shadowed {
+                exact_safe.insert(lit, indices);
+            }
+        }
+        CompiledRouteTable {
+            entries,
+            exact_safe,
+        }
+    })
+}
+
 /// WP_REST_Server::match_request_to_handler: the first route whose pattern
 /// matches and that has a handler for the method.
 pub(crate) fn match_route<C: RestContext>(
@@ -616,27 +699,88 @@ pub(crate) fn match_route<C: RestContext>(
     method: &str,
 ) -> Result<Option<Matched>, RestError> {
     let client_media = index::client_side_media_processing(ctx)?;
-    for (index, (pattern, methods)) in routes::ROUTES.iter().enumerate() {
-        // Registered only while client-side media processing is enabled.
-        if !client_media && routes::CLIENT_MEDIA_ROUTES.contains(pattern) {
+    let table = compiled_routes();
+    // Fast O(1) path for exact static ASCII routes (e.g. `/wp/v2/posts`, `/`, `/wp/v2`).
+    if path.is_ascii() {
+        let lower = path.to_ascii_lowercase();
+        if let Some(indices) = table.exact_safe.get(&lower) {
+            for &idx in indices {
+                let entry = &table.entries[idx];
+                if !client_media && entry.client_media_only {
+                    continue;
+                }
+                if method == "*" || entry.methods.contains(&method) {
+                    return Ok(Some(Matched {
+                        index: entry.index,
+                        params: Vec::new(),
+                    }));
+                }
+            }
+            // Note: an exact match may still fall through to a later dynamic route
+            // if the method did not match; continue scanning after the last checked index.
+        }
+        for entry in &table.entries {
+            if !client_media && entry.client_media_only {
+                continue;
+            }
+            if !lower.starts_with(&entry.literal_prefix) {
+                continue;
+            }
+            if entry.exact_literal {
+                if lower.len() != entry.literal_prefix.len() {
+                    continue;
+                }
+                if method != "*" && !entry.methods.contains(&method) {
+                    continue;
+                }
+                return Ok(Some(Matched {
+                    index: entry.index,
+                    params: Vec::new(),
+                }));
+            }
+            if method != "*" && !entry.methods.contains(&method) {
+                continue;
+            }
+            let captures = entry
+                .regex
+                .captures(path)
+                .map_err(|e| RestError::Unsupported(e.to_string()))?;
+            let Some(captures) = captures else { continue };
+            let mut params = Vec::with_capacity(entry.named_captures.len());
+            for (i, name) in &entry.named_captures {
+                if let Some(m) = captures.get(*i) {
+                    params.push((name.clone(), m.as_bytes().to_vec()));
+                }
+            }
+            return Ok(Some(Matched {
+                index: entry.index,
+                params,
+            }));
+        }
+        return Ok(None);
+    }
+    for entry in &table.entries {
+        if !client_media && entry.client_media_only {
             continue;
         }
-        let regex = wprs_php::pcre::compile(format!("@^{pattern}$@i").as_bytes())?;
-        let captures = regex
+        if method != "*" && !entry.methods.contains(&method) {
+            continue;
+        }
+        let captures = entry
+            .regex
             .captures(path)
             .map_err(|e| RestError::Unsupported(e.to_string()))?;
         let Some(captures) = captures else { continue };
-        // `*` matches any route regardless of its methods (OPTIONS).
-        if method != "*" && !methods.contains(&method) {
-            continue;
-        }
-        let mut params = Vec::new();
-        for (i, name) in regex.capture_names().iter().enumerate() {
-            if let (Some(name), Some(m)) = (name, captures.get(i)) {
+        let mut params = Vec::with_capacity(entry.named_captures.len());
+        for (i, name) in &entry.named_captures {
+            if let Some(m) = captures.get(*i) {
                 params.push((name.clone(), m.as_bytes().to_vec()));
             }
         }
-        return Ok(Some(Matched { index, params }));
+        return Ok(Some(Matched {
+            index: entry.index,
+            params,
+        }));
     }
     Ok(None)
 }
@@ -693,9 +837,40 @@ pub(crate) fn allowed_methods<C: RestContext>(
             },
         );
     }
-    let mut allowed = Vec::new();
+    let dedup = !ctx.hooks().observes_filter("all")
+        && !ctx.hooks().observes_filter("user_has_cap")
+        && !ctx.hooks().observes_filter("map_meta_cap");
+    let mut seen: Vec<(usize, bool)> = Vec::new();
+    let mut allowed = Vec::with_capacity(methods.len());
+    let check = handlers::Check {
+        route,
+        matched,
+        query: q,
+        args,
+        upload_type: None,
+    };
     for method in methods {
-        if permission(ctx, matched, method, q, args, None)?.is_ok() {
+        if *method == "GET" && (route == "/" || index::NAMESPACE_ROUTES.contains(&route)) {
+            allowed.push(*method);
+            continue;
+        }
+        let Some(callback) = handlers::find_permission::<C>(route, method) else {
+            return unsupported(format!("REST route {method} {route}"));
+        };
+        if dedup {
+            let key = callback as usize;
+            if let Some(&(_, ok)) = seen.iter().find(|(k, _)| *k == key) {
+                if ok {
+                    allowed.push(*method);
+                }
+                continue;
+            }
+            let ok = callback(ctx, &check)?.is_ok();
+            seen.push((key, ok));
+            if ok {
+                allowed.push(*method);
+            }
+        } else if callback(ctx, &check)?.is_ok() {
             allowed.push(*method);
         }
     }

@@ -1,29 +1,38 @@
 //! Entity normalization from pinned wp-includes/kses.php. These byte APIs do not
 //! decode or reject unrelated input bytes; UTF-8 checks belong to the caller.
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::HashMap;
+use std::sync::LazyLock;
 use wprs_php::Value;
 
-/// Explicit entity tables replace PHP's mutable globals. The owner may keep an
-/// immutable boot default or clone it into a request before changing entries.
-#[derive(Clone)]
+static DEFAULT_HTML_ENTITIES: LazyLock<HashMap<&'static [u8], &'static [u8]>> =
+    LazyLock::new(|| {
+        crate::entity_names::HTML_ENTITIES
+            .iter()
+            .map(|(name, decoded)| (*name, decoded.as_bytes()))
+            .collect()
+    });
+
+/// Explicit entity tables replace PHP's mutable globals. The default table
+/// shares a process-wide static map so per-request construction allocates nothing.
+#[derive(Clone, Default)]
 pub struct EntityTables {
-    /// Named HTML references and their HTML5 decoded bytes (used in XML context).
-    pub html: BTreeMap<Vec<u8>, Vec<u8>>,
-    /// Named references preserved as references in XML context.
-    pub xml: BTreeSet<Vec<u8>>,
+    _private: (),
 }
-impl Default for EntityTables {
-    fn default() -> Self {
-        Self {
-            html: crate::entity_names::HTML_ENTITIES
-                .iter()
-                .map(|(name, decoded)| (name.to_vec(), decoded.as_bytes().to_vec()))
-                .collect(),
-            xml: [b"amp".as_slice(), b"lt", b"gt", b"apos", b"quot"]
-                .into_iter()
-                .map(<[u8]>::to_vec)
-                .collect(),
-        }
+
+impl EntityTables {
+    #[inline]
+    fn contains_html(&self, name: &[u8]) -> bool {
+        DEFAULT_HTML_ENTITIES.contains_key(name)
+    }
+
+    #[inline]
+    fn get_html(&self, name: &[u8]) -> Option<&'static [u8]> {
+        DEFAULT_HTML_ENTITIES.get(name).copied()
+    }
+
+    #[inline]
+    fn contains_xml(&self, name: &[u8]) -> bool {
+        matches!(name, b"amp" | b"lt" | b"gt" | b"apos" | b"quot")
     }
 }
 
@@ -154,7 +163,7 @@ pub fn named_entities(name: &[u8], tables: &EntityTables) -> Vec<u8> {
     if name.is_empty() || name == b"0" {
         return Vec::new();
     }
-    if tables.html.contains_key(name) {
+    if tables.contains_html(name) {
         [b"&".as_slice(), name, b";"].concat()
     } else {
         [b"&amp;".as_slice(), name, b";"].concat()
@@ -166,10 +175,10 @@ pub fn xml_named_entities(name: &[u8], tables: &EntityTables) -> Vec<u8> {
     if name.is_empty() || name == b"0" {
         return Vec::new();
     }
-    if tables.xml.contains(name) {
+    if tables.contains_xml(name) {
         [b"&".as_slice(), name, b";"].concat()
-    } else if let Some(decoded) = tables.html.get(name) {
-        decoded.clone()
+    } else if let Some(decoded) = tables.get_html(name) {
+        decoded.to_vec()
     } else {
         [b"&amp;".as_slice(), name, b";"].concat()
     }

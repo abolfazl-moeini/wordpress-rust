@@ -34,11 +34,15 @@ pub(crate) struct BlockNodeStyle {
 pub(crate) struct ResolvedData {
     data: Arc<Value>,
     root_padding_aware: bool,
+    has_gap: bool,
     global_base: OnceLock<String>,
     classic_global: OnceLock<String>,
     block_node_styles: OnceLock<Vec<BlockNodeStyle>>,
     block_style_cache: OnceLock<BlockStyleCache>,
     duotone_block_names: OnceLock<Arc<Vec<(String, String)>>>,
+    viewport_queries: OnceLock<Vec<(&'static str, String)>>,
+    font_faces_cache: RwLock<Option<(String, Vec<u8>)>>,
+    variation_styles_cache: RwLock<std::collections::HashMap<(String, String), String>>,
 }
 
 impl std::fmt::Debug for ResolvedData {
@@ -54,14 +58,23 @@ impl ResolvedData {
         let root_padding_aware = data["settings"]["useRootPaddingAwareAlignments"]
             .as_bool()
             .unwrap_or(false);
+        let has_gap = data["settings"]["spacing"]
+            .get("blockGap")
+            .map_or(data["settings"]["appearanceTools"] == true, |value| {
+                !value.is_null()
+            });
         Self {
             data: Arc::new(data),
             root_padding_aware,
+            has_gap,
             global_base: OnceLock::new(),
             classic_global: OnceLock::new(),
             block_node_styles: OnceLock::new(),
             block_style_cache: OnceLock::new(),
             duotone_block_names: OnceLock::new(),
+            viewport_queries: OnceLock::new(),
+            font_faces_cache: RwLock::new(None),
+            variation_styles_cache: RwLock::new(std::collections::HashMap::new()),
         }
     }
 
@@ -71,6 +84,66 @@ impl ResolvedData {
 
     pub(crate) fn root_padding_aware(&self) -> bool {
         self.root_padding_aware
+    }
+
+    pub(crate) fn has_gap(&self) -> bool {
+        self.has_gap
+    }
+
+    pub(crate) fn viewport_queries(&self) -> &[(&'static str, String)] {
+        self.viewport_queries
+            .get_or_init(|| viewport_media_queries(&self.data["settings"]["viewport"], false))
+    }
+
+    pub(crate) fn cached_font_faces(&self, theme_uri: &str) -> Option<Vec<u8>> {
+        self.font_faces_cache.read().ok().and_then(|g| {
+            g.as_ref()
+                .filter(|(u, _)| u == theme_uri)
+                .map(|(_, b)| b.clone())
+        })
+    }
+
+    pub(crate) fn store_font_faces(&self, theme_uri: String, bytes: Vec<u8>) {
+        if let Ok(mut g) = self.font_faces_cache.write() {
+            *g = Some((theme_uri, bytes));
+        }
+    }
+
+    pub(crate) fn variation_instance_styles_cached(
+        &self,
+        block_name: &str,
+        variation: &str,
+        variation_data: &Value,
+        instance: &str,
+    ) -> Result<String, ThemeError> {
+        const SENTINEL: &str = "__wprs_var_inst__";
+        if let Ok(guard) = self.variation_styles_cache.read()
+            && let Some(template) = guard
+                .iter()
+                .find(|((b, v), _)| b == block_name && v == variation)
+                .map(|(_, css)| css)
+        {
+            return Ok(if template.is_empty() {
+                String::new()
+            } else {
+                template.replace(SENTINEL, instance)
+            });
+        }
+        let template = crate::stylesheet::variation_instance_styles(
+            variation_data,
+            block_name,
+            SENTINEL,
+            &self.data,
+        )?;
+        let result = if template.is_empty() {
+            String::new()
+        } else {
+            template.replace(SENTINEL, instance)
+        };
+        if let Ok(mut guard) = self.variation_styles_cache.write() {
+            guard.insert((block_name.to_owned(), variation.to_owned()), template);
+        }
+        Ok(result)
     }
 
     pub(crate) fn global_base(&self) -> Result<&str, ThemeError> {

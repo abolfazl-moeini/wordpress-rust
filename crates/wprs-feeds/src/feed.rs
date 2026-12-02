@@ -26,7 +26,7 @@ fn bytes(v: &Value) -> Vec<u8> {
     }
 }
 pub fn post_value(post: &Row) -> Value {
-    let mut properties = PhpArray::new();
+    let mut properties = PhpArray::with_capacity(post.len());
     for (name, value) in post {
         properties.insert(
             Key::from_bytes(name.as_bytes().to_vec()),
@@ -61,6 +61,10 @@ pub fn home_url<C: FeedContext>(ctx: &mut C, path: &[u8]) -> Result<Vec<u8>, Fee
         url.push(b'/');
         url.extend_from_slice(&path[start..]);
     }
+    if !ctx.hooks().observes_filter("home_url") {
+        ctx.hooks().record_unobserved_filter("home_url");
+        return Ok(url);
+    }
     Ok(bytes(&apply_filters(
         ctx,
         "home_url",
@@ -77,7 +81,12 @@ pub fn get_permalink<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>,
 /// post-template.php::post_password_required for a request without the
 /// wp-postpass cookie (password cookies are not ported).
 pub fn post_password_required<C: FeedContext>(ctx: &mut C, post: &Row) -> bool {
-    let required = !field(post, "post_password").is_empty();
+    let required = post_field(post, "post_password").is_some_and(|p| !p.is_empty());
+    if !ctx.hooks().observes_filter("post_password_required") {
+        ctx.hooks()
+            .record_unobserved_filter("post_password_required");
+        return required;
+    }
     apply_filters(
         ctx,
         "post_password_required",
@@ -757,8 +766,181 @@ fn take_error<C: FeedContext>(ctx: &mut C) -> Result<(), FeedError> {
     Ok(())
 }
 
+fn hook_matches_exact<C: FeedContext>(ctx: &mut C, hook: &str, expected: &[(&str, i64)]) -> bool {
+    let hooks = ctx.hooks();
+    if hooks.callback_count(hook) != expected.len() {
+        return false;
+    }
+    expected
+        .iter()
+        .all(|(id, prio)| hooks.has(hook, Some(id), Some(*prio)) == Value::Bool(true))
+}
+
+fn the_content_is_default<C: FeedContext>(ctx: &mut C) -> bool {
+    const DEFAULT_THE_CONTENT: &[(&str, i64)] = &[
+        ("apply_block_hooks_to_content_from_post_object", 8),
+        ("WP_Embed::run_shortcode", 8),
+        ("WP_Embed::autoembed", 8),
+        ("do_blocks", 9),
+        ("wptexturize", 10),
+        ("wpautop", 10),
+        ("shortcode_unautop", 10),
+        ("prepend_attachment", 10),
+        ("wp_replace_insecure_home_url", 10),
+        ("capital_P_dangit", 11),
+        ("do_shortcode", 11),
+        ("wp_filter_content_tags", 12),
+        ("convert_smilies", 20),
+    ];
+    !ctx.feed_state()
+        .post
+        .as_ref()
+        .is_some_and(|p| post_field(p, "post_type") == Some(b"attachment"))
+        && !ctx.hooks().observes_filter("all")
+        && hook_matches_exact(ctx, "the_content", DEFAULT_THE_CONTENT)
+}
+
+fn the_excerpt_is_default<C: FeedContext>(ctx: &mut C) -> bool {
+    const DEFAULT_THE_EXCERPT: &[(&str, i64)] = &[
+        ("wptexturize", 10),
+        ("convert_smilies", 10),
+        ("convert_chars", 10),
+        ("wpautop", 10),
+        ("shortcode_unautop", 10),
+        ("wp_replace_insecure_home_url", 10),
+        ("wp_filter_content_tags", 12),
+    ];
+    !ctx.hooks().observes_filter("all")
+        && hook_matches_exact(ctx, "the_excerpt", DEFAULT_THE_EXCERPT)
+}
+
+fn get_the_excerpt_is_default<C: FeedContext>(ctx: &mut C) -> bool {
+    const DEFAULT_GET_THE_EXCERPT: &[(&str, i64)] = &[("wp_trim_excerpt", 10)];
+    !ctx.hooks().observes_filter("all")
+        && hook_matches_exact(ctx, "get_the_excerpt", DEFAULT_GET_THE_EXCERPT)
+}
+
+fn the_content_default_fast<C: FeedContext>(
+    ctx: &mut C,
+    content: Vec<u8>,
+    run_blocks_and_tags: bool,
+) -> Result<Vec<u8>, FeedError> {
+    ctx.feed_state().doing_the_content += 1;
+    let result = (|| -> Result<Vec<u8>, FeedError> {
+        let Some(post) = current_post(ctx) else {
+            return unsupported("block hooks without a post");
+        };
+        let mut out = apply_block_hooks_from_post(ctx, content, &post)?;
+        out = run_shortcode(ctx, out)?;
+        out = autoembed(ctx, &out)?;
+        let skip_wpautop = if run_blocks_and_tags {
+            let (rendered, has_blocks) = wprs_blocks::render::do_blocks(ctx, &out)?;
+            out = rendered;
+            has_blocks
+        } else {
+            false
+        };
+        out = texturize::wptexturize(ctx, &out)?;
+        if !skip_wpautop {
+            out = autop::wpautop(&out, true)?;
+        }
+        out = autop::shortcode_unautop(ctx, &out)?;
+        if ctx
+            .feed_state()
+            .post
+            .as_ref()
+            .is_some_and(|p| post_field(p, "post_type") == Some(b"attachment"))
+        {
+            return unsupported("attachment content");
+        }
+        check_insecure_home(ctx)?;
+        out = autop::capital_p_dangit_content(&out);
+        let mut state = std::mem::take(&mut ctx.feed_state().shortcodes);
+        let sc_res = shortcodes::do_shortcode_with_state(ctx, &out, false, &mut state);
+        ctx.feed_state().shortcodes = state;
+        out = sc_res?;
+        if run_blocks_and_tags {
+            out = crate::media::wp_filter_content_tags(ctx, &out, Some(b"the_content"))?;
+        }
+        out = smilies::convert_smilies(ctx, &out)?;
+        Ok(out)
+    })();
+    ctx.feed_state().doing_the_content -= 1;
+    result
+}
+
+fn trim_excerpt_direct<C: FeedContext>(
+    ctx: &mut C,
+    raw: &[u8],
+    passed: Option<&Row>,
+) -> Result<Vec<u8>, FeedError> {
+    let out = if raw
+        .iter()
+        .all(|c| matches!(c, b' ' | b'\t' | b'\n' | b'\r' | 0 | 0x0b))
+    {
+        let owned;
+        let post: &Row = match passed {
+            Some(p) => p,
+            None => {
+                let Some(p) = current_post(ctx) else {
+                    return unsupported("excerpts outside the loop");
+                };
+                owned = p;
+                &owned
+            }
+        };
+        let mut content = get_the_content_with(ctx, Some(b""), false, post, true)?;
+        content = shortcodes::strip_shortcodes(ctx, &content)?;
+        content = excerpt_remove_blocks(ctx, &content)?;
+        if wprs_php::contains_bytes(&content, b"data-fn=") {
+            content = pcre::preg_replace(
+                b"_<sup data-fn=\"[^\"]+\" class=\"[^\"]+\">\\s*<a href=\"[^\"]+\" id=\"[^\"]+\">\\d+</a>\\s*</sup>_",
+                b"",
+                &content,
+                None,
+            )?
+            .0;
+        }
+        let filtered = the_content_default_fast(ctx, content, false)?;
+        let text_value = replace(&filtered, b"]]>", b"]]&gt;");
+        let length = if !ctx.hooks().observes_filter("excerpt_length") {
+            ctx.hooks().record_unobserved_filter("excerpt_length");
+            55
+        } else {
+            apply_filters(ctx, "excerpt_length", Value::Int(55), &[]).to_int()
+        };
+        let more = if !ctx.hooks().observes_filter("excerpt_more") {
+            ctx.hooks().record_unobserved_filter("excerpt_more");
+            b" [&hellip;]".to_vec()
+        } else {
+            bytes(&apply_filters(
+                ctx,
+                "excerpt_more",
+                text(b" [&hellip;]"),
+                &[],
+            ))
+        };
+        chars::wp_trim_words(ctx, &text_value, length, Some(&more))?
+    } else {
+        raw.to_vec()
+    };
+    if !ctx.hooks().observes_filter("wp_trim_excerpt") {
+        ctx.hooks().record_unobserved_filter("wp_trim_excerpt");
+        return Ok(out);
+    }
+    Ok(bytes(&apply_filters(
+        ctx,
+        "wp_trim_excerpt",
+        text(&out),
+        &[text(raw)],
+    )))
+}
+
 /// apply_filters('the_content', $content).
 pub fn the_content<C: FeedContext>(ctx: &mut C, content: &[u8]) -> Result<Vec<u8>, FeedError> {
+    if the_content_is_default(ctx) {
+        return the_content_default_fast(ctx, content.to_vec(), true);
+    }
     let out = apply_filters(ctx, "the_content", text(content), &[]);
     take_error(ctx)?;
     Ok(bytes(&out))
@@ -802,6 +984,13 @@ pub fn get_the_excerpt<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8
             "There is no excerpt because this is a protected post.",
         )?
         .into_bytes());
+    }
+    if post_field(post, "post_type") != Some(b"attachment")
+        && get_the_excerpt_is_default(ctx)
+        && the_content_is_default(ctx)
+    {
+        let raw = post_field(post, "post_excerpt").unwrap_or_default();
+        return trim_excerpt_direct(ctx, raw, Some(post));
     }
     let out = apply_filters(
         ctx,
@@ -847,6 +1036,15 @@ pub fn comment_text<C: FeedContext>(
 
 /// apply_filters('the_excerpt', $excerpt) with the default-filters.php callbacks.
 pub fn the_excerpt<C: FeedContext>(ctx: &mut C, excerpt: &[u8]) -> Result<Vec<u8>, FeedError> {
+    if the_excerpt_is_default(ctx) {
+        let out = texturize::wptexturize(ctx, excerpt)?;
+        let out = smilies::convert_smilies(ctx, &out)?;
+        let out = chars::convert_chars(&out)?;
+        let out = autop::wpautop(&out, true)?;
+        let out = autop::shortcode_unautop(ctx, &out)?;
+        check_insecure_home(ctx)?;
+        return crate::media::wp_filter_content_tags(ctx, &out, Some(b"the_excerpt"));
+    }
     let out = apply_filters(ctx, "the_excerpt", text(excerpt), &[]);
     take_error(ctx)?;
     Ok(bytes(&out))
@@ -855,6 +1053,13 @@ pub fn the_excerpt<C: FeedContext>(ctx: &mut C, excerpt: &[u8]) -> Result<Vec<u8
 /// apply_filters('get_the_excerpt', $post->post_excerpt, $post) without the
 /// password check that get_the_excerpt() performs (REST checks separately).
 pub fn filter_raw_excerpt<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, FeedError> {
+    if post_field(post, "post_type") != Some(b"attachment")
+        && get_the_excerpt_is_default(ctx)
+        && the_content_is_default(ctx)
+    {
+        let raw = post_field(post, "post_excerpt").unwrap_or_default();
+        return trim_excerpt_direct(ctx, raw, Some(post));
+    }
     let out = apply_filters(
         ctx,
         "get_the_excerpt",
@@ -1030,6 +1235,46 @@ fn block_hooks_cb<C: FeedContext>(ctx: &mut C, a: &[Value]) -> Result<Value, Fee
     Ok(text(&apply_block_hooks_from_post(ctx, content, &post)?))
 }
 
+const BLOCK_HOOKS_CACHE_SHARDS: usize = 16;
+const BLOCK_HOOKS_CACHE_MAX_PER_SHARD: usize = 32;
+const BLOCK_HOOKS_CACHE_MAX_BYTES: usize = 256 * 1024;
+
+struct CachedBlockHooks {
+    hash: u64,
+    wrapper: &'static [u8],
+    input: Box<[u8]>,
+    output: Box<[u8]>,
+}
+
+#[derive(Default)]
+struct BlockHooksShard {
+    entries: Vec<CachedBlockHooks>,
+    next_evict: usize,
+}
+
+fn block_hooks_cache() -> &'static [std::sync::RwLock<BlockHooksShard>; BLOCK_HOOKS_CACHE_SHARDS] {
+    static CACHE: std::sync::OnceLock<
+        [std::sync::RwLock<BlockHooksShard>; BLOCK_HOOKS_CACHE_SHARDS],
+    > = std::sync::OnceLock::new();
+    CACHE
+        .get_or_init(|| std::array::from_fn(|_| std::sync::RwLock::new(BlockHooksShard::default())))
+}
+
+fn fnv1a_block_hooks(wrapper: &[u8], bytes: &[u8]) -> u64 {
+    let mut h: u64 = 0xcbf29ce484222325;
+    for &b in wrapper {
+        h ^= b as u64;
+        h = h.wrapping_mul(0x100000001b3);
+    }
+    h ^= 0xff;
+    h = h.wrapping_mul(0x100000001b3);
+    for &b in bytes {
+        h ^= b as u64;
+        h = h.wrapping_mul(0x100000001b3);
+    }
+    h
+}
+
 /// apply_block_hooks_to_content_from_post_object( $content, $post ) with no
 /// hooked blocks.
 pub fn apply_block_hooks_from_post<C: FeedContext>(
@@ -1050,6 +1295,29 @@ pub fn apply_block_hooks_from_post<C: FeedContext>(
     if meta.is_some_and(|m| !m.is_empty()) {
         return unsupported("ignored hooked blocks metadata");
     }
+    let wrapper: &'static [u8] = match post_field(post, "post_type").unwrap_or_default() {
+        b"wp_navigation" => b"core/navigation",
+        b"wp_block" => b"core/block",
+        _ => b"core/post-content",
+    };
+    let can_cache = content.len() <= BLOCK_HOOKS_CACHE_MAX_BYTES
+        && !wprs_php::contains_bytes(&content, b"template-part")
+        && !ctx.hooks().observes_filter("block_parser_class");
+    let cache_hash = if can_cache {
+        ctx.hooks().record_unobserved_filter("block_parser_class");
+        let h = fnv1a_block_hooks(wrapper, &content);
+        let shard = &block_hooks_cache()[(h as usize) & (BLOCK_HOOKS_CACHE_SHARDS - 1)];
+        if let Ok(guard) = shard.read()
+            && let Some(entry) = guard.entries.iter().find(|e| {
+                e.hash == h && e.wrapper == wrapper && e.input.as_ref() == content.as_slice()
+            })
+        {
+            return Ok(entry.output.to_vec());
+        }
+        Some(h)
+    } else {
+        None
+    };
     let classic = !wprs_blocks::render::has_blocks(&content);
     let wrapped_classic = if classic {
         Some(
@@ -1064,16 +1332,14 @@ pub fn apply_block_hooks_from_post<C: FeedContext>(
         None
     };
     let inner = wrapped_classic.clone().unwrap_or_else(|| content.clone());
-    let wrapper: &[u8] = match field(post, "post_type").as_slice() {
-        b"wp_navigation" => b"core/navigation",
-        b"wp_block" => b"core/block",
-        _ => b"core/post-content",
-    };
     let wrapped =
         wprs_blocks::serialize::comment_delimited(Some(wrapper), &PhpArray::new(), &inner)
             .map_err(|e| FeedError::Unsupported(e.to_string()))?;
-    let mut blocks: Vec<Block> =
-        wprs_blocks::parse_blocks(ctx, &wrapped).map_err(|e| FeedError::Unsupported(e.into()))?;
+    let mut blocks: Vec<Block> = if cache_hash.is_some() {
+        wprs_blocks::Parser::new(&wrapped).parse()
+    } else {
+        wprs_blocks::parse_blocks(ctx, &wrapped).map_err(|e| FeedError::Unsupported(e.into()))?
+    };
     if blocks_contain(&blocks, b"core/template-part") {
         // _inject_theme_attribute_in_template_part_block as the
         // traverse_and_serialize_blocks() before-visitor: get_stylesheet().
@@ -1096,6 +1362,28 @@ pub fn apply_block_hooks_from_post<C: FeedContext>(
     let mut out = serialized[start..end.max(start)].to_vec();
     if let Some(classic_wrapped) = wrapped_classic {
         out = replace(&out, &classic_wrapped, &content);
+    }
+    if let Some(h) = cache_hash {
+        let shard = &block_hooks_cache()[(h as usize) & (BLOCK_HOOKS_CACHE_SHARDS - 1)];
+        if let Ok(mut guard) = shard.write()
+            && !guard.entries.iter().any(|e| {
+                e.hash == h && e.wrapper == wrapper && e.input.as_ref() == content.as_slice()
+            })
+        {
+            let item = CachedBlockHooks {
+                hash: h,
+                wrapper,
+                input: content.into_boxed_slice(),
+                output: out.clone().into_boxed_slice(),
+            };
+            if guard.entries.len() < BLOCK_HOOKS_CACHE_MAX_PER_SHARD {
+                guard.entries.push(item);
+            } else {
+                let idx = guard.next_evict % BLOCK_HOOKS_CACHE_MAX_PER_SHARD;
+                guard.entries[idx] = item;
+                guard.next_evict = guard.next_evict.wrapping_add(1);
+            }
+        }
     }
     Ok(out)
 }
@@ -1655,20 +1943,38 @@ fn prepend_attachment_cb<C: FeedContext>(ctx: &mut C, a: &[Value]) -> Result<Val
     }
     Ok(text(&arg(a)))
 }
-fn insecure_home_cb<C: FeedContext>(ctx: &mut C, a: &[Value]) -> Result<Value, FeedError> {
+fn check_insecure_home<C: FeedContext>(ctx: &mut C) -> Result<(), FeedError> {
     // wp_is_using_https() needs https home and site URLs.
     let https = option_bytes(ctx, "home")?.starts_with(b"https://")
         && option_bytes(ctx, "siteurl")?.starts_with(b"https://");
-    let required = wprs_options::get(ctx, "https_migration_required", None)?.to_bool();
-    let should = apply_filters(
-        ctx,
-        "wp_should_replace_insecure_home_url",
-        Value::Bool(https && required),
-        &[],
-    );
-    if should.to_bool() {
+    let default_should = if https {
+        wprs_options::get(ctx, "https_migration_required", None)?.to_bool()
+    } else {
+        false
+    };
+    let should = if !ctx
+        .hooks()
+        .observes_filter("wp_should_replace_insecure_home_url")
+    {
+        ctx.hooks()
+            .record_unobserved_filter("wp_should_replace_insecure_home_url");
+        default_should
+    } else {
+        apply_filters(
+            ctx,
+            "wp_should_replace_insecure_home_url",
+            Value::Bool(default_should),
+            &[],
+        )
+        .to_bool()
+    };
+    if should {
         return unsupported("insecure home URL replacement");
     }
+    Ok(())
+}
+fn insecure_home_cb<C: FeedContext>(ctx: &mut C, a: &[Value]) -> Result<Value, FeedError> {
+    check_insecure_home(ctx)?;
     Ok(text(&arg(a)))
 }
 #[path = "shortcodes.rs"]
@@ -1767,29 +2073,34 @@ fn trim_excerpt_cb<C: FeedContext + 'static>(ctx: &mut C, a: &[Value]) -> Result
         if wprs_php::contains_bytes(&content, b"data-fn=") {
             content = pcre::preg_replace(b"_<sup data-fn=\"[^\"]+\" class=\"[^\"]+\">\\s*<a href=\"[^\"]+\" id=\"[^\"]+\">\\d+</a>\\s*</sup>_", b"", &content, None)?.0;
         }
-        let image_removed = ctx
-            .hooks()
-            .remove("the_content", "wp_filter_content_tags", 12);
-        let block_removed = ctx.hooks().remove("the_content", "do_blocks", 9);
-        let filtered = apply_filters(ctx, "the_content", text(&content), &[]);
-        if block_removed {
-            ctx.hooks().add(
-                "the_content",
-                "do_blocks",
-                9,
-                callback(do_blocks_cb::<C>, 1),
-            );
-        }
-        if image_removed {
-            ctx.hooks().add(
-                "the_content",
-                "wp_filter_content_tags",
-                12,
-                callback(content_tags_cb::<C>, 1),
-            );
-        }
-        take_error(ctx)?;
-        let text_value = replace(&bytes(&filtered), b"]]>", b"]]&gt;");
+        let filtered = if the_content_is_default(ctx) {
+            the_content_default_fast(ctx, content, false)?
+        } else {
+            let image_removed = ctx
+                .hooks()
+                .remove("the_content", "wp_filter_content_tags", 12);
+            let block_removed = ctx.hooks().remove("the_content", "do_blocks", 9);
+            let filtered = apply_filters(ctx, "the_content", text(&content), &[]);
+            if block_removed {
+                ctx.hooks().add(
+                    "the_content",
+                    "do_blocks",
+                    9,
+                    callback(do_blocks_cb::<C>, 1),
+                );
+            }
+            if image_removed {
+                ctx.hooks().add(
+                    "the_content",
+                    "wp_filter_content_tags",
+                    12,
+                    callback(content_tags_cb::<C>, 1),
+                );
+            }
+            take_error(ctx)?;
+            bytes(&filtered)
+        };
+        let text_value = replace(&filtered, b"]]>", b"]]&gt;");
         let length = apply_filters(ctx, "excerpt_length", Value::Int(55), &[]).to_int();
         let more = bytes(&apply_filters(
             ctx,
@@ -1829,6 +2140,56 @@ pub fn excerpt_remove_blocks<C: FeedContext>(
         "core/verse",
     ];
     const WRAPPERS: &[&str] = &["core/columns", "core/column", "core/group"];
+    let default_lists = !ctx
+        .hooks()
+        .observes_filter("excerpt_allowed_wrapper_blocks")
+        && !ctx.hooks().observes_filter("excerpt_allowed_blocks");
+    if default_lists {
+        ctx.hooks()
+            .record_unobserved_filter("excerpt_allowed_wrapper_blocks");
+        ctx.hooks()
+            .record_unobserved_filter("excerpt_allowed_blocks");
+        let is_wrapper = |n: &[u8]| WRAPPERS.iter().any(|w| w.as_bytes() == n);
+        let allowed = |name: &Option<Vec<u8>>| match name {
+            None => true,
+            Some(n) => {
+                INNER.iter().any(|a| a.as_bytes() == n.as_slice()) || is_wrapper(n.as_slice())
+            }
+        };
+        let blocks = wprs_blocks::parse_blocks_cached(ctx, content)
+            .map_err(|e| FeedError::Unsupported(e.into()))?;
+        let mut output = Vec::new();
+        'blocks: for block in blocks.iter() {
+            if let Value::Array(attrs) = &block.attrs
+                && matches!(
+                    wprs_blocks::registry::array_get(attrs, &["metadata", "blockVisibility"]),
+                    Some(Value::Bool(false))
+                )
+            {
+                continue;
+            }
+            if !allowed(&block.name) {
+                continue;
+            }
+            if !block.inner_blocks.is_empty() {
+                if block.name.as_deref().is_some_and(is_wrapper) {
+                    output.extend(excerpt_render_inner_blocks(ctx, block, &allowed)?);
+                    continue;
+                }
+                for inner in &block.inner_blocks {
+                    let inner_ok = match &inner.name {
+                        None => true,
+                        Some(n) => INNER.iter().any(|a| a.as_bytes() == n.as_slice()),
+                    };
+                    if !inner_ok || !inner.inner_blocks.is_empty() {
+                        continue 'blocks;
+                    }
+                }
+            }
+            output.extend(wprs_blocks::render::render_block(ctx, block)?);
+        }
+        return Ok(output);
+    }
     let to_php_list = |items: &[&str]| {
         let mut a = PhpArray::new();
         for (i, s) in items.iter().enumerate() {

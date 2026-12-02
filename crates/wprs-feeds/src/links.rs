@@ -51,11 +51,19 @@ pub fn home_url<C: FeedContext>(
     original: Value,
 ) -> Result<Vec<u8>, FeedError> {
     let configured = bytes(wprs_options::get(ctx, "home", None)?)?;
-    let effective = match wprs_formatting::url_parse::wp_parse_url(&configured, 0) {
-        Value::String(s) if s == b"https" => b"https".as_slice(),
-        _ => b"http".as_slice(),
+    let mut url = if (configured.starts_with(b"http://") || configured.starts_with(b"https://"))
+        && configured.last().is_none_or(|&b| b > b' ')
+        && !ctx.hooks().observes_filter("set_url_scheme")
+    {
+        ctx.hooks().record_unobserved_filter("set_url_scheme");
+        configured
+    } else {
+        let effective = match wprs_formatting::url_parse::wp_parse_url(&configured, 0) {
+            Value::String(s) if s == b"https" => b"https".as_slice(),
+            _ => b"http".as_slice(),
+        };
+        scheme(ctx, configured, effective, text(effective))?
     };
-    let mut url = scheme(ctx, configured, effective, text(effective))?;
     if !path.is_empty() && path != b"0" {
         url.push(b'/');
         url.extend_from_slice(

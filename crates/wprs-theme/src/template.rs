@@ -1,12 +1,48 @@
 //! Anonymous single-site block template hierarchy and file/database resolution.
-use crate::{ThemeError, files};
+use crate::{ThemeContext, ThemeError, files};
 use serde::Serialize;
+use std::sync::Arc;
 use wprs_hooks::apply_filters;
 use wprs_php::{Key, PhpArray, Value};
 use wprs_query::{
     QueryContext, Row,
     wp_query::{WpQuery, post_field, post_id},
 };
+
+#[derive(Debug, Default)]
+struct PublishedThemePostsCache {
+    entries: Vec<(String, Arc<Vec<Row>>)>,
+}
+
+/// Per-request batch query for all published `wp_template`, `wp_template_part`,
+/// and `wp_global_styles` posts belonging to `theme`, ordered by `post_date DESC, ID DESC`.
+pub(crate) fn published_theme_posts<C: ThemeContext>(
+    ctx: &mut C,
+    theme: &str,
+) -> Result<Arc<Vec<Row>>, ThemeError> {
+    if let Some((_, rows)) = ctx
+        .theme_state()
+        .features
+        .get_mut::<PublishedThemePostsCache>()
+        .entries
+        .iter()
+        .find(|(t, _)| t == theme)
+    {
+        return Ok(Arc::clone(rows));
+    }
+    let p = ctx.table_prefix();
+    let sql = format!(
+        "SELECT p.* FROM {p}posts p WHERE p.post_type IN ('wp_template', 'wp_template_part', 'wp_global_styles') AND p.post_status = 'publish' AND p.ID IN (SELECT tr.object_id FROM {p}term_relationships tr INNER JOIN {p}term_taxonomy tt ON tr.term_taxonomy_id = tt.term_taxonomy_id INNER JOIN {p}terms t ON tt.term_id = t.term_id WHERE tt.taxonomy = 'wp_theme' AND t.name = {}) ORDER BY p.post_date DESC, p.ID DESC",
+        literal(theme)
+    );
+    let rows = Arc::new(ctx.query_rows(&sql)?);
+    ctx.theme_state()
+        .features
+        .get_mut::<PublishedThemePostsCache>()
+        .entries
+        .push((theme.to_owned(), Arc::clone(&rows)));
+    Ok(rows)
+}
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Template {
@@ -154,6 +190,17 @@ fn database<C: QueryContext>(
             "custom",
         )));
     }
+    build_db_template_part(ctx, theme, slug, kind, &post).map(Some)
+}
+
+fn build_db_template_part<C: QueryContext>(
+    ctx: &mut C,
+    theme: &str,
+    slug: &str,
+    kind: &str,
+    post: &Row,
+) -> Result<Template, ThemeError> {
+    let p = ctx.table_prefix();
     // _build_block_template_result_from_post: the area comes from the
     // wp_template_part_area term, and the content goes through
     // apply_block_hooks_to_content wrapped in a mock template-part block.
@@ -163,7 +210,7 @@ fn database<C: QueryContext>(
     if ctx.hooks().has("hooked_block_types", None, None).to_bool() {
         return unsupported("hooked block types in database template parts");
     }
-    let id: i64 = field(&post, "ID")
+    let id: i64 = field(post, "ID")
         .parse()
         .map_err(|_| ThemeError::Unsupported("non-numeric template part ID".into()))?;
     let area = ctx.query_column(&format!(
@@ -172,10 +219,10 @@ fn database<C: QueryContext>(
     let area = area
         .first()
         .map(|name| String::from_utf8_lossy(name).into_owned());
-    let content = file_content(&field(&post, "post_content"), theme)?;
+    let content = file_content(&field(post, "post_content"), theme)?;
     let mut template = make(theme, slug, kind, content, "custom");
     template.area = area;
-    Ok(Some(template))
+    Ok(template)
 }
 /// get_block_template: direct lookup also includes drafts/trash, like PHP.
 /// File discovery is restricted to compiled assets, never a request-owned path.
@@ -229,6 +276,35 @@ pub fn get_published_part<C: QueryContext>(
     }
     if let Some(part) = database(ctx, theme, slug, "wp_template_part", true)? {
         return Ok(Some(part));
+    }
+    files::file(theme, "wp_template_part", slug)
+        .map(|content| {
+            Ok(make(
+                theme,
+                slug,
+                "wp_template_part",
+                cached_bundled_file_content(content, theme)?,
+                "theme",
+            ))
+        })
+        .transpose()
+}
+
+pub(crate) fn get_published_part_cached<C: ThemeContext>(
+    ctx: &mut C,
+    theme: &str,
+    slug: &str,
+) -> Result<Option<Template>, ThemeError> {
+    if active(ctx)? != theme {
+        return Ok(None);
+    }
+    let posts = published_theme_posts(ctx, theme)?;
+    if let Some(post) = posts.iter().find(|row| {
+        post_field(row, "post_type") == Some(b"wp_template_part")
+            && post_field(row, "post_name")
+                .is_some_and(|name| name.eq_ignore_ascii_case(slug.as_bytes()))
+    }) {
+        return build_db_template_part(ctx, theme, slug, "wp_template_part", post).map(Some);
     }
     files::file(theme, "wp_template_part", slug)
         .map(|content| {
@@ -320,12 +396,53 @@ fn resolve<C: QueryContext>(
     kind: &str,
     candidates: Vec<String>,
 ) -> Result<Option<Template>, ThemeError> {
-    for name in filtered(ctx, kind, candidates)? {
-        let slug = name
-            .strip_suffix(".php")
-            .or_else(|| name.strip_suffix(".html"))
-            .unwrap_or(&name);
-        if let Some(mut template) = database(ctx, theme, slug, "wp_template", true)? {
+    let names = filtered(ctx, kind, candidates)?;
+    if names.is_empty() {
+        return Ok(None);
+    }
+    let slugs: Vec<&str> = names
+        .iter()
+        .map(|name| {
+            name.strip_suffix(".php")
+                .or_else(|| name.strip_suffix(".html"))
+                .unwrap_or(name.as_str())
+        })
+        .collect();
+    let db_rows = if slugs.len() == 1 {
+        if let Some(mut template) = database(ctx, theme, slugs[0], "wp_template", true)? {
+            if template.content.is_empty()
+                && let Some(file) = files::file(theme, "wp_template", slugs[0])
+            {
+                template.content = file.into();
+            }
+            return Ok(Some(template));
+        }
+        Vec::new()
+    } else {
+        let p = ctx.table_prefix();
+        let in_list = slugs
+            .iter()
+            .map(|s| literal(s))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let sql = format!(
+            "SELECT p.* FROM {p}posts p WHERE p.post_type = 'wp_template' AND p.post_name IN ({in_list}) AND p.post_status IN ('publish') AND p.ID IN (SELECT tr.object_id FROM {p}term_relationships tr INNER JOIN {p}term_taxonomy tt ON tr.term_taxonomy_id = tt.term_taxonomy_id INNER JOIN {p}terms t ON tt.term_id = t.term_id WHERE tt.taxonomy = 'wp_theme' AND t.name = {}) ORDER BY p.post_date DESC, p.ID DESC",
+            literal(theme)
+        );
+        ctx.query_rows(&sql)?
+    };
+    for slug in slugs {
+        if let Some(post) = db_rows
+            .iter()
+            .find(|row| field(row, "post_name").eq_ignore_ascii_case(slug))
+        {
+            let mut template = make(
+                theme,
+                slug,
+                "wp_template",
+                field(post, "post_content"),
+                "custom",
+            );
             // locate_block_template's anonymous empty-custom-template fallback.
             if template.content.is_empty()
                 && let Some(file) = files::file(theme, "wp_template", slug)
@@ -370,11 +487,71 @@ fn is_front_page<C: QueryContext>(ctx: &mut C, query: &WpQuery) -> Result<bool, 
 /// template-loader.php condition order for supported anonymous query branches.
 pub fn select<C: QueryContext>(ctx: &mut C, query: &WpQuery) -> Result<Template, ThemeError> {
     let theme = active(ctx)?;
+    let groups = collect_groups(ctx, query)?;
+    for (kind, candidates) in groups {
+        if let Some(found) = resolve(ctx, &theme, kind, candidates)? {
+            return Ok(found);
+        }
+    }
+    unsupported("no matching block template")
+}
+
+/// Same as `select`, using the per-request `published_theme_posts` batch query.
+pub(crate) fn select_cached<C: ThemeContext>(
+    ctx: &mut C,
+    query: &WpQuery,
+) -> Result<Template, ThemeError> {
+    let theme = active(ctx)?;
+    let groups = collect_groups(ctx, query)?;
+    let posts = published_theme_posts(ctx, &theme)?;
+    for (kind, candidates) in groups {
+        for name in filtered(ctx, kind, candidates)? {
+            let slug = name
+                .strip_suffix(".php")
+                .or_else(|| name.strip_suffix(".html"))
+                .unwrap_or(&name);
+            if let Some(post) = posts.iter().find(|row| {
+                post_field(row, "post_type") == Some(b"wp_template")
+                    && post_field(row, "post_name")
+                        .is_some_and(|n| n.eq_ignore_ascii_case(slug.as_bytes()))
+            }) {
+                let mut template = make(
+                    &theme,
+                    slug,
+                    "wp_template",
+                    field(post, "post_content"),
+                    "custom",
+                );
+                if template.content.is_empty()
+                    && let Some(file) = files::file(&theme, "wp_template", slug)
+                {
+                    template.content = file.into();
+                }
+                return Ok(template);
+            }
+            if let Some(file) = files::file(&theme, "wp_template", slug) {
+                return Ok(make(
+                    &theme,
+                    slug,
+                    "wp_template",
+                    cached_bundled_file_content(file, &theme)?,
+                    "theme",
+                ));
+            }
+        }
+    }
+    unsupported("no matching block template")
+}
+
+fn collect_groups<C: QueryContext>(
+    ctx: &mut C,
+    query: &WpQuery,
+) -> Result<Vec<(&'static str, Vec<String>)>, ThemeError> {
     let f = &query.flags;
     if f.is_embed || f.is_post_type_archive {
         return unsupported("embed/post type archive template hierarchy");
     }
-    let mut groups: Vec<(&str, Vec<String>)> = Vec::new();
+    let mut groups: Vec<(&'static str, Vec<String>)> = Vec::new();
     let one = |name: &str| vec![format!("{name}.php")];
     if f.is_404 {
         groups.push(("404", one("404")));
@@ -511,10 +688,5 @@ pub fn select<C: QueryContext>(ctx: &mut C, query: &WpQuery) -> Result<Template,
         groups.push(("archive", one("archive")));
     }
     groups.push(("index", one("index")));
-    for (kind, candidates) in groups {
-        if let Some(found) = resolve(ctx, &theme, kind, candidates)? {
-            return Ok(found);
-        }
-    }
-    unsupported("no matching block template")
+    Ok(groups)
 }

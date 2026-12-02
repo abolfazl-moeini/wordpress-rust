@@ -26,9 +26,12 @@ pub(crate) fn resolved<C: ThemeContext>(ctx: &mut C) -> Result<Arc<ResolvedData>
         }
     };
     let mut user_data = Value::Null;
-    let p = ctx.table_prefix();
-    let rows = ctx.query_column(&format!("SELECT p.post_content FROM {p}posts p WHERE p.post_type = 'wp_global_styles' AND p.post_status = 'publish' AND p.ID IN (SELECT tr.object_id FROM {p}term_relationships tr INNER JOIN {p}term_taxonomy tt ON tr.term_taxonomy_id = tt.term_taxonomy_id INNER JOIN {p}terms t ON tt.term_id = t.term_id WHERE tt.taxonomy = 'wp_theme' AND t.name = '{stylesheet}') ORDER BY p.post_date DESC LIMIT 1"))?;
-    if let Some(content) = rows.first() {
+    let posts = crate::template::published_theme_posts(ctx, stylesheet)?;
+    if let Some(content) = posts
+        .iter()
+        .find(|row| wprs_query::wp_query::post_field(row, "post_type") == Some(b"wp_global_styles"))
+        .and_then(|row| wprs_query::wp_query::post_field(row, "post_content"))
+    {
         let user: Value = serde_json::from_slice(content)
             .map_err(|_| ThemeError::Unsupported("invalid user global styles JSON".into()))?;
         if user["isGlobalStylesUserThemeJSON"] == Value::Bool(true) {

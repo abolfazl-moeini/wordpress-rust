@@ -155,7 +155,7 @@ pub(crate) fn text(value: &[u8]) -> Value {
     Value::String(value.to_vec())
 }
 pub(crate) fn get<'a>(vars: &'a PhpArray, name: &str) -> Option<&'a Value> {
-    vars.get(&key(name))
+    vars.get_bytes(name.as_bytes())
 }
 /// PHP isset().
 pub(crate) fn isset(vars: &PhpArray, name: &str) -> bool {

@@ -16,6 +16,11 @@ impl Error for ProtocolError {}
 pub struct ProtocolState {
     filtered: Option<PhpArray>,
 }
+impl ProtocolState {
+    pub(crate) fn is_default(&self) -> bool {
+        self.filtered.is_none()
+    }
+}
 pub trait ProtocolContext: HookContext {
     fn protocol_state(&mut self) -> &mut ProtocolState;
 }

@@ -53,7 +53,12 @@ fn autoembed(content: &[u8]) -> Result<(), ThemeError> {
 /// _block_template_add_skip_link.
 fn add_skip_link<C: ThemeContext>(ctx: &mut C, html: Vec<u8>) -> Result<Vec<u8>, ThemeError> {
     use wprs_html::tag_processor::{Attribute, AttributeValue, Query, TagProcessor};
-    let mut processor = TagProcessor::new(html.clone());
+    // The skip link is inserted at the start of the wp-site-blocks DIV tag.
+    let insertion = html
+        .windows(10)
+        .position(|w| w.eq_ignore_ascii_case(b"<div class"))
+        .unwrap_or(0);
+    let mut processor = TagProcessor::new(html);
     let site = Query {
         tag_name: Some(b"DIV".to_vec()),
         class_name: Some(b"wp-site-blocks".to_vec()),
@@ -61,13 +66,8 @@ fn add_skip_link<C: ThemeContext>(ctx: &mut C, html: Vec<u8>) -> Result<Vec<u8>,
         visit_closers: false,
     };
     if !processor.next_tag(Some(&site)) {
-        return Ok(html);
+        return Ok(processor.get_updated_html());
     }
-    // The skip link is inserted at the start of the wp-site-blocks DIV tag.
-    let insertion = html
-        .windows(10)
-        .position(|w| w.eq_ignore_ascii_case(b"<div class"))
-        .unwrap_or(0);
     let main = Query {
         tag_name: Some(b"MAIN".to_vec()),
         class_name: None,
@@ -75,7 +75,7 @@ fn add_skip_link<C: ThemeContext>(ctx: &mut C, html: Vec<u8>) -> Result<Vec<u8>,
         visit_closers: false,
     };
     if !processor.next_tag(Some(&main)) {
-        return Ok(html);
+        return Ok(processor.get_updated_html());
     }
     let id = match processor.get_attribute(b"id") {
         Some(Attribute::Value(id)) if !id.is_empty() => id,
@@ -101,17 +101,16 @@ fn add_skip_link<C: ThemeContext>(ctx: &mut C, html: Vec<u8>) -> Result<Vec<u8>,
     if !updated[insertion..].starts_with(b"<div class=\"wp-site-blocks\">") {
         return unsupported("skip link insertion point");
     }
-    Ok([
-        &updated[..insertion],
-        link.as_slice(),
-        &updated[insertion..],
-    ]
-    .concat())
+    let mut out = Vec::with_capacity(updated.len() + link.len());
+    out.extend_from_slice(&updated[..insertion]);
+    out.extend_from_slice(&link);
+    out.extend_from_slice(&updated[insertion..]);
+    Ok(out)
 }
 
 /// get_the_block_template_html for the resolved block template.
 pub fn template_html<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, ThemeError> {
-    let template = crate::template::select(ctx, main)?;
+    let template = crate::template::select_cached(ctx, main)?;
     ctx.theme_state().template_id = template.id;
     let content = template.content.into_bytes();
     if content.is_empty() {
