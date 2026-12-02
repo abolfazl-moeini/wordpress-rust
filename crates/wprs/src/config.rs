@@ -77,7 +77,7 @@ impl Default for CacheConfig {
     }
 }
 
-/// HTTP server hardening limits (`[server]`, SPEC §10).
+/// HTTP server hardening limits and transport options (`[server]`, SPEC §10).
 #[derive(Deserialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct ServerConfig {
@@ -85,6 +85,12 @@ pub struct ServerConfig {
     pub max_body_bytes: usize,
     #[serde(default = "default_request_timeout_secs")]
     pub request_timeout_secs: u64,
+    /// Enable gzip response compression when the client explicitly sends
+    /// `Accept-Encoding: gzip` (defaults to `true`). Requests without
+    /// `Accept-Encoding: gzip` always receive raw uncompressed bytes with
+    /// unmodified headers.
+    #[serde(default = "default_compression")]
+    pub compression: bool,
 }
 
 fn default_max_body_bytes() -> usize {
@@ -95,11 +101,16 @@ fn default_request_timeout_secs() -> u64 {
     120
 }
 
+fn default_compression() -> bool {
+    true
+}
+
 impl Default for ServerConfig {
     fn default() -> Self {
         Self {
             max_body_bytes: default_max_body_bytes(),
             request_timeout_secs: default_request_timeout_secs(),
+            compression: default_compression(),
         }
     }
 }
@@ -462,12 +473,13 @@ mod tests {
         assert_eq!(default_cfg.cache.page_cache_ttl_secs, 60);
         assert_eq!(default_cfg.server.max_body_bytes, 16 * 1024 * 1024);
         assert_eq!(default_cfg.server.request_timeout_secs, 120);
+        assert!(default_cfg.server.compression);
 
         let mut custom = valid();
         custom.push_str(
             "[cache]\nshared = true\nmax_entries = 25000\nttl_secs = 300\n\
              page_cache = true\npage_cache_max_entries = 5000\npage_cache_ttl_secs = 120\n\
-             [server]\nmax_body_bytes = 8388608\nrequest_timeout_secs = 30\n",
+             [server]\nmax_body_bytes = 8388608\nrequest_timeout_secs = 30\ncompression = false\n",
         );
         let cfg = Config::parse(&custom).unwrap();
         assert!(cfg.cache.shared);
@@ -478,6 +490,7 @@ mod tests {
         assert_eq!(cfg.cache.page_cache_ttl_secs, 120);
         assert_eq!(cfg.server.max_body_bytes, 8 * 1024 * 1024);
         assert_eq!(cfg.server.request_timeout_secs, 30);
+        assert!(!cfg.server.compression);
     }
 
     #[test]

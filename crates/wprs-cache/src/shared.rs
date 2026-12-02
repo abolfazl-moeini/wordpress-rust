@@ -19,9 +19,10 @@
 //! write.
 
 use crate::{CachedRow, CommentQueryCacheEntry, MetaEntries, MetaGroup, WpQueryCacheEntry};
+use foldhash::fast::RandomState;
+use hashbrown::{Equivalent, HashMap};
 use std::{
     any::Any,
-    collections::HashMap,
     fmt,
     hash::{Hash, Hasher},
     sync::{
@@ -31,6 +32,8 @@ use std::{
     time::{Duration, Instant},
 };
 use wprs_php::Value;
+
+type FastMap<K, V> = HashMap<K, V, RandomState>;
 
 const NUM_SHARDS: usize = 64;
 const SHARD_MASK: usize = NUM_SHARDS - 1;
@@ -491,25 +494,55 @@ impl<T, S> StampedEntry<T, S> {
 type PostQueryKey = (String, bool);
 type GroupValueKey = (SharedGroup, Vec<u8>, Vec<u8>);
 
+#[derive(Hash)]
+struct GroupValueLookup<'a>(SharedGroup, &'a [u8], &'a [u8]);
+
+impl Equivalent<GroupValueKey> for GroupValueLookup<'_> {
+    #[inline]
+    fn equivalent(&self, key: &GroupValueKey) -> bool {
+        self.0 == key.0 && self.1 == key.1.as_slice() && self.2 == key.2.as_slice()
+    }
+}
+
+#[derive(Hash)]
+struct PostQueryLookup<'a>(&'a str, bool);
+
+impl Equivalent<PostQueryKey> for PostQueryLookup<'_> {
+    #[inline]
+    fn equivalent(&self, key: &PostQueryKey) -> bool {
+        self.1 == key.1 && self.0 == key.0.as_str()
+    }
+}
+
+#[derive(Hash)]
+struct ObjectTermsLookup<'a>(&'a str, i64);
+
+impl Equivalent<(String, i64)> for ObjectTermsLookup<'_> {
+    #[inline]
+    fn equivalent(&self, key: &(String, i64)) -> bool {
+        self.1 == key.1 && self.0 == key.0.as_str()
+    }
+}
+
 #[derive(Default)]
 struct ShardStore {
-    options: HashMap<Vec<u8>, StampedEntry<Value>>,
-    group_values: HashMap<GroupValueKey, StampedEntry<Value>>,
-    posts: HashMap<i64, StampedEntry<CachedRow>>,
-    post_queries: HashMap<PostQueryKey, StampedEntry<Vec<CachedRow>, DepStamp>>,
-    wp_queries: HashMap<String, StampedEntry<WpQueryCacheEntry, DepStamp>>,
-    sql_rows: HashMap<String, StampedEntry<Vec<CachedRow>, DepStamp>>,
-    sql_column: HashMap<String, StampedEntry<Vec<Vec<u8>>, DepStamp>>,
-    comments: HashMap<i64, StampedEntry<CachedRow>>,
-    comment_queries: HashMap<String, StampedEntry<CommentQueryCacheEntry>>,
-    meta: HashMap<(MetaGroup, i64), StampedEntry<MetaEntries>>,
-    terms: HashMap<i64, StampedEntry<CachedRow>>,
-    term_queries: HashMap<String, StampedEntry<Vec<CachedRow>>>,
-    object_terms: HashMap<(String, i64), StampedEntry<Vec<i64>>>,
-    users: HashMap<i64, StampedEntry<CachedRow>>,
-    user_by_login: HashMap<Vec<u8>, StampedEntry<i64>>,
-    user_by_slug: HashMap<Vec<u8>, StampedEntry<i64>>,
-    user_by_email: HashMap<Vec<u8>, StampedEntry<i64>>,
+    options: FastMap<Vec<u8>, StampedEntry<Arc<Value>>>,
+    group_values: FastMap<GroupValueKey, StampedEntry<Arc<Value>>>,
+    posts: FastMap<i64, StampedEntry<CachedRow>>,
+    post_queries: FastMap<PostQueryKey, StampedEntry<Vec<CachedRow>, DepStamp>>,
+    wp_queries: FastMap<String, StampedEntry<WpQueryCacheEntry, DepStamp>>,
+    sql_rows: FastMap<String, StampedEntry<Vec<CachedRow>, DepStamp>>,
+    sql_column: FastMap<String, StampedEntry<Vec<Vec<u8>>, DepStamp>>,
+    comments: FastMap<i64, StampedEntry<CachedRow>>,
+    comment_queries: FastMap<String, StampedEntry<CommentQueryCacheEntry>>,
+    meta: FastMap<(MetaGroup, i64), StampedEntry<MetaEntries>>,
+    terms: FastMap<i64, StampedEntry<CachedRow>>,
+    term_queries: FastMap<String, StampedEntry<Vec<CachedRow>>>,
+    object_terms: FastMap<(String, i64), StampedEntry<Vec<i64>>>,
+    users: FastMap<i64, StampedEntry<CachedRow>>,
+    user_by_login: FastMap<Vec<u8>, StampedEntry<i64>>,
+    user_by_slug: FastMap<Vec<u8>, StampedEntry<i64>>,
+    user_by_email: FastMap<Vec<u8>, StampedEntry<i64>>,
 }
 
 impl ShardStore {
@@ -675,14 +708,52 @@ impl ShardStore {
 #[repr(align(64))]
 struct CacheShard {
     store: RwLock<ShardStore>,
+    hits: AtomicU64,
+    misses: AtomicU64,
 }
 
 impl Default for CacheShard {
     fn default() -> Self {
         Self {
             store: RwLock::new(ShardStore::default()),
+            hits: AtomicU64::new(0),
+            misses: AtomicU64::new(0),
         }
     }
+}
+
+impl CacheShard {
+    #[inline]
+    fn record_hit(&self) {
+        self.hits.fetch_add(1, Ordering::Relaxed);
+    }
+
+    #[inline]
+    fn record_miss(&self) {
+        self.misses.fetch_add(1, Ordering::Relaxed);
+    }
+}
+
+#[repr(align(64))]
+struct EpochState {
+    global_epoch: AtomicU64,
+    group_epochs: [AtomicU64; SharedGroup::COUNT],
+    write_epoch: Arc<AtomicU64>,
+}
+
+#[repr(align(64))]
+struct GlobalHitMiss {
+    hits: AtomicU64,
+    misses: AtomicU64,
+}
+
+#[repr(align(64))]
+struct WriteCounters {
+    entry_count: AtomicUsize,
+    evict_cursor: AtomicUsize,
+    seq: AtomicU64,
+    evictions: AtomicU64,
+    invalidations: AtomicU64,
 }
 
 #[inline]
@@ -734,19 +805,12 @@ fn shard_index_hash<H: Hash>(value: &H) -> usize {
 pub struct SharedObjectCache {
     config: SharedCacheConfig,
     ttl: Option<Duration>,
+    epochs: EpochState,
     alloptions: RwLock<Option<StampedEntry<Arc<Value>>>>,
-    options_derived: RwLock<HashMap<&'static str, StampedEntry<Arc<dyn Any + Send + Sync>>>>,
+    options_derived: RwLock<FastMap<&'static str, StampedEntry<Arc<dyn Any + Send + Sync>>>>,
+    global_stats: GlobalHitMiss,
     shards: [CacheShard; NUM_SHARDS],
-    global_epoch: AtomicU64,
-    group_epochs: [AtomicU64; SharedGroup::COUNT],
-    write_epoch: Arc<AtomicU64>,
-    entry_count: AtomicUsize,
-    evict_cursor: AtomicUsize,
-    seq: AtomicU64,
-    hits: AtomicU64,
-    misses: AtomicU64,
-    evictions: AtomicU64,
-    invalidations: AtomicU64,
+    counters: WriteCounters,
 }
 
 impl fmt::Debug for SharedObjectCache {
@@ -764,53 +828,62 @@ impl SharedObjectCache {
         Self {
             config,
             ttl,
+            epochs: EpochState {
+                global_epoch: AtomicU64::new(1),
+                group_epochs: std::array::from_fn(|_| AtomicU64::new(1)),
+                write_epoch: Arc::new(AtomicU64::new(1)),
+            },
             alloptions: RwLock::new(None),
-            options_derived: RwLock::new(HashMap::new()),
+            options_derived: RwLock::new(FastMap::with_hasher(RandomState::default())),
+            global_stats: GlobalHitMiss {
+                hits: AtomicU64::new(0),
+                misses: AtomicU64::new(0),
+            },
             shards: std::array::from_fn(|_| CacheShard::default()),
-            global_epoch: AtomicU64::new(1),
-            group_epochs: std::array::from_fn(|_| AtomicU64::new(1)),
-            write_epoch: Arc::new(AtomicU64::new(1)),
-            entry_count: AtomicUsize::new(0),
-            evict_cursor: AtomicUsize::new(0),
-            seq: AtomicU64::new(0),
-            hits: AtomicU64::new(0),
-            misses: AtomicU64::new(0),
-            evictions: AtomicU64::new(0),
-            invalidations: AtomicU64::new(0),
+            counters: WriteCounters {
+                entry_count: AtomicUsize::new(0),
+                evict_cursor: AtomicUsize::new(0),
+                seq: AtomicU64::new(0),
+                evictions: AtomicU64::new(0),
+                invalidations: AtomicU64::new(0),
+            },
         }
     }
 
     #[inline]
     fn next_seq(&self) -> u64 {
-        self.seq.fetch_add(1, Ordering::Relaxed).wrapping_add(1)
+        self.counters
+            .seq
+            .fetch_add(1, Ordering::Relaxed)
+            .wrapping_add(1)
     }
 
     #[inline]
     fn record_hit(&self) {
-        self.hits.fetch_add(1, Ordering::Relaxed);
+        self.global_stats.hits.fetch_add(1, Ordering::Relaxed);
     }
 
     #[inline]
     fn record_miss(&self) {
-        self.misses.fetch_add(1, Ordering::Relaxed);
+        self.global_stats.misses.fetch_add(1, Ordering::Relaxed);
     }
 
     #[inline]
     fn current_epoch(&self, group: SharedGroup) -> EpochStamp {
         EpochStamp {
-            global: self.global_epoch.load(Ordering::Acquire),
-            group: self.group_epochs[group.index()].load(Ordering::Acquire),
+            global: self.epochs.global_epoch.load(Ordering::Acquire),
+            group: self.epochs.group_epochs[group.index()].load(Ordering::Acquire),
         }
     }
 
     #[inline]
     fn current_dep_stamp(&self, mask: SqlDepMask) -> DepStamp {
-        let global = self.global_epoch.load(Ordering::Acquire);
+        let global = self.epochs.global_epoch.load(Ordering::Acquire);
         let mut groups = [0u64; SharedGroup::COUNT];
         let mut bits = mask.bits();
         while bits != 0 {
             let idx = bits.trailing_zeros() as usize;
-            groups[idx] = self.group_epochs[idx].load(Ordering::Acquire);
+            groups[idx] = self.epochs.group_epochs[idx].load(Ordering::Acquire);
             bits &= bits - 1;
         }
         DepStamp {
@@ -822,13 +895,13 @@ impl SharedObjectCache {
 
     #[inline]
     fn is_dep_stamp_valid(&self, stamp: &DepStamp) -> bool {
-        if self.global_epoch.load(Ordering::Acquire) != stamp.global {
+        if self.epochs.global_epoch.load(Ordering::Acquire) != stamp.global {
             return false;
         }
         let mut bits = stamp.mask.bits();
         while bits != 0 {
             let idx = bits.trailing_zeros() as usize;
-            if self.group_epochs[idx].load(Ordering::Acquire) != stamp.groups[idx] {
+            if self.epochs.group_epochs[idx].load(Ordering::Acquire) != stamp.groups[idx] {
                 return false;
             }
             bits &= bits - 1;
@@ -841,6 +914,7 @@ impl SharedObjectCache {
             return;
         }
         let _ = self
+            .counters
             .entry_count
             .try_update(Ordering::Relaxed, Ordering::Relaxed, |cur| {
                 Some(cur.saturating_sub(count))
@@ -852,14 +926,14 @@ impl SharedObjectCache {
     /// is a single relaxed atomic load.
     fn make_room_if_needed(&self) {
         let max = self.config.max_entries;
-        if max == 0 || self.entry_count.load(Ordering::Relaxed) < max {
+        if max == 0 || self.counters.entry_count.load(Ordering::Relaxed) < max {
             return;
         }
-        let start = self.evict_cursor.fetch_add(1, Ordering::Relaxed) & SHARD_MASK;
+        let start = self.counters.evict_cursor.fetch_add(1, Ordering::Relaxed) & SHARD_MASK;
         // Pass 1: drop TTL-expired entries across shards.
         if self.ttl.is_some() {
             for step in 0..NUM_SHARDS {
-                if self.entry_count.load(Ordering::Relaxed) < max {
+                if self.counters.entry_count.load(Ordering::Relaxed) < max {
                     return;
                 }
                 let idx = (start + step) & SHARD_MASK;
@@ -867,16 +941,25 @@ impl SharedObjectCache {
                 let removed = store.evict_expired(self.ttl);
                 if removed > 0 {
                     self.dec_entries(removed);
-                    self.evictions.fetch_add(removed as u64, Ordering::Relaxed);
+                    self.counters
+                        .evictions
+                        .fetch_add(removed as u64, Ordering::Relaxed);
                 }
             }
         }
         // Pass 2: evict oldest entries from populated shards (one shard lock at a time).
-        let target_total = (self.entry_count.load(Ordering::Relaxed).saturating_sub(max) + 1)
-            .max((max / 10).max(1));
+        let target_total = (self
+            .counters
+            .entry_count
+            .load(Ordering::Relaxed)
+            .saturating_sub(max)
+            + 1)
+        .max((max / 10).max(1));
         let mut evicted_total = 0usize;
         for step in 0..NUM_SHARDS {
-            if evicted_total >= target_total && self.entry_count.load(Ordering::Relaxed) < max {
+            if evicted_total >= target_total
+                && self.counters.entry_count.load(Ordering::Relaxed) < max
+            {
                 return;
             }
             let idx = (start + step) & SHARD_MASK;
@@ -892,15 +975,17 @@ impl SharedObjectCache {
             if removed > 0 {
                 evicted_total += removed;
                 self.dec_entries(removed);
-                self.evictions.fetch_add(removed as u64, Ordering::Relaxed);
+                self.counters
+                    .evictions
+                    .fetch_add(removed as u64, Ordering::Relaxed);
             }
         }
         // If max == 1 and only alloptions remains, clear alloptions.
-        if max == 1 && self.entry_count.load(Ordering::Relaxed) >= max {
+        if max == 1 && self.counters.entry_count.load(Ordering::Relaxed) >= max {
             let mut all = self.alloptions.write().expect("shared cache lock");
             if all.take().is_some() {
                 self.dec_entries(1);
-                self.evictions.fetch_add(1, Ordering::Relaxed);
+                self.counters.evictions.fetch_add(1, Ordering::Relaxed);
             }
         }
     }
@@ -939,7 +1024,7 @@ impl PersistentCache for SharedObjectCache {
     }
 
     fn write_epoch_arc(&self) -> Option<Arc<AtomicU64>> {
-        Some(Arc::clone(&self.write_epoch))
+        Some(Arc::clone(&self.epochs.write_epoch))
     }
 
     fn last_changed(&self, group: SharedGroup) -> u64 {
@@ -949,9 +1034,9 @@ impl PersistentCache for SharedObjectCache {
     }
 
     fn bump_last_changed(&self, group: SharedGroup) -> u64 {
-        self.group_epochs[group.index()].fetch_add(1, Ordering::AcqRel);
-        self.write_epoch.fetch_add(1, Ordering::AcqRel);
-        self.invalidations.fetch_add(1, Ordering::Relaxed);
+        self.epochs.group_epochs[group.index()].fetch_add(1, Ordering::AcqRel);
+        self.epochs.write_epoch.fetch_add(1, Ordering::AcqRel);
+        self.counters.invalidations.fetch_add(1, Ordering::Relaxed);
         self.last_changed(group)
     }
 
@@ -982,7 +1067,7 @@ impl PersistentCache for SharedObjectCache {
         let was_none = guard.is_none();
         *guard = Some(StampedEntry::new(value, expected, self.next_seq()));
         if was_none {
-            self.entry_count.fetch_add(1, Ordering::Relaxed);
+            self.counters.entry_count.fetch_add(1, Ordering::Relaxed);
         }
         true
     }
@@ -1022,11 +1107,11 @@ impl PersistentCache for SharedObjectCache {
         let store = shard.store.read().expect("shared cache lock");
         match store.options.get(key) {
             Some(entry) if entry.stamp == expected && !entry.is_expired(self.ttl) => {
-                self.record_hit();
-                Some(entry.value.clone())
+                shard.record_hit();
+                Some((*entry.value).clone())
             }
             _ => {
-                self.record_miss();
+                shard.record_miss();
                 None
             }
         }
@@ -1044,28 +1129,29 @@ impl PersistentCache for SharedObjectCache {
         }
         let existed = store
             .options
-            .insert(key, StampedEntry::new(value, expected, self.next_seq()))
+            .insert(
+                key,
+                StampedEntry::new(Arc::new(value), expected, self.next_seq()),
+            )
             .is_some();
         if !existed {
-            self.entry_count.fetch_add(1, Ordering::Relaxed);
+            self.counters.entry_count.fetch_add(1, Ordering::Relaxed);
         }
         true
     }
 
     fn get_group_value(&self, group: SharedGroup, group_name: &[u8], key: &[u8]) -> Option<Value> {
         let expected = self.current_epoch(group);
-        let idx = shard_index_hash(&(group, group_name, key));
-        let store = self.shards[idx].store.read().expect("shared cache lock");
-        // Avoid allocating a lookup key by checking via a tuple lookup? HashMap
-        // doesn't support Borrow for tuples of Vec, so allocate once on lookup.
-        let lookup = (group, group_name.to_vec(), key.to_vec());
+        let lookup = GroupValueLookup(group, group_name, key);
+        let shard = &self.shards[shard_index_hash(&lookup)];
+        let store = shard.store.read().expect("shared cache lock");
         match store.group_values.get(&lookup) {
             Some(entry) if entry.stamp == expected && !entry.is_expired(self.ttl) => {
-                self.record_hit();
-                Some(entry.value.clone())
+                shard.record_hit();
+                Some((*entry.value).clone())
             }
             _ => {
-                self.record_miss();
+                shard.record_miss();
                 None
             }
         }
@@ -1083,7 +1169,11 @@ impl PersistentCache for SharedObjectCache {
             return false;
         }
         self.make_room_if_needed();
-        let idx = shard_index_hash(&(group, group_name.as_slice(), key.as_slice()));
+        let idx = shard_index_hash(&GroupValueLookup(
+            group,
+            group_name.as_slice(),
+            key.as_slice(),
+        ));
         let mut store = self.shards[idx].store.write().expect("shared cache lock");
         if self.current_epoch(group) != expected {
             return false;
@@ -1092,11 +1182,11 @@ impl PersistentCache for SharedObjectCache {
             .group_values
             .insert(
                 (group, group_name, key),
-                StampedEntry::new(value, expected, self.next_seq()),
+                StampedEntry::new(Arc::new(value), expected, self.next_seq()),
             )
             .is_some();
         if !existed {
-            self.entry_count.fetch_add(1, Ordering::Relaxed);
+            self.counters.entry_count.fetch_add(1, Ordering::Relaxed);
         }
         true
     }
@@ -1107,11 +1197,11 @@ impl PersistentCache for SharedObjectCache {
         let store = shard.store.read().expect("shared cache lock");
         match store.posts.get(&id) {
             Some(entry) if entry.stamp == expected && !entry.is_expired(self.ttl) => {
-                self.record_hit();
+                shard.record_hit();
                 Some(entry.value.clone())
             }
             _ => {
-                self.record_miss();
+                shard.record_miss();
                 None
             }
         }
@@ -1142,16 +1232,16 @@ impl PersistentCache for SharedObjectCache {
             .insert(id, StampedEntry::new(row, expected, self.next_seq()))
             .is_some();
         if !existed {
-            self.entry_count.fetch_add(1, Ordering::Relaxed);
+            self.counters.entry_count.fetch_add(1, Ordering::Relaxed);
         }
         true
     }
 
     fn remove_post(&self, id: i64) {
-        self.group_epochs[SharedGroup::Posts.index()].fetch_add(1, Ordering::AcqRel);
-        self.group_epochs[SharedGroup::PostMeta.index()].fetch_add(1, Ordering::AcqRel);
-        self.write_epoch.fetch_add(1, Ordering::AcqRel);
-        self.invalidations.fetch_add(1, Ordering::Relaxed);
+        self.epochs.group_epochs[SharedGroup::Posts.index()].fetch_add(1, Ordering::AcqRel);
+        self.epochs.group_epochs[SharedGroup::PostMeta.index()].fetch_add(1, Ordering::AcqRel);
+        self.epochs.write_epoch.fetch_add(1, Ordering::AcqRel);
+        self.counters.invalidations.fetch_add(1, Ordering::Relaxed);
         let shard = &self.shards[shard_index_i64(id)];
         {
             let mut store = shard.store.write().expect("shared cache lock");
@@ -1169,15 +1259,16 @@ impl PersistentCache for SharedObjectCache {
     }
 
     fn get_post_query(&self, key: &str, with_terms: bool) -> Option<Vec<CachedRow>> {
-        let idx = shard_index_hash(&(key, with_terms));
-        let store = self.shards[idx].store.read().expect("shared cache lock");
-        match store.post_queries.get(&(key.to_owned(), with_terms)) {
+        let lookup = PostQueryLookup(key, with_terms);
+        let shard = &self.shards[shard_index_hash(&lookup)];
+        let store = shard.store.read().expect("shared cache lock");
+        match store.post_queries.get(&lookup) {
             Some(entry) if !entry.is_expired(self.ttl) && self.is_dep_stamp_valid(&entry.stamp) => {
-                self.record_hit();
+                shard.record_hit();
                 Some(entry.value.clone())
             }
             _ => {
-                self.record_miss();
+                shard.record_miss();
                 None
             }
         }
@@ -1199,7 +1290,7 @@ impl PersistentCache for SharedObjectCache {
         if with_terms {
             mask = mask.with(SharedGroup::Terms).with(SharedGroup::ObjectTerms);
         }
-        let idx = shard_index_hash(&(key.as_str(), with_terms));
+        let idx = shard_index_hash(&PostQueryLookup(key.as_str(), with_terms));
         let mut store = self.shards[idx].store.write().expect("shared cache lock");
         if self.current_epoch(SharedGroup::Posts) != expected_posts {
             return false;
@@ -1218,25 +1309,25 @@ impl PersistentCache for SharedObjectCache {
             )
             .is_some();
         if !existed {
-            self.entry_count.fetch_add(1, Ordering::Relaxed);
+            self.counters.entry_count.fetch_add(1, Ordering::Relaxed);
         }
         true
     }
 
     fn get_wp_query(&self, key: &str, mask: SqlDepMask) -> Option<WpQueryCacheEntry> {
-        let idx = shard_index_bytes(key.as_bytes());
-        let store = self.shards[idx].store.read().expect("shared cache lock");
+        let shard = &self.shards[shard_index_bytes(key.as_bytes())];
+        let store = shard.store.read().expect("shared cache lock");
         match store.wp_queries.get(key) {
             Some(entry)
                 if entry.stamp.mask == mask
                     && !entry.is_expired(self.ttl)
                     && self.is_dep_stamp_valid(&entry.stamp) =>
             {
-                self.record_hit();
+                shard.record_hit();
                 Some(entry.value.clone())
             }
             _ => {
-                self.record_miss();
+                shard.record_miss();
                 None
             }
         }
@@ -1257,25 +1348,25 @@ impl PersistentCache for SharedObjectCache {
             .insert(key, StampedEntry::new(entry, expected, self.next_seq()))
             .is_some();
         if !existed {
-            self.entry_count.fetch_add(1, Ordering::Relaxed);
+            self.counters.entry_count.fetch_add(1, Ordering::Relaxed);
         }
         true
     }
 
     fn get_sql_rows(&self, sql: &str, mask: SqlDepMask) -> Option<Vec<CachedRow>> {
-        let idx = shard_index_bytes(sql.as_bytes());
-        let store = self.shards[idx].store.read().expect("shared cache lock");
+        let shard = &self.shards[shard_index_bytes(sql.as_bytes())];
+        let store = shard.store.read().expect("shared cache lock");
         match store.sql_rows.get(sql) {
             Some(entry)
                 if entry.stamp.mask == mask
                     && !entry.is_expired(self.ttl)
                     && self.is_dep_stamp_valid(&entry.stamp) =>
             {
-                self.record_hit();
+                shard.record_hit();
                 Some(entry.value.clone())
             }
             _ => {
-                self.record_miss();
+                shard.record_miss();
                 None
             }
         }
@@ -1296,25 +1387,25 @@ impl PersistentCache for SharedObjectCache {
             .insert(sql, StampedEntry::new(rows, expected, self.next_seq()))
             .is_some();
         if !existed {
-            self.entry_count.fetch_add(1, Ordering::Relaxed);
+            self.counters.entry_count.fetch_add(1, Ordering::Relaxed);
         }
         true
     }
 
     fn get_sql_column(&self, sql: &str, mask: SqlDepMask) -> Option<Vec<Vec<u8>>> {
-        let idx = shard_index_bytes(sql.as_bytes());
-        let store = self.shards[idx].store.read().expect("shared cache lock");
+        let shard = &self.shards[shard_index_bytes(sql.as_bytes())];
+        let store = shard.store.read().expect("shared cache lock");
         match store.sql_column.get(sql) {
             Some(entry)
                 if entry.stamp.mask == mask
                     && !entry.is_expired(self.ttl)
                     && self.is_dep_stamp_valid(&entry.stamp) =>
             {
-                self.record_hit();
+                shard.record_hit();
                 Some(entry.value.clone())
             }
             _ => {
-                self.record_miss();
+                shard.record_miss();
                 None
             }
         }
@@ -1335,7 +1426,7 @@ impl PersistentCache for SharedObjectCache {
             .insert(sql, StampedEntry::new(col, expected, self.next_seq()))
             .is_some();
         if !existed {
-            self.entry_count.fetch_add(1, Ordering::Relaxed);
+            self.counters.entry_count.fetch_add(1, Ordering::Relaxed);
         }
         true
     }
@@ -1346,11 +1437,11 @@ impl PersistentCache for SharedObjectCache {
         let store = shard.store.read().expect("shared cache lock");
         match store.comments.get(&id) {
             Some(entry) if entry.stamp == expected && !entry.is_expired(self.ttl) => {
-                self.record_hit();
+                shard.record_hit();
                 Some(entry.value.clone())
             }
             _ => {
-                self.record_miss();
+                shard.record_miss();
                 None
             }
         }
@@ -1381,15 +1472,15 @@ impl PersistentCache for SharedObjectCache {
             .insert(id, StampedEntry::new(row, expected, self.next_seq()))
             .is_some();
         if !existed {
-            self.entry_count.fetch_add(1, Ordering::Relaxed);
+            self.counters.entry_count.fetch_add(1, Ordering::Relaxed);
         }
         true
     }
 
     fn remove_comment(&self, id: i64) {
-        self.group_epochs[SharedGroup::Comments.index()].fetch_add(1, Ordering::AcqRel);
-        self.write_epoch.fetch_add(1, Ordering::AcqRel);
-        self.invalidations.fetch_add(1, Ordering::Relaxed);
+        self.epochs.group_epochs[SharedGroup::Comments.index()].fetch_add(1, Ordering::AcqRel);
+        self.epochs.write_epoch.fetch_add(1, Ordering::AcqRel);
+        self.counters.invalidations.fetch_add(1, Ordering::Relaxed);
         let shard = &self.shards[shard_index_i64(id)];
         let mut store = shard.store.write().expect("shared cache lock");
         if store.comments.remove(&id).is_some() {
@@ -1403,11 +1494,11 @@ impl PersistentCache for SharedObjectCache {
         let store = shard.store.read().expect("shared cache lock");
         match store.comment_queries.get(key) {
             Some(entry) if entry.stamp == expected && !entry.is_expired(self.ttl) => {
-                self.record_hit();
+                shard.record_hit();
                 Some(entry.value.clone())
             }
             _ => {
-                self.record_miss();
+                shard.record_miss();
                 None
             }
         }
@@ -1433,7 +1524,7 @@ impl PersistentCache for SharedObjectCache {
             .insert(key, StampedEntry::new(entry, expected, self.next_seq()))
             .is_some();
         if !existed {
-            self.entry_count.fetch_add(1, Ordering::Relaxed);
+            self.counters.entry_count.fetch_add(1, Ordering::Relaxed);
         }
         true
     }
@@ -1445,11 +1536,11 @@ impl PersistentCache for SharedObjectCache {
         let store = shard.store.read().expect("shared cache lock");
         match store.meta.get(&(group, object_id)) {
             Some(entry) if entry.stamp == expected && !entry.is_expired(self.ttl) => {
-                self.record_hit();
+                shard.record_hit();
                 Some(entry.value.clone())
             }
             _ => {
-                self.record_miss();
+                shard.record_miss();
                 None
             }
         }
@@ -1491,16 +1582,16 @@ impl PersistentCache for SharedObjectCache {
             )
             .is_some();
         if !existed {
-            self.entry_count.fetch_add(1, Ordering::Relaxed);
+            self.counters.entry_count.fetch_add(1, Ordering::Relaxed);
         }
         true
     }
 
     fn remove_meta(&self, group: MetaGroup, object_id: i64) {
         let shared_group = SharedGroup::from_meta_group(group);
-        self.group_epochs[shared_group.index()].fetch_add(1, Ordering::AcqRel);
-        self.write_epoch.fetch_add(1, Ordering::AcqRel);
-        self.invalidations.fetch_add(1, Ordering::Relaxed);
+        self.epochs.group_epochs[shared_group.index()].fetch_add(1, Ordering::AcqRel);
+        self.epochs.write_epoch.fetch_add(1, Ordering::AcqRel);
+        self.counters.invalidations.fetch_add(1, Ordering::Relaxed);
         let shard = &self.shards[shard_index_hash(&(group, object_id))];
         let mut store = shard.store.write().expect("shared cache lock");
         if store.meta.remove(&(group, object_id)).is_some() {
@@ -1514,11 +1605,11 @@ impl PersistentCache for SharedObjectCache {
         let store = shard.store.read().expect("shared cache lock");
         match store.terms.get(&id) {
             Some(entry) if entry.stamp == expected && !entry.is_expired(self.ttl) => {
-                self.record_hit();
+                shard.record_hit();
                 Some(entry.value.clone())
             }
             _ => {
-                self.record_miss();
+                shard.record_miss();
                 None
             }
         }
@@ -1549,16 +1640,16 @@ impl PersistentCache for SharedObjectCache {
             .insert(id, StampedEntry::new(row, expected, self.next_seq()))
             .is_some();
         if !existed {
-            self.entry_count.fetch_add(1, Ordering::Relaxed);
+            self.counters.entry_count.fetch_add(1, Ordering::Relaxed);
         }
         true
     }
 
     fn remove_term(&self, id: i64) {
-        self.group_epochs[SharedGroup::Terms.index()].fetch_add(1, Ordering::AcqRel);
-        self.group_epochs[SharedGroup::TermMeta.index()].fetch_add(1, Ordering::AcqRel);
-        self.write_epoch.fetch_add(1, Ordering::AcqRel);
-        self.invalidations.fetch_add(1, Ordering::Relaxed);
+        self.epochs.group_epochs[SharedGroup::Terms.index()].fetch_add(1, Ordering::AcqRel);
+        self.epochs.group_epochs[SharedGroup::TermMeta.index()].fetch_add(1, Ordering::AcqRel);
+        self.epochs.write_epoch.fetch_add(1, Ordering::AcqRel);
+        self.counters.invalidations.fetch_add(1, Ordering::Relaxed);
         let shard = &self.shards[shard_index_i64(id)];
         {
             let mut store = shard.store.write().expect("shared cache lock");
@@ -1581,11 +1672,11 @@ impl PersistentCache for SharedObjectCache {
         let store = shard.store.read().expect("shared cache lock");
         match store.term_queries.get(key) {
             Some(entry) if entry.stamp == expected && !entry.is_expired(self.ttl) => {
-                self.record_hit();
+                shard.record_hit();
                 Some(entry.value.clone())
             }
             _ => {
-                self.record_miss();
+                shard.record_miss();
                 None
             }
         }
@@ -1606,22 +1697,23 @@ impl PersistentCache for SharedObjectCache {
             .insert(key, StampedEntry::new(rows, expected, self.next_seq()))
             .is_some();
         if !existed {
-            self.entry_count.fetch_add(1, Ordering::Relaxed);
+            self.counters.entry_count.fetch_add(1, Ordering::Relaxed);
         }
         true
     }
 
     fn get_object_terms(&self, taxonomy: &str, object_id: i64) -> Option<Vec<i64>> {
         let expected = self.current_epoch(SharedGroup::ObjectTerms);
-        let shard = &self.shards[shard_index_hash(&(taxonomy, object_id))];
+        let lookup = ObjectTermsLookup(taxonomy, object_id);
+        let shard = &self.shards[shard_index_hash(&lookup)];
         let store = shard.store.read().expect("shared cache lock");
-        match store.object_terms.get(&(taxonomy.to_owned(), object_id)) {
+        match store.object_terms.get(&lookup) {
             Some(entry) if entry.stamp == expected && !entry.is_expired(self.ttl) => {
-                self.record_hit();
+                shard.record_hit();
                 Some(entry.value.clone())
             }
             _ => {
-                self.record_miss();
+                shard.record_miss();
                 None
             }
         }
@@ -1629,11 +1721,12 @@ impl PersistentCache for SharedObjectCache {
 
     fn contains_object_terms(&self, taxonomy: &str, object_id: i64) -> bool {
         let expected = self.current_epoch(SharedGroup::ObjectTerms);
-        let shard = &self.shards[shard_index_hash(&(taxonomy, object_id))];
+        let lookup = ObjectTermsLookup(taxonomy, object_id);
+        let shard = &self.shards[shard_index_hash(&lookup)];
         let store = shard.store.read().expect("shared cache lock");
         store
             .object_terms
-            .get(&(taxonomy.to_owned(), object_id))
+            .get(&lookup)
             .is_some_and(|entry| entry.stamp == expected && !entry.is_expired(self.ttl))
     }
 
@@ -1648,7 +1741,8 @@ impl PersistentCache for SharedObjectCache {
             return false;
         }
         self.make_room_if_needed();
-        let shard = &self.shards[shard_index_hash(&(taxonomy.as_str(), object_id))];
+        let shard =
+            &self.shards[shard_index_hash(&ObjectTermsLookup(taxonomy.as_str(), object_id))];
         let mut store = shard.store.write().expect("shared cache lock");
         if self.current_epoch(SharedGroup::ObjectTerms) != expected {
             return false;
@@ -1661,24 +1755,21 @@ impl PersistentCache for SharedObjectCache {
             )
             .is_some();
         if !existed {
-            self.entry_count.fetch_add(1, Ordering::Relaxed);
+            self.counters.entry_count.fetch_add(1, Ordering::Relaxed);
         }
         true
     }
 
     fn remove_object_terms(&self, object_id: i64, taxonomy: Option<&str>) {
-        self.group_epochs[SharedGroup::ObjectTerms.index()].fetch_add(1, Ordering::AcqRel);
-        self.group_epochs[SharedGroup::Terms.index()].fetch_add(1, Ordering::AcqRel);
-        self.write_epoch.fetch_add(1, Ordering::AcqRel);
-        self.invalidations.fetch_add(1, Ordering::Relaxed);
+        self.epochs.group_epochs[SharedGroup::ObjectTerms.index()].fetch_add(1, Ordering::AcqRel);
+        self.epochs.group_epochs[SharedGroup::Terms.index()].fetch_add(1, Ordering::AcqRel);
+        self.epochs.write_epoch.fetch_add(1, Ordering::AcqRel);
+        self.counters.invalidations.fetch_add(1, Ordering::Relaxed);
         if let Some(tax) = taxonomy {
-            let shard = &self.shards[shard_index_hash(&(tax, object_id))];
+            let lookup = ObjectTermsLookup(tax, object_id);
+            let shard = &self.shards[shard_index_hash(&lookup)];
             let mut store = shard.store.write().expect("shared cache lock");
-            if store
-                .object_terms
-                .remove(&(tax.to_owned(), object_id))
-                .is_some()
-            {
+            if store.object_terms.remove(&lookup).is_some() {
                 self.dec_entries(1);
             }
         }
@@ -1690,11 +1781,11 @@ impl PersistentCache for SharedObjectCache {
         let store = shard.store.read().expect("shared cache lock");
         match store.users.get(&id) {
             Some(entry) if entry.stamp == expected && !entry.is_expired(self.ttl) => {
-                self.record_hit();
+                shard.record_hit();
                 Some(entry.value.clone())
             }
             _ => {
-                self.record_miss();
+                shard.record_miss();
                 None
             }
         }
@@ -1732,7 +1823,7 @@ impl PersistentCache for SharedObjectCache {
                 .insert(id, StampedEntry::new(row, expected, self.next_seq()))
                 .is_some();
             if !existed {
-                self.entry_count.fetch_add(1, Ordering::Relaxed);
+                self.counters.entry_count.fetch_add(1, Ordering::Relaxed);
             }
         }
         if let Some(login) = login {
@@ -1745,7 +1836,7 @@ impl PersistentCache for SharedObjectCache {
                     .insert(login, StampedEntry::new(id, expected, self.next_seq()))
                     .is_some();
                 if !existed {
-                    self.entry_count.fetch_add(1, Ordering::Relaxed);
+                    self.counters.entry_count.fetch_add(1, Ordering::Relaxed);
                 }
             }
         }
@@ -1758,11 +1849,11 @@ impl PersistentCache for SharedObjectCache {
         let store = shard.store.read().expect("shared cache lock");
         match store.user_by_login.get(login) {
             Some(entry) if entry.stamp == expected && !entry.is_expired(self.ttl) => {
-                self.record_hit();
+                shard.record_hit();
                 Some(entry.value)
             }
             _ => {
-                self.record_miss();
+                shard.record_miss();
                 None
             }
         }
@@ -1774,11 +1865,11 @@ impl PersistentCache for SharedObjectCache {
         let store = shard.store.read().expect("shared cache lock");
         match store.user_by_slug.get(slug) {
             Some(entry) if entry.stamp == expected && !entry.is_expired(self.ttl) => {
-                self.record_hit();
+                shard.record_hit();
                 Some(entry.value)
             }
             _ => {
-                self.record_miss();
+                shard.record_miss();
                 None
             }
         }
@@ -1799,7 +1890,7 @@ impl PersistentCache for SharedObjectCache {
             .insert(slug, StampedEntry::new(id, expected, self.next_seq()))
             .is_some();
         if !existed {
-            self.entry_count.fetch_add(1, Ordering::Relaxed);
+            self.counters.entry_count.fetch_add(1, Ordering::Relaxed);
         }
         true
     }
@@ -1810,11 +1901,11 @@ impl PersistentCache for SharedObjectCache {
         let store = shard.store.read().expect("shared cache lock");
         match store.user_by_email.get(email) {
             Some(entry) if entry.stamp == expected && !entry.is_expired(self.ttl) => {
-                self.record_hit();
+                shard.record_hit();
                 Some(entry.value)
             }
             _ => {
-                self.record_miss();
+                shard.record_miss();
                 None
             }
         }
@@ -1835,16 +1926,16 @@ impl PersistentCache for SharedObjectCache {
             .insert(email, StampedEntry::new(id, expected, self.next_seq()))
             .is_some();
         if !existed {
-            self.entry_count.fetch_add(1, Ordering::Relaxed);
+            self.counters.entry_count.fetch_add(1, Ordering::Relaxed);
         }
         true
     }
 
     fn remove_user(&self, id: i64) {
-        self.group_epochs[SharedGroup::Users.index()].fetch_add(1, Ordering::AcqRel);
-        self.group_epochs[SharedGroup::UserMeta.index()].fetch_add(1, Ordering::AcqRel);
-        self.write_epoch.fetch_add(1, Ordering::AcqRel);
-        self.invalidations.fetch_add(1, Ordering::Relaxed);
+        self.epochs.group_epochs[SharedGroup::Users.index()].fetch_add(1, Ordering::AcqRel);
+        self.epochs.group_epochs[SharedGroup::UserMeta.index()].fetch_add(1, Ordering::AcqRel);
+        self.epochs.write_epoch.fetch_add(1, Ordering::AcqRel);
+        self.counters.invalidations.fetch_add(1, Ordering::Relaxed);
         let shard = &self.shards[shard_index_i64(id)];
         {
             let mut store = shard.store.write().expect("shared cache lock");
@@ -1863,9 +1954,9 @@ impl PersistentCache for SharedObjectCache {
 
     fn invalidate_group(&self, group: SharedGroup) {
         // Bump epoch FIRST for O(1) lock-free invalidation across all readers.
-        self.group_epochs[group.index()].fetch_add(1, Ordering::AcqRel);
-        self.write_epoch.fetch_add(1, Ordering::AcqRel);
-        self.invalidations.fetch_add(1, Ordering::Relaxed);
+        self.epochs.group_epochs[group.index()].fetch_add(1, Ordering::AcqRel);
+        self.epochs.write_epoch.fetch_add(1, Ordering::AcqRel);
+        self.counters.invalidations.fetch_add(1, Ordering::Relaxed);
         if group == SharedGroup::Options {
             {
                 let mut all = self.alloptions.write().expect("shared cache lock");
@@ -1967,9 +2058,9 @@ impl PersistentCache for SharedObjectCache {
     }
 
     fn flush(&self) {
-        self.global_epoch.fetch_add(1, Ordering::AcqRel);
-        self.write_epoch.fetch_add(1, Ordering::AcqRel);
-        self.invalidations.fetch_add(1, Ordering::Relaxed);
+        self.epochs.global_epoch.fetch_add(1, Ordering::AcqRel);
+        self.epochs.write_epoch.fetch_add(1, Ordering::AcqRel);
+        self.counters.invalidations.fetch_add(1, Ordering::Relaxed);
         {
             let mut all = self.alloptions.write().expect("shared cache lock");
             if all.take().is_some() {
@@ -1985,12 +2076,16 @@ impl PersistentCache for SharedObjectCache {
             let removed = store.clear_all();
             self.dec_entries(removed);
         }
-        self.entry_count.store(0, Ordering::Relaxed);
+        self.counters.entry_count.store(0, Ordering::Relaxed);
     }
 
     fn stats(&self) -> SharedCacheStats {
         let mut entries = usize::from(self.alloptions.read().expect("shared cache lock").is_some());
+        let mut hits = self.global_stats.hits.load(Ordering::Relaxed);
+        let mut misses = self.global_stats.misses.load(Ordering::Relaxed);
         for shard in &self.shards {
+            hits += shard.hits.load(Ordering::Relaxed);
+            misses += shard.misses.load(Ordering::Relaxed);
             entries += shard
                 .store
                 .read()
@@ -1998,14 +2093,14 @@ impl PersistentCache for SharedObjectCache {
                 .total_entries();
         }
         SharedCacheStats {
-            hits: self.hits.load(Ordering::Relaxed),
-            misses: self.misses.load(Ordering::Relaxed),
+            hits,
+            misses,
             entries,
             max_entries: self.config.max_entries,
             ttl_secs: self.config.ttl_secs,
-            evictions: self.evictions.load(Ordering::Relaxed),
-            invalidations: self.invalidations.load(Ordering::Relaxed),
-            write_epoch: self.write_epoch.load(Ordering::Acquire),
+            evictions: self.counters.evictions.load(Ordering::Relaxed),
+            invalidations: self.counters.invalidations.load(Ordering::Relaxed),
+            write_epoch: self.epochs.write_epoch.load(Ordering::Acquire),
         }
     }
 }

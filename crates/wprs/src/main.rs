@@ -999,6 +999,7 @@ impl Ctx {
 
 struct Boot {
     asset_root: PathBuf,
+    asset_cache: Arc<assets::AssetCache>,
     workers: rayon::ThreadPool,
     database: Arc<wprs_db::Database>,
     shared_cache: Option<Arc<dyn wprs_cache::PersistentCache>>,
@@ -1104,177 +1105,409 @@ const LOGIN_CONSTANTS: &[&str] = &[
     "WP_LANG_DIR",
 ];
 
-async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl IntoResponse {
-    // HEAD runs as GET and sends the headers only: template-loader.php exits
-    // on HEAD (exit_on_http_head) and the REST server matches HEAD to GET
-    // routes and drops the body.
-    let head = request.method() == axum::http::Method::HEAD;
-    let method = if head {
-        "GET".to_string()
+struct PrebuiltPageHeaders {
+    status: StatusCode,
+    raw_headers: Vec<(axum::http::HeaderName, axum::http::HeaderValue)>,
+    gzip_headers: Option<Vec<(axum::http::HeaderName, axum::http::HeaderValue)>>,
+}
+
+fn vary_contains_accept_encoding(value: &str) -> bool {
+    value.split(',').any(|part| {
+        let trimmed = part.trim();
+        trimmed == "*" || trimmed.eq_ignore_ascii_case("accept-encoding")
+    })
+}
+
+fn build_prebuilt_page_headers(cached: &wprs_cache::CachedHttpResponse) -> PrebuiltPageHeaders {
+    let status = StatusCode::from_u16(cached.status).unwrap_or(StatusCode::OK);
+    let mut raw_headers = Vec::with_capacity(cached.headers.len());
+    for (name, value) in cached.headers.iter() {
+        if let (Ok(hname), Ok(hval)) = (
+            axum::http::HeaderName::from_bytes(name.as_bytes()),
+            axum::http::HeaderValue::from_str(value),
+        ) {
+            raw_headers.push((hname, hval));
+        }
+    }
+    let gzip_headers = cached.gzip.as_ref().map(|gz| {
+        let mut gz_headers = Vec::with_capacity(raw_headers.len() + 3);
+        let mut has_vary_ae = false;
+        let mut saw_vary = false;
+        for (hname, hval) in &raw_headers {
+            if *hname == axum::http::header::CONTENT_LENGTH {
+                continue;
+            }
+            if *hname == axum::http::header::VARY {
+                saw_vary = true;
+                if let Ok(text) = hval.to_str()
+                    && vary_contains_accept_encoding(text)
+                {
+                    has_vary_ae = true;
+                }
+            }
+            gz_headers.push((hname.clone(), hval.clone()));
+        }
+        if !has_vary_ae {
+            if saw_vary {
+                // Append Accept-Encoding to the first Vary header cleanly.
+                if let Some((_, existing)) = gz_headers
+                    .iter_mut()
+                    .find(|(n, _)| *n == axum::http::header::VARY)
+                    && let Ok(text) = existing.to_str()
+                    && let Ok(merged) =
+                        axum::http::HeaderValue::from_str(&format!("{text}, Accept-Encoding"))
+                {
+                    *existing = merged;
+                } else {
+                    gz_headers.push((
+                        axum::http::header::VARY,
+                        axum::http::HeaderValue::from_static("Accept-Encoding"),
+                    ));
+                }
+            } else {
+                gz_headers.push((
+                    axum::http::header::VARY,
+                    axum::http::HeaderValue::from_static("Accept-Encoding"),
+                ));
+            }
+        }
+        gz_headers.push((
+            axum::http::header::CONTENT_ENCODING,
+            axum::http::HeaderValue::from_static("gzip"),
+        ));
+        gz_headers.push((
+            axum::http::header::CONTENT_LENGTH,
+            axum::http::HeaderValue::from(gz.len()),
+        ));
+        gz_headers
+    });
+    PrebuiltPageHeaders {
+        status,
+        raw_headers,
+        gzip_headers,
+    }
+}
+
+fn build_cached_page_response(
+    cached: &wprs_cache::CachedHttpResponse,
+    head: bool,
+    client_gzip: bool,
+    include_sql_zero: bool,
+) -> axum::response::Response {
+    let prebuilt = cached
+        .get_or_init_prebuilt(|| build_prebuilt_page_headers(cached))
+        .expect("prebuilt page headers type");
+    let use_gzip = client_gzip && cached.gzip.is_some();
+    let body = if head {
+        axum::body::Body::empty()
+    } else if let Some(gz) = cached.gzip.as_ref().filter(|_| use_gzip) {
+        axum::body::Body::from(gz.clone())
     } else {
-        request.method().to_string()
+        axum::body::Body::from(cached.body.clone())
     };
-    let path = request.uri().path().to_string();
-    let query = request.uri().query().unwrap_or("").to_string();
-    let request_ip = request
-        .extensions()
-        .get::<axum::extract::ConnectInfo<SocketAddr>>()
-        .map(|peer| peer.0.ip().to_string());
-    let user_agent = request
-        .headers()
-        .get("user-agent")
-        .map(|v| v.as_bytes().to_vec());
-    let http_referer = request
-        .headers()
-        .get("referer")
-        .map(|v| v.as_bytes().to_vec());
-    let http_accept_encoding = request
-        .headers()
-        .get("accept-encoding")
-        .map(|v| v.as_bytes().to_vec());
-    let request_host = request
-        .headers()
-        .get("host")
-        .map(|value| value.as_bytes().to_vec())
-        .unwrap_or_default();
-    let request_uri = request
-        .uri()
-        .path_and_query()
-        .map_or_else(|| path.clone(), |p| p.as_str().to_string());
-    let http_origin = request
-        .headers()
-        .get("origin")
-        .map(|value| value.as_bytes().to_vec());
-    let asset_etag = request
-        .headers()
-        .get("if-none-match")
-        .map(|v| v.as_bytes().to_vec());
-    let asset_range = request
-        .headers()
-        .get("range")
-        .map(|v| v.as_bytes().to_vec());
-    let method_override = request
-        .headers()
-        .get("x-http-method-override")
-        .map(|v| v.as_bytes().to_vec());
-    // PHP's cookie parser: `;`-separated pairs, URL-decoded values; the first
-    // occurrence of a name wins. Name mangling of `.`/space is not ported and
-    // such names are kept verbatim.
-    let mut cookies: Vec<(Vec<u8>, Vec<u8>)> = Vec::new();
-    for value in request.headers().get_all("cookie") {
-        for pair in value.as_bytes().split(|c| *c == b';') {
-            let pair = pair.trim_ascii();
-            let (name, value) = match pair.iter().position(|c| *c == b'=') {
-                Some(at) => (&pair[..at], &pair[at + 1..]),
-                None => (pair, &b""[..]),
-            };
-            let name = wprs_php::functions::urldecode(name.trim_ascii());
-            if !name.is_empty() && !cookies.iter().any(|(n, _)| *n == name) {
-                cookies.push((name, wprs_php::functions::urldecode(value)));
+    let mut response = axum::response::Response::new(body);
+    *response.status_mut() = prebuilt.status;
+    let header_list = if use_gzip {
+        prebuilt
+            .gzip_headers
+            .as_deref()
+            .unwrap_or(&prebuilt.raw_headers)
+    } else {
+        &prebuilt.raw_headers
+    };
+    let headers_mut = response.headers_mut();
+    headers_mut.reserve(header_list.len() + usize::from(include_sql_zero));
+    for (name, value) in header_list {
+        headers_mut.append(name.clone(), value.clone());
+    }
+    if include_sql_zero {
+        headers_mut.insert(
+            axum::http::HeaderName::from_static("x-wprs-sql-count"),
+            axum::http::HeaderValue::from_static("0"),
+        );
+    }
+    response
+}
+
+fn build_dynamic_response(
+    status: u16,
+    headers: Vec<(String, String)>,
+    body: bytes::Bytes,
+    head: bool,
+    client_gzip: bool,
+) -> axum::response::Response {
+    let can_compress = client_gzip
+        && !head
+        && !matches!(status, 100..=199 | 204 | 206 | 304)
+        && body.len() >= wprs_cache::page_cache::MIN_GZIP_BYTES;
+    let mut already_encoded = false;
+    let mut no_transform = false;
+    let mut compressible_ct = false;
+    if can_compress {
+        for (name, value) in &headers {
+            if name.eq_ignore_ascii_case("content-encoding") {
+                already_encoded = true;
+                break;
+            }
+            if name.eq_ignore_ascii_case("cache-control")
+                && value
+                    .as_bytes()
+                    .windows(12)
+                    .any(|w| w.eq_ignore_ascii_case(b"no-transform"))
+            {
+                no_transform = true;
+                break;
+            }
+            if name.eq_ignore_ascii_case("content-type")
+                && wprs_cache::page_cache::is_compressible_content_type(value)
+            {
+                compressible_ct = true;
             }
         }
     }
-    let wp_nonce = request
-        .headers()
-        .get("x-wp-nonce")
-        .map(|value| value.as_bytes().to_vec());
-    let authorization = request.headers().contains_key("authorization");
-    let accept = request
-        .headers()
-        .get("accept")
-        .map(|value| value.as_bytes().to_vec());
-    let ie = is_ie(user_agent.as_deref());
-    // vars.php::wp_is_mobile: client hint takes precedence over User-Agent.
-    let mobile = request.headers().get("sec-ch-ua-mobile").map_or_else(
+    let compressed = if can_compress && !already_encoded && !no_transform && compressible_ct {
+        wprs_cache::page_cache::gzip_compress_bytes(&body, flate2::Compression::fast())
+    } else {
+        None
+    };
+
+    if let Some(gz) = compressed {
+        let gz_len = gz.len();
+        let mut response = axum::response::Response::new(axum::body::Body::from(gz));
+        *response.status_mut() = StatusCode::from_u16(status).unwrap_or(StatusCode::OK);
+        let headers_mut = response.headers_mut();
+        headers_mut.reserve(headers.len() + 3);
+        let mut has_vary_ae = false;
+        let mut saw_vary = false;
+        for (name, value) in headers {
+            if name.eq_ignore_ascii_case("content-length") {
+                continue;
+            }
+            if let (Ok(hname), Ok(hval)) = (
+                axum::http::HeaderName::from_bytes(name.as_bytes()),
+                axum::http::HeaderValue::from_str(&value),
+            ) {
+                if hname == axum::http::header::VARY {
+                    saw_vary = true;
+                    if vary_contains_accept_encoding(&value) {
+                        has_vary_ae = true;
+                    }
+                }
+                headers_mut.append(hname, hval);
+            }
+        }
+        if !has_vary_ae {
+            if saw_vary {
+                if let Some(existing) = headers_mut.get(axum::http::header::VARY)
+                    && let Ok(text) = existing.to_str()
+                    && let Ok(merged) =
+                        axum::http::HeaderValue::from_str(&format!("{text}, Accept-Encoding"))
+                {
+                    headers_mut.insert(axum::http::header::VARY, merged);
+                } else {
+                    headers_mut.append(
+                        axum::http::header::VARY,
+                        axum::http::HeaderValue::from_static("Accept-Encoding"),
+                    );
+                }
+            } else {
+                headers_mut.insert(
+                    axum::http::header::VARY,
+                    axum::http::HeaderValue::from_static("Accept-Encoding"),
+                );
+            }
+        }
+        headers_mut.insert(
+            axum::http::header::CONTENT_ENCODING,
+            axum::http::HeaderValue::from_static("gzip"),
+        );
+        headers_mut.insert(
+            axum::http::header::CONTENT_LENGTH,
+            axum::http::HeaderValue::from(gz_len),
+        );
+        return response;
+    }
+
+    let mut response = axum::response::Response::new(if head {
+        axum::body::Body::empty()
+    } else {
+        axum::body::Body::from(body)
+    });
+    *response.status_mut() = StatusCode::from_u16(status).unwrap_or(StatusCode::OK);
+    let headers_mut = response.headers_mut();
+    headers_mut.reserve(headers.len());
+    for (name, value) in headers {
+        if let (Ok(name), Ok(value)) = (
+            axum::http::HeaderName::from_bytes(name.as_bytes()),
+            axum::http::HeaderValue::from_str(&value),
+        ) {
+            headers_mut.append(name, value);
+        }
+    }
+    response
+}
+
+fn has_uncacheable_cookie_headers(headers: &axum::http::HeaderMap) -> bool {
+    for value in headers.get_all(axum::http::header::COOKIE) {
+        for pair in value.as_bytes().split(|c| *c == b';') {
+            let pair = pair.trim_ascii();
+            let raw_name = match pair.iter().position(|c| *c == b'=') {
+                Some(at) => pair[..at].trim_ascii(),
+                None => pair,
+            };
+            if raw_name.is_empty() {
+                continue;
+            }
+            if raw_name.contains(&b'%') || raw_name.contains(&b'+') {
+                let decoded = wprs_php::functions::urldecode(raw_name);
+                if wprs_cache::page_cache::is_uncacheable_cookie_name(&decoded) {
+                    return true;
+                }
+            } else if wprs_cache::page_cache::is_uncacheable_cookie_name(raw_name) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+fn is_mobile_request(headers: &axum::http::HeaderMap, user_agent: Option<&[u8]>) -> bool {
+    headers.get("sec-ch-ua-mobile").map_or_else(
         || {
-            user_agent.as_ref().is_some_and(|ua| {
+            user_agent.is_some_and(|ua| {
                 [
-                    "Mobile",
-                    "Android",
-                    "Silk/",
-                    "Kindle",
-                    "BlackBerry",
-                    "Opera Mini",
-                    "Opera Mobi",
+                    b"Mobile".as_slice(),
+                    b"Android",
+                    b"Silk/",
+                    b"Kindle",
+                    b"BlackBerry",
+                    b"Opera Mini",
+                    b"Opera Mobi",
                 ]
                 .iter()
-                .any(|s| ua.windows(s.len()).any(|w| w == s.as_bytes()))
+                .any(|s| ua.windows(s.len()).any(|w| w == *s))
             })
         },
         |hint| hint.as_bytes() == b"?1",
-    );
-    let request_headers: Vec<(String, Vec<u8>)> = [
-        "content-disposition",
-        "content-md5",
-        "authorization",
-        "if-none-match",
-        "if-modified-since",
-        "x-forwarded-proto",
-    ]
-    .iter()
-    .filter_map(|name| {
-        request
-            .headers()
-            .get(*name)
-            .map(|value| (name.to_string(), value.as_bytes().to_vec()))
-    })
-    .collect();
-    let content_type = request
-        .headers()
-        .get("content-type")
-        .map(|value| value.as_bytes().to_vec());
+    )
+}
 
-    // Opt-in strictly coherent anonymous full-page micro-cache fast path:
-    // serves cacheable GET/HEAD hits directly on the async edge without
-    // spawning onto rayon workers or checking out a MySQL connection.
+#[inline]
+fn subdirectory_multisite_asset_tail<'a>(boot: &Boot, raw_path: &'a str) -> Option<&'a str> {
+    if !boot.multisite.enabled || boot.multisite.subdomain_install {
+        return None;
+    }
+    let rest = raw_path.strip_prefix('/')?;
+    let slash = rest.find('/')?;
+    let tail = &rest[slash + 1..];
+    if tail.starts_with("wp-includes/")
+        || tail.starts_with("wp-admin/")
+        || tail.starts_with("wp-content/")
+    {
+        Some(&raw_path[1 + slash..])
+    } else {
+        None
+    }
+}
+
+async fn entry_point(boot: &Arc<Boot>, request: Request) -> impl IntoResponse {
+    // Borrow request metadata first so static asset and PageCache hits return
+    // directly on the Tokio async edge with near-zero heap allocations.
+    let raw_method = request.method().as_str();
+    let head = request.method() == axum::http::Method::HEAD;
+    let raw_path = request.uri().path();
+    let raw_query = request.uri().query().unwrap_or("");
+    let headers = request.headers();
+    let client_gzip = boot.server_limits.compression
+        && wprs_cache::page_cache::accepts_gzip(
+            headers
+                .get(axum::http::header::ACCEPT_ENCODING)
+                .map(|v| v.as_bytes()),
+        );
+    let if_none_match = headers
+        .get(axum::http::header::IF_NONE_MATCH)
+        .map(|v| v.as_bytes());
+    let range = headers.get(axum::http::header::RANGE).map(|v| v.as_bytes());
+
+    // Fast path 1: Warm static assets and combined load-scripts.php /
+    // load-styles.php bundles served zero-copy directly on the Tokio edge.
+    if assets::is_asset_candidate(raw_path)
+        && let Some(response) = boot.asset_cache.try_serve_edge(
+            raw_method,
+            raw_path,
+            raw_query,
+            if_none_match,
+            range,
+            client_gzip,
+        )
+    {
+        return response;
+    }
+    if let Some(stripped_asset_path) = subdirectory_multisite_asset_tail(boot, raw_path)
+        && assets::is_asset_candidate(stripped_asset_path)
+        && let Some(response) = boot.asset_cache.try_serve_edge(
+            raw_method,
+            stripped_asset_path,
+            raw_query,
+            if_none_match,
+            range,
+            client_gzip,
+        )
+    {
+        return response;
+    }
+
+    let user_agent_ref = headers
+        .get(axum::http::header::USER_AGENT)
+        .map(|v| v.as_bytes());
+    let ie = is_ie(user_agent_ref);
+    let mobile = is_mobile_request(headers, user_agent_ref);
+    let authorization = headers.contains_key(axum::http::header::AUTHORIZATION);
+    let has_wp_nonce = headers.contains_key("x-wp-nonce");
+    let has_method_override = headers.contains_key("x-http-method-override");
+
+    // Fast path 2: Opt-in strictly coherent anonymous full-page micro-cache
+    // served zero-copy directly on the async edge without spawning onto Rayon
+    // or checking out a MySQL connection.
     let setup_pending = boot.setup.as_ref().is_some_and(install::Setup::pending);
     let mut page_cache_slot: Option<(wprs_cache::PageCacheKey, u64)> = None;
     if !setup_pending && let Some(page_cache) = &boot.page_cache {
-        if wprs_cache::page_cache::is_request_cacheable(
-            &method,
-            &path,
-            &query,
-            &cookies,
+        if wprs_cache::page_cache::is_request_cacheable_parts(
+            raw_method,
+            raw_path,
+            raw_query,
+            has_uncacheable_cookie_headers(headers),
             authorization,
-            wp_nonce.is_some(),
-            method_override.is_some(),
+            has_wp_nonce,
+            has_method_override,
         ) {
-            let key = wprs_cache::PageCacheKey {
-                host: String::from_utf8_lossy(&request_host).to_ascii_lowercase(),
-                path: path.clone(),
-                query: query.clone(),
+            let host_bytes = headers
+                .get(axum::http::header::HOST)
+                .map_or(&b""[..], |v| v.as_bytes());
+            let host_cow = String::from_utf8_lossy(host_bytes);
+            let origin_ref = headers
+                .get(axum::http::header::ORIGIN)
+                .map_or(&b""[..], |v| v.as_bytes());
+            let accept_ref = headers
+                .get(axum::http::header::ACCEPT)
+                .map_or(&b""[..], |v| v.as_bytes());
+            let key_ref = wprs_cache::PageCacheKeyRef {
+                host: host_cow.as_ref(),
+                path: raw_path,
+                query: raw_query,
                 mobile,
                 ie,
-                origin: http_origin.clone().unwrap_or_default(),
-                accept: accept.clone().unwrap_or_default(),
+                origin: origin_ref,
+                accept: accept_ref,
             };
-            match page_cache.lookup(&key, asset_etag.as_deref()) {
+            match page_cache.lookup_ref(&key_ref, if_none_match) {
                 wprs_cache::PageCacheLookup::Hit(cached) => {
-                    let body = if head {
-                        axum::body::Body::empty()
-                    } else {
-                        axum::body::Body::from(axum::body::Bytes::from_owner(Arc::clone(
-                            &cached.body,
-                        )))
-                    };
-                    let mut response = axum::response::Response::new(body);
-                    *response.status_mut() =
-                        StatusCode::from_u16(cached.status).unwrap_or(StatusCode::OK);
-                    for (name, value) in cached.headers.iter() {
-                        if let (Ok(name), Ok(value)) = (
-                            axum::http::HeaderName::from_bytes(name.as_bytes()),
-                            axum::http::HeaderValue::from_str(value),
-                        ) {
-                            response.headers_mut().append(name, value);
-                        }
-                    }
-                    if sql_debug_mode() != SqlDebugMode::Off {
-                        response.headers_mut().insert(
-                            axum::http::HeaderName::from_static("x-wprs-sql-count"),
-                            axum::http::HeaderValue::from_static("0"),
-                        );
-                    }
-                    return response;
+                    return build_cached_page_response(
+                        &cached,
+                        head,
+                        client_gzip,
+                        sql_debug_mode() != SqlDebugMode::Off,
+                    );
                 }
                 wprs_cache::PageCacheLookup::NotModified { etag, headers } => {
                     let mut response = axum::response::Response::new(axum::body::Body::empty());
@@ -1305,13 +1538,93 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
                     return response;
                 }
                 wprs_cache::PageCacheLookup::Miss => {
-                    page_cache_slot = Some((key, page_cache.current_epoch()));
+                    page_cache_slot = Some((key_ref.to_owned_key(), page_cache.current_epoch()));
                 }
             }
         } else {
             page_cache.record_bypass();
         }
     }
+
+    // Slow path: materialize owned request fields and dispatch to the blocking worker pool.
+    // HEAD runs as GET for WordPress controllers and sends headers only:
+    // template-loader.php exits on HEAD (exit_on_http_head) and the REST server
+    // matches HEAD to GET routes and drops the body.
+    let method = if head {
+        "GET".to_string()
+    } else {
+        raw_method.to_string()
+    };
+    let path = raw_path.to_string();
+    let query = raw_query.to_string();
+    let request_ip = request
+        .extensions()
+        .get::<axum::extract::ConnectInfo<SocketAddr>>()
+        .map(|peer| peer.0.ip().to_string());
+    let user_agent = user_agent_ref.map(<[u8]>::to_vec);
+    let http_referer = headers
+        .get(axum::http::header::REFERER)
+        .map(|v| v.as_bytes().to_vec());
+    let http_accept_encoding = headers
+        .get(axum::http::header::ACCEPT_ENCODING)
+        .map(|v| v.as_bytes().to_vec());
+    let request_host = headers
+        .get(axum::http::header::HOST)
+        .map(|value| value.as_bytes().to_vec())
+        .unwrap_or_default();
+    let request_uri = request
+        .uri()
+        .path_and_query()
+        .map_or_else(|| path.clone(), |p| p.as_str().to_string());
+    let http_origin = headers
+        .get(axum::http::header::ORIGIN)
+        .map(|value| value.as_bytes().to_vec());
+    let asset_etag = if_none_match.map(<[u8]>::to_vec);
+    let asset_range = range.map(<[u8]>::to_vec);
+    let method_override = headers
+        .get("x-http-method-override")
+        .map(|v| v.as_bytes().to_vec());
+    // PHP's cookie parser: `;`-separated pairs, URL-decoded values; the first
+    // occurrence of a name wins. Name mangling of `.`/space is not ported and
+    // such names are kept verbatim.
+    let mut cookies: Vec<(Vec<u8>, Vec<u8>)> = Vec::new();
+    for value in headers.get_all(axum::http::header::COOKIE) {
+        for pair in value.as_bytes().split(|c| *c == b';') {
+            let pair = pair.trim_ascii();
+            let (name, value) = match pair.iter().position(|c| *c == b'=') {
+                Some(at) => (&pair[..at], &pair[at + 1..]),
+                None => (pair, &b""[..]),
+            };
+            let name = wprs_php::functions::urldecode(name.trim_ascii());
+            if !name.is_empty() && !cookies.iter().any(|(n, _)| *n == name) {
+                cookies.push((name, wprs_php::functions::urldecode(value)));
+            }
+        }
+    }
+    let wp_nonce = headers
+        .get("x-wp-nonce")
+        .map(|value| value.as_bytes().to_vec());
+    let accept = headers
+        .get(axum::http::header::ACCEPT)
+        .map(|value| value.as_bytes().to_vec());
+    let request_headers: Vec<(String, Vec<u8>)> = [
+        "content-disposition",
+        "content-md5",
+        "authorization",
+        "if-none-match",
+        "if-modified-since",
+        "x-forwarded-proto",
+    ]
+    .iter()
+    .filter_map(|name| {
+        headers
+            .get(*name)
+            .map(|value| (name.to_string(), value.as_bytes().to_vec()))
+    })
+    .collect();
+    let content_type = headers
+        .get(axum::http::header::CONTENT_TYPE)
+        .map(|value| value.as_bytes().to_vec());
 
     let max_body = boot.server_limits.max_body_bytes;
     let body = match axum::body::to_bytes(request.into_body(), max_body).await {
@@ -1321,7 +1634,7 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
     let request_timeout =
         std::time::Duration::from_secs(boot.server_limits.request_timeout_secs.max(1));
     let (sender, receiver) = tokio::sync::oneshot::channel();
-    let state = Arc::clone(&boot);
+    let state = Arc::clone(boot);
     boot.workers.spawn(move || {
         let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
             let not_implemented = |function: &str| {
@@ -1331,37 +1644,34 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
                 )
                     .into_response()
             };
-            if let Some(response) = assets::serve(
+            let asset_method = if head { "HEAD" } else { method.as_str() };
+            if let Some(response) = assets::serve_with_cache(
                 &state.asset_root,
-                &method,
+                Some(&state.asset_cache),
+                asset_method,
                 &path,
                 &query,
                 asset_etag.as_deref(),
                 asset_range.as_deref(),
+                client_gzip,
             ) {
                 return response;
             }
             // Subdirectory multisite static asset rewrite:
             // `^([_0-9a-zA-Z-]+/)?(wp-(content|admin|includes).*) -> /$2`
-            if state.multisite.enabled
-                && !state.multisite.subdomain_install
-                && let Some(rest) = path.strip_prefix('/')
-                && let Some((_, tail)) = rest.split_once('/')
-                && (tail.starts_with("wp-includes/")
-                    || tail.starts_with("wp-admin/")
-                    || tail.starts_with("wp-content/"))
-            {
-                let stripped_asset_path = format!("/{tail}");
-                if let Some(response) = assets::serve(
+            if let Some(stripped_asset_path) = subdirectory_multisite_asset_tail(&state, &path)
+                && let Some(response) = assets::serve_with_cache(
                     &state.asset_root,
-                    &method,
-                    &stripped_asset_path,
+                    Some(&state.asset_cache),
+                    asset_method,
+                    stripped_asset_path,
                     &query,
                     asset_etag.as_deref(),
                     asset_range.as_deref(),
-                ) {
-                    return response;
-                }
+                    client_gzip,
+                )
+            {
+                return response;
             }
             let connection = if state.shared_cache.is_some() && !setup_pending {
                 state.database.lazy_connection()
@@ -1525,44 +1835,32 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
             };
             let mut response = match routed {
                 Ok(Some(feed)) => {
+                    let body_bytes = bytes::Bytes::from(feed.body);
                     if let (Some(page_cache), Some((cache_key, expected_epoch))) =
                         (&state.page_cache, page_cache_slot)
+                        && wprs_cache::page_cache::is_response_cacheable(
+                            feed.status,
+                            &feed.headers,
+                            body_bytes.len(),
+                        )
+                        && page_cache.current_epoch() == expected_epoch
                         && let Some(cached) = page_cache.store(
                             cache_key,
                             feed.status,
                             feed.headers.clone(),
-                            feed.body.clone(),
+                            body_bytes.clone(),
                             expected_epoch,
                         )
                     {
-                        let mut response = axum::response::Response::new(axum::body::Body::from(
-                            axum::body::Bytes::from_owner(Arc::clone(&cached.body)),
-                        ));
-                        *response.status_mut() =
-                            StatusCode::from_u16(cached.status).unwrap_or(StatusCode::OK);
-                        for (name, value) in cached.headers.iter() {
-                            if let (Ok(name), Ok(value)) = (
-                                axum::http::HeaderName::from_bytes(name.as_bytes()),
-                                axum::http::HeaderValue::from_str(value),
-                            ) {
-                                response.headers_mut().append(name, value);
-                            }
-                        }
-                        response
+                        build_cached_page_response(&cached, head, client_gzip, false)
                     } else {
-                        let mut response =
-                            axum::response::Response::new(axum::body::Body::from(feed.body));
-                        *response.status_mut() =
-                            StatusCode::from_u16(feed.status).unwrap_or(StatusCode::OK);
-                        for (name, value) in feed.headers {
-                            if let (Ok(name), Ok(value)) = (
-                                axum::http::HeaderName::from_bytes(name.as_bytes()),
-                                axum::http::HeaderValue::from_str(&value),
-                            ) {
-                                response.headers_mut().append(name, value);
-                            }
-                        }
-                        response
+                        build_dynamic_response(
+                            feed.status,
+                            feed.headers,
+                            body_bytes,
+                            head,
+                            client_gzip,
+                        )
                     }
                 }
                 Ok(None) => not_implemented("dispatch_entry_point"),
@@ -1628,6 +1926,7 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
 /// until a configuration file exists.
 struct Front {
     boot: std::sync::RwLock<Option<Arc<Boot>>>,
+    boot_fast: std::sync::OnceLock<Arc<Boot>>,
     setup_config: Option<setup_config::SetupConfig>,
     started_at: std::time::Instant,
 }
@@ -1714,9 +2013,15 @@ async fn front_entry(
     State(front): State<Arc<Front>>,
     request: Request,
 ) -> axum::response::Response {
+    if let Some(boot) = front.boot_fast.get() {
+        return entry_point(boot, request).await.into_response();
+    }
     let boot = front.boot.read().expect("front lock").clone();
     match boot {
-        Some(boot) => entry_point(State(boot), request).await.into_response(),
+        Some(boot) => {
+            let _ = front.boot_fast.set(Arc::clone(&boot));
+            entry_point(&boot, request).await.into_response()
+        }
         None => setup_config::entry(front, request).await,
     }
 }
@@ -1964,6 +2269,7 @@ fn boot(
         mail: Arc::new(config.mail.clone()),
         multisite: config.multisite_config(),
         asset_root: asset_root.to_path_buf(),
+        asset_cache: Arc::new(assets::AssetCache::new(asset_root)),
         secrets,
         unported_login_constant,
         unported_write_constant: WRITE_CONSTANTS
@@ -2024,23 +2330,22 @@ fn is_ie(user_agent: Option<&[u8]>) -> Option<bool> {
     let Some(ua) = user_agent else {
         return Some(false);
     };
-    let has = |s: &str| ua.windows(s.len()).any(|w| w == s.as_bytes());
-    let lower = ua.to_ascii_lowercase();
-    let has_i = |s: &str| lower.windows(s.len()).any(|w| w == s.as_bytes());
+    let has = |s: &[u8]| ua.windows(s.len()).any(|w| w == s);
+    let has_i = |s: &[u8]| ua.windows(s.len()).any(|w| w.eq_ignore_ascii_case(s));
     Some(
-        if has("Lynx") || has("Edg") || has("Opera") || has("OPR/") {
+        if has(b"Lynx") || has(b"Edg") || has(b"Opera") || has(b"OPR/") {
             false
-        } else if has_i("chrome") {
-            if has_i("chromeframe") {
+        } else if has_i(b"chrome") {
+            if has_i(b"chromeframe") {
                 return None;
             }
             false
-        } else if has_i("safari") {
+        } else if has_i(b"safari") {
             false
-        } else if (has("MSIE") || has("Trident")) && has("Win") {
+        } else if (has(b"MSIE") || has(b"Trident")) && has(b"Win") {
             true
         } else {
-            has("MSIE") && has("Mac")
+            has(b"MSIE") && has(b"Mac")
         },
     )
 }
@@ -2054,12 +2359,14 @@ async fn serve(
     root: &std::path::Path,
     pid_file: Option<&std::path::Path>,
 ) -> Result<(), Box<dyn std::error::Error>> {
+    use axum::serve::ListenerExt as _;
     let asset_root = root.canonicalize()?;
     let _ = login::INSTALL_ROOT.set(asset_root.clone());
     // Without a configuration file, setup-config.php writes one and
     // the site boots from it (SPEC §4.5).
     let front = Arc::new(Front {
         boot: std::sync::RwLock::new(None),
+        boot_fast: std::sync::OnceLock::new(),
         setup_config: (!config.exists()).then(|| setup_config::SetupConfig {
             config_path: config.to_path_buf(),
             asset_root: asset_root.clone(),
@@ -2074,6 +2381,7 @@ async fn serve(
     } else {
         let boot = start(config, &asset_root, workers)
             .map_err(|error| -> Box<dyn std::error::Error> { error })?;
+        let _ = front.boot_fast.set(Arc::clone(&boot));
         *front.boot.write().expect("front lock") = Some(boot);
     }
     let app = Router::new()
@@ -2081,7 +2389,11 @@ async fn serve(
         .fallback(front_entry)
         .layer(DefaultBodyLimit::max(8 * 1024 * 1024))
         .with_state(front);
-    let listener = tokio::net::TcpListener::bind(listen).await?;
+    let listener = tokio::net::TcpListener::bind(listen)
+        .await?
+        .tap_io(|tcp_stream| {
+            let _ = tcp_stream.set_nodelay(true);
+        });
     let _pid_guard = match pid_file {
         Some(path) => Some(ops::PidFileGuard::create(path)?),
         None => None,

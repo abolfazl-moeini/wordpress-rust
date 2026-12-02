@@ -1,7 +1,42 @@
-//! Disk-backed public assets (SPEC §4.3). Only public file types within the
-//! shipped asset directories and uploads are eligible; sources stay private.
-use axum::{body::Body, http::StatusCode, response::Response};
-use std::{fs, path::Path};
+//! Disk-backed public assets (SPEC §4.3) with a bounded, concurrent in-memory
+//! zero-copy cache (`AssetCache`) for single assets and combined
+//! `load-scripts.php` / `load-styles.php` bundles. Only public file types
+//! within the shipped asset directories and uploads are eligible; sources stay
+//! private.
+
+use axum::{
+    body::Body,
+    http::{HeaderName, HeaderValue, StatusCode, header},
+    response::Response,
+};
+use bytes::Bytes;
+use flate2::Compression;
+use std::{
+    collections::HashMap,
+    fs,
+    hash::{Hash, Hasher},
+    path::{Path, PathBuf},
+    sync::{
+        Arc, RwLock,
+        atomic::{AtomicU64, AtomicUsize, Ordering},
+    },
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+};
+use wprs_cache::page_cache::{compute_etag, gzip_compress_bytes};
+
+const ASSET_SHARDS: usize = 16;
+const ASSET_SHARD_MASK: usize = ASSET_SHARDS - 1;
+/// Maximum size of a single asset stored in memory (4 MiB). Larger files are
+/// still served directly from disk without evicting cached hot assets.
+const MAX_CACHED_FILE_BYTES: usize = 4 * 1024 * 1024;
+/// Default maximum single-file entries in [`AssetCache`].
+const DEFAULT_MAX_FILE_ENTRIES: usize = 2048;
+/// Default maximum combined `load-scripts.php` / `load-styles.php` entries.
+const DEFAULT_MAX_COMBINED_ENTRIES: usize = 512;
+/// Default memory budget across cached single files + combined bundles (64 MiB).
+const DEFAULT_MAX_TOTAL_BYTES: usize = 64 * 1024 * 1024;
+/// Re-verify bundled file `(mtime, len)` stamps on combined endpoints after 1s.
+const COMBINED_REVALIDATE_INTERVAL: Duration = Duration::from_secs(1);
 
 fn mime(extension: &str) -> Option<&'static str> {
     Some(match extension {
@@ -32,7 +67,17 @@ fn mime(extension: &str) -> Option<&'static str> {
     })
 }
 
+fn is_compressible_extension(extension: &str) -> bool {
+    matches!(
+        extension,
+        "js" | "css" | "json" | "map" | "svg" | "txt" | "vtt"
+    )
+}
+
 fn decode(path: &str) -> Option<String> {
+    if !path.as_bytes().contains(&b'%') {
+        return Some(path.to_owned());
+    }
     let mut bytes = Vec::with_capacity(path.len());
     let mut input = path.as_bytes().iter().copied();
     while let Some(byte) = input.next() {
@@ -53,6 +98,19 @@ fn namespace(path: &str) -> bool {
         || ["/wp-admin/js/", "/wp-admin/css/", "/wp-admin/images/"]
             .iter()
             .any(|prefix| path.starts_with(prefix))
+}
+
+/// Fast prefix check used on the Tokio async edge to decide whether a request
+/// URI could be served by the static asset or `load-scripts`/`load-styles` layer.
+#[inline]
+pub fn is_asset_candidate(raw_path: &str) -> bool {
+    raw_path.starts_with("/wp-includes/")
+        || raw_path.starts_with("/wp-content/")
+        || raw_path.starts_with("/wp-admin/js/")
+        || raw_path.starts_with("/wp-admin/css/")
+        || raw_path.starts_with("/wp-admin/images/")
+        || raw_path == "/wp-admin/load-scripts.php"
+        || raw_path == "/wp-admin/load-styles.php"
 }
 
 fn public(path: &str) -> bool {
@@ -94,7 +152,507 @@ fn empty(status: StatusCode) -> Response {
     *response.status_mut() = status;
     response
         .headers_mut()
-        .insert("content-length", "0".parse().unwrap());
+        .insert(header::CONTENT_LENGTH, HeaderValue::from_static("0"));
+    response
+}
+
+fn cached_expires_header() -> HeaderValue {
+    static CACHE: RwLock<(u64, Option<HeaderValue>)> = RwLock::new((0, None));
+    let now_secs = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
+    if let Ok(guard) = CACHE.read()
+        && guard.0 == now_secs
+        && let Some(val) = &guard.1
+    {
+        return val.clone();
+    }
+    let expires = UNIX_EPOCH + Duration::from_secs(now_secs + 31_536_000);
+    let formatted: HeaderValue = httpdate::fmt_http_date(expires).parse().unwrap();
+    if let Ok(mut guard) = CACHE.write() {
+        *guard = (now_secs, Some(formatted.clone()));
+    }
+    formatted
+}
+
+#[derive(Clone)]
+struct CachedFileEntry {
+    mtime: Option<SystemTime>,
+    len: u64,
+    content_type: HeaderValue,
+    content_length: HeaderValue,
+    body: Bytes,
+    gzip: Option<Bytes>,
+    gzip_length: Option<HeaderValue>,
+    #[allow(dead_code)]
+    etag: Arc<str>,
+    seq: u64,
+    byte_size: usize,
+}
+
+type FileStamp = (PathBuf, Option<SystemTime>, u64);
+
+#[derive(Clone)]
+struct CachedCombinedEntry {
+    etag: Arc<str>,
+    etag_header: HeaderValue,
+    content_type: HeaderValue,
+    body: Bytes,
+    content_length: HeaderValue,
+    gzip: Option<Bytes>,
+    gzip_length: Option<HeaderValue>,
+    file_stamps: Arc<Vec<FileStamp>>,
+    validated_at: Instant,
+    seq: u64,
+    byte_size: usize,
+}
+
+#[repr(align(64))]
+struct FileShard {
+    entries: RwLock<HashMap<PathBuf, CachedFileEntry>>,
+}
+
+impl Default for FileShard {
+    fn default() -> Self {
+        Self {
+            entries: RwLock::new(HashMap::new()),
+        }
+    }
+}
+
+type CombinedKey = (PathBuf, bool, String);
+
+/// Bounded, concurrent in-memory cache for public static files and combined
+/// `load-scripts.php` / `load-styles.php` bundles.
+pub struct AssetCache {
+    uploads_root: PathBuf,
+    static_root: PathBuf,
+    file_shards: [FileShard; ASSET_SHARDS],
+    combined: RwLock<HashMap<CombinedKey, CachedCombinedEntry>>,
+    max_file_entries: usize,
+    max_combined_entries: usize,
+    max_total_bytes: usize,
+    file_count: AtomicUsize,
+    combined_count: AtomicUsize,
+    total_bytes: AtomicUsize,
+    evict_cursor: AtomicUsize,
+    seq: AtomicU64,
+}
+
+fn shard_for_path(path: &Path) -> usize {
+    struct Fnv(u64);
+    impl Hasher for Fnv {
+        fn finish(&self) -> u64 {
+            let mut x = self.0;
+            x ^= x >> 33;
+            x = x.wrapping_mul(0xff51_afd7_ed55_8ccd);
+            x ^= x >> 33;
+            x
+        }
+        fn write(&mut self, bytes: &[u8]) {
+            for &b in bytes {
+                self.0 ^= u64::from(b);
+                self.0 = self.0.wrapping_mul(0x0000_0100_0000_01b3);
+            }
+        }
+    }
+    let mut h = Fnv(0xcbf2_9ce4_8422_2325);
+    path.hash(&mut h);
+    (h.finish() as usize) & ASSET_SHARD_MASK
+}
+
+impl AssetCache {
+    pub fn new(root: &Path) -> Self {
+        let uploads_root = root.to_path_buf();
+        let static_root =
+            if !root.join("wp-includes").is_dir() && root.join("assets/wp-includes").is_dir() {
+                root.join("assets")
+            } else {
+                root.to_path_buf()
+            };
+        Self {
+            uploads_root,
+            static_root,
+            file_shards: std::array::from_fn(|_| FileShard::default()),
+            combined: RwLock::new(HashMap::new()),
+            max_file_entries: DEFAULT_MAX_FILE_ENTRIES,
+            max_combined_entries: DEFAULT_MAX_COMBINED_ENTRIES,
+            max_total_bytes: DEFAULT_MAX_TOTAL_BYTES,
+            file_count: AtomicUsize::new(0),
+            combined_count: AtomicUsize::new(0),
+            total_bytes: AtomicUsize::new(0),
+            evict_cursor: AtomicUsize::new(0),
+            seq: AtomicU64::new(0),
+        }
+    }
+
+    #[inline]
+    fn resolve_root_for(&self, path: &str) -> &Path {
+        if path.starts_with("/wp-content/uploads/") {
+            &self.uploads_root
+        } else {
+            &self.static_root
+        }
+    }
+
+    #[inline]
+    fn next_seq(&self) -> u64 {
+        self.seq.fetch_add(1, Ordering::Relaxed).wrapping_add(1)
+    }
+
+    fn sub_bytes(&self, amount: usize) {
+        if amount == 0 {
+            return;
+        }
+        let _ = self
+            .total_bytes
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |cur| {
+                Some(cur.saturating_sub(amount))
+            });
+    }
+
+    fn evict_files_if_needed(&self, incoming_bytes: usize) {
+        if self.file_count.load(Ordering::Relaxed) < self.max_file_entries
+            && self.total_bytes.load(Ordering::Relaxed) + incoming_bytes <= self.max_total_bytes
+        {
+            return;
+        }
+        let start = self.evict_cursor.fetch_add(1, Ordering::Relaxed) & ASSET_SHARD_MASK;
+        for step in 0..ASSET_SHARDS {
+            if self.file_count.load(Ordering::Relaxed) < self.max_file_entries
+                && self.total_bytes.load(Ordering::Relaxed) + incoming_bytes <= self.max_total_bytes
+            {
+                return;
+            }
+            let idx = (start + step) & ASSET_SHARD_MASK;
+            let mut guard = self.file_shards[idx]
+                .entries
+                .write()
+                .expect("asset shard lock");
+            if let Some(oldest_key) = guard
+                .iter()
+                .min_by_key(|(_, e)| e.seq)
+                .map(|(k, _)| k.clone())
+                && let Some(removed) = guard.remove(&oldest_key)
+            {
+                self.file_count.fetch_sub(1, Ordering::Relaxed);
+                self.sub_bytes(removed.byte_size);
+            }
+        }
+    }
+
+    fn evict_combined_if_needed(&self, incoming_bytes: usize) {
+        let mut guard = self.combined.write().expect("combined asset lock");
+        while !guard.is_empty()
+            && (guard.len() >= self.max_combined_entries
+                || self.total_bytes.load(Ordering::Relaxed) + incoming_bytes > self.max_total_bytes)
+        {
+            if let Some(oldest_key) = guard
+                .iter()
+                .min_by_key(|(_, e)| e.seq)
+                .map(|(k, _)| k.clone())
+                && let Some(removed) = guard.remove(&oldest_key)
+            {
+                self.combined_count.fetch_sub(1, Ordering::Relaxed);
+                self.sub_bytes(removed.byte_size);
+            } else {
+                break;
+            }
+        }
+    }
+
+    fn put_file(&self, key: PathBuf, entry: CachedFileEntry) {
+        if entry.byte_size > MAX_CACHED_FILE_BYTES {
+            return;
+        }
+        self.evict_files_if_needed(entry.byte_size);
+        let shard = &self.file_shards[shard_for_path(&key)];
+        let mut guard = shard.entries.write().expect("asset shard lock");
+        let new_bytes = entry.byte_size;
+        if let Some(prev) = guard.insert(key, entry) {
+            self.sub_bytes(prev.byte_size);
+        } else {
+            self.file_count.fetch_add(1, Ordering::Relaxed);
+        }
+        self.total_bytes.fetch_add(new_bytes, Ordering::Relaxed);
+    }
+
+    fn remove_file(&self, key: &Path) {
+        let shard = &self.file_shards[shard_for_path(key)];
+        let mut guard = shard.entries.write().expect("asset shard lock");
+        if let Some(removed) = guard.remove(key) {
+            self.file_count.fetch_sub(1, Ordering::Relaxed);
+            self.sub_bytes(removed.byte_size);
+        }
+    }
+
+    fn put_combined(&self, key: CombinedKey, entry: CachedCombinedEntry) {
+        if entry.byte_size > MAX_CACHED_FILE_BYTES {
+            return;
+        }
+        self.evict_combined_if_needed(entry.byte_size);
+        let mut guard = self.combined.write().expect("combined asset lock");
+        let new_bytes = entry.byte_size;
+        if let Some(prev) = guard.insert(key, entry) {
+            self.sub_bytes(prev.byte_size);
+        } else {
+            self.combined_count.fetch_add(1, Ordering::Relaxed);
+        }
+        self.total_bytes.fetch_add(new_bytes, Ordering::Relaxed);
+    }
+
+    /// Tokio async-edge fast path: answers warm static asset and combined
+    /// `load-scripts.php` / `load-styles.php` hits in memory without spawning
+    /// onto Rayon or reading file bodies from disk. Returns `None` on a cache
+    /// miss (or non-cached path) so the blocking worker handles disk I/O and
+    /// security checks.
+    pub fn try_serve_edge(
+        &self,
+        method: &str,
+        raw_path: &str,
+        query: &str,
+        if_none_match: Option<&[u8]>,
+        range: Option<&[u8]>,
+        client_gzip: bool,
+    ) -> Option<Response> {
+        if !is_asset_candidate(raw_path) {
+            return None;
+        }
+        let path = decode(raw_path)?;
+        if matches!(
+            path.as_str(),
+            "/wp-admin/load-scripts.php" | "/wp-admin/load-styles.php"
+        ) {
+            let styles = path == "/wp-admin/load-styles.php";
+            return self.try_serve_combined_cached(
+                &self.static_root,
+                styles,
+                method,
+                query,
+                if_none_match,
+                client_gzip,
+            );
+        }
+        if !public(&path)
+            || path.contains(['\\', '\0', ':'])
+            || path[1..]
+                .split('/')
+                .any(|part| part.is_empty() || part.starts_with('.'))
+        {
+            return None;
+        }
+        let relative = Path::new(&path[1..]);
+        let ext = relative.extension().and_then(|e| e.to_str())?;
+        mime(&ext.to_ascii_lowercase())?;
+
+        let file = self.resolve_root_for(&path).join(relative);
+        let shard = &self.file_shards[shard_for_path(&file)];
+        let cached = {
+            let guard = shard.entries.read().expect("asset shard lock");
+            guard.get(&file).cloned()
+        }?;
+
+        // Validate against live filesystem (mtime, len) and ensure the entry
+        // was not deleted or replaced by a symlink.
+        match fs::symlink_metadata(&file) {
+            Ok(meta)
+                if !meta.file_type().is_symlink()
+                    && meta.is_file()
+                    && meta.len() == cached.len
+                    && meta.modified().ok() == cached.mtime => {}
+            _ => {
+                self.remove_file(&file);
+                return None;
+            }
+        }
+
+        if !matches!(method, "GET" | "HEAD") {
+            let mut response = empty(StatusCode::METHOD_NOT_ALLOWED);
+            response
+                .headers_mut()
+                .insert(header::ALLOW, HeaderValue::from_static("GET, HEAD"));
+            return Some(response);
+        }
+        Some(build_file_response(&cached, method, range, client_gzip))
+    }
+
+    fn try_serve_combined_cached(
+        &self,
+        asset_root: &Path,
+        styles: bool,
+        method: &str,
+        query: &str,
+        if_none_match: Option<&[u8]>,
+        client_gzip: bool,
+    ) -> Option<Response> {
+        let key = (asset_root.to_path_buf(), styles, query.to_owned());
+        let entry = {
+            let guard = self.combined.read().expect("combined asset lock");
+            guard.get(&key).cloned()
+        }?;
+        if entry.validated_at.elapsed() >= COMBINED_REVALIDATE_INTERVAL {
+            let still_valid = entry.file_stamps.iter().all(|(path, mtime, len)| {
+                fs::symlink_metadata(path).is_ok_and(|m| {
+                    !m.file_type().is_symlink()
+                        && m.is_file()
+                        && m.len() == *len
+                        && m.modified().ok() == *mtime
+                })
+            });
+            if !still_valid {
+                let mut guard = self.combined.write().expect("combined asset lock");
+                if let Some(removed) = guard.remove(&key) {
+                    self.combined_count.fetch_sub(1, Ordering::Relaxed);
+                    self.sub_bytes(removed.byte_size);
+                }
+                return None;
+            }
+            if let Ok(mut guard) = self.combined.write()
+                && let Some(slot) = guard.get_mut(&key)
+            {
+                slot.validated_at = Instant::now();
+            }
+        }
+        Some(build_combined_response(
+            &entry,
+            method,
+            if_none_match,
+            client_gzip,
+        ))
+    }
+}
+
+fn build_file_response(
+    cached: &CachedFileEntry,
+    method: &str,
+    range: Option<&[u8]>,
+    client_gzip: bool,
+) -> Response {
+    let length = cached.body.len();
+    if let Some(range_header) = range {
+        match parse_byte_range(range_header, length) {
+            ParsedRange::Satisfiable(start, end) => {
+                let slice_len = end - start + 1;
+                let mut response = Response::new(if method == "HEAD" {
+                    Body::empty()
+                } else {
+                    Body::from(cached.body.slice(start..=end))
+                });
+                *response.status_mut() = StatusCode::PARTIAL_CONTENT;
+                let headers = response.headers_mut();
+                headers.insert(header::CONTENT_TYPE, cached.content_type.clone());
+                headers.insert(header::CONTENT_LENGTH, slice_len.into());
+                headers.insert(
+                    header::CONTENT_RANGE,
+                    format!("bytes {start}-{end}/{length}").parse().unwrap(),
+                );
+                headers.insert(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"));
+                headers.insert(
+                    HeaderName::from_static("x-content-type-options"),
+                    HeaderValue::from_static("nosniff"),
+                );
+                return response;
+            }
+            ParsedRange::Unsatisfiable => {
+                let mut response = empty(StatusCode::RANGE_NOT_SATISFIABLE);
+                let headers = response.headers_mut();
+                headers.insert(
+                    header::CONTENT_RANGE,
+                    format!("bytes */{length}").parse().unwrap(),
+                );
+                headers.insert(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"));
+                return response;
+            }
+            ParsedRange::Ignore => {}
+        }
+    }
+    if client_gzip && let (Some(gz), Some(gz_len)) = (&cached.gzip, &cached.gzip_length) {
+        let mut response = Response::new(if method == "HEAD" {
+            Body::empty()
+        } else {
+            Body::from(gz.clone())
+        });
+        let headers = response.headers_mut();
+        headers.insert(header::CONTENT_TYPE, cached.content_type.clone());
+        headers.insert(header::CONTENT_LENGTH, gz_len.clone());
+        headers.insert(header::CONTENT_ENCODING, HeaderValue::from_static("gzip"));
+        headers.insert(header::VARY, HeaderValue::from_static("Accept-Encoding"));
+        headers.insert(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"));
+        headers.insert(
+            HeaderName::from_static("x-content-type-options"),
+            HeaderValue::from_static("nosniff"),
+        );
+        return response;
+    }
+    let mut response = Response::new(if method == "HEAD" {
+        Body::empty()
+    } else {
+        Body::from(cached.body.clone())
+    });
+    let headers = response.headers_mut();
+    headers.insert(header::CONTENT_TYPE, cached.content_type.clone());
+    headers.insert(header::CONTENT_LENGTH, cached.content_length.clone());
+    headers.insert(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"));
+    headers.insert(
+        HeaderName::from_static("x-content-type-options"),
+        HeaderValue::from_static("nosniff"),
+    );
+    response
+}
+
+fn if_none_match_stripslashes_matches(if_none_match: &[u8], etag: &str) -> bool {
+    // stripslashes() in load-*.php, including escaped ETag quotes.
+    let mut header = if_none_match.iter().copied();
+    let mut plain = Vec::with_capacity(if_none_match.len());
+    while let Some(byte) = header.next() {
+        if byte == b'\\' {
+            if let Some(next) = header.next() {
+                plain.push(if next == b'0' { 0 } else { next });
+            }
+        } else {
+            plain.push(byte);
+        }
+    }
+    plain == etag.as_bytes()
+}
+
+fn build_combined_response(
+    entry: &CachedCombinedEntry,
+    method: &str,
+    if_none_match: Option<&[u8]>,
+    client_gzip: bool,
+) -> Response {
+    if let Some(header_val) = if_none_match
+        && if_none_match_stripslashes_matches(header_val, &entry.etag)
+    {
+        let mut response = Response::new(Body::empty());
+        *response.status_mut() = StatusCode::NOT_MODIFIED;
+        return response;
+    }
+    let use_gzip = client_gzip && entry.gzip.is_some();
+    let body = if method == "HEAD" {
+        Body::empty()
+    } else if let Some(gz) = entry.gzip.as_ref().filter(|_| use_gzip) {
+        Body::from(gz.clone())
+    } else {
+        Body::from(entry.body.clone())
+    };
+    let mut response = Response::new(body);
+    let headers = response.headers_mut();
+    headers.insert(header::CONTENT_TYPE, entry.content_type.clone());
+    headers.insert(header::ETAG, entry.etag_header.clone());
+    headers.insert(
+        header::CACHE_CONTROL,
+        HeaderValue::from_static("public, max-age=31536000"),
+    );
+    headers.insert(header::EXPIRES, cached_expires_header());
+    if use_gzip && let Some(gz_len) = &entry.gzip_length {
+        headers.insert(header::CONTENT_ENCODING, HeaderValue::from_static("gzip"));
+        headers.insert(header::VARY, HeaderValue::from_static("Accept-Encoding"));
+        headers.insert(header::CONTENT_LENGTH, gz_len.clone());
+    } else {
+        headers.insert(header::CONTENT_LENGTH, entry.content_length.clone());
+    }
     response
 }
 
@@ -177,7 +735,7 @@ fn parse_byte_range(header: &[u8], total: usize) -> ParsedRange {
     ParsedRange::Satisfiable(start, end.min(total - 1))
 }
 
-fn resolve_asset_root(root: &Path, path: &str) -> std::path::PathBuf {
+fn resolve_asset_root(root: &Path, path: &str) -> PathBuf {
     if path.starts_with("/wp-content/uploads/") {
         return root.to_path_buf();
     }
@@ -197,6 +755,23 @@ pub fn serve(
     etag: Option<&[u8]>,
     range: Option<&[u8]>,
 ) -> Option<Response> {
+    serve_with_cache(root, None, method, raw_path, query, etag, range, false)
+}
+
+/// Full blocking static asset + `load-scripts.php`/`load-styles.php` handler
+/// that populates `cache` (when supplied) and supports gzip encoding when
+/// `client_gzip` is `true`.
+#[allow(clippy::too_many_arguments)]
+pub fn serve_with_cache(
+    root: &Path,
+    cache: Option<&AssetCache>,
+    method: &str,
+    raw_path: &str,
+    query: &str,
+    etag: Option<&[u8]>,
+    range: Option<&[u8]>,
+    client_gzip: bool,
+) -> Option<Response> {
     let path = match decode(raw_path) {
         Some(path) => path,
         None if namespace(raw_path) => return Some(empty(StatusCode::NOT_FOUND)),
@@ -206,8 +781,19 @@ pub fn serve(
         path.as_str(),
         "/wp-admin/load-scripts.php" | "/wp-admin/load-styles.php"
     ) {
-        let asset_root = resolve_asset_root(root, &path);
-        return Some(combined(&asset_root, method, &path, query, etag));
+        let asset_root = match cache {
+            Some(c) => c.static_root.clone(),
+            None => resolve_asset_root(root, &path),
+        };
+        return Some(combined(
+            &asset_root,
+            cache,
+            method,
+            &path,
+            query,
+            etag,
+            client_gzip,
+        ));
     }
     if !namespace(&path) {
         return None;
@@ -226,100 +812,91 @@ pub fn serve(
     if path[1..].split('/').any(|part| part.starts_with('.')) {
         return None;
     }
-    let mut file = resolve_asset_root(root, &path);
+    let mut file = match cache {
+        Some(c) => c.resolve_root_for(&path).to_path_buf(),
+        None => resolve_asset_root(root, &path),
+    };
+    let mut final_meta = None;
     for component in relative.components() {
         file.push(component);
         match fs::symlink_metadata(&file) {
-            Ok(metadata) if !metadata.file_type().is_symlink() => (),
+            Ok(metadata) if !metadata.file_type().is_symlink() => final_meta = Some(metadata),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => return None,
             _ => return denied(),
         }
     }
-    if !file.is_file() {
-        return if file.is_dir() { None } else { denied() };
+    let meta = final_meta?;
+    if !meta.is_file() {
+        return if meta.is_dir() { None } else { denied() };
     }
     if !public(&path) {
         return denied();
     }
-    let content_type = match relative
+    let ext_lower = match relative
         .extension()
         .and_then(|extension| extension.to_str())
-        .and_then(|extension| mime(&extension.to_ascii_lowercase()))
     {
-        Some(content_type) => content_type,
+        Some(ext) => ext.to_ascii_lowercase(),
         None => return denied(),
+    };
+    let Some(content_type_str) = mime(&ext_lower) else {
+        return denied();
     };
     if !matches!(method, "GET" | "HEAD") {
         let mut response = empty(StatusCode::METHOD_NOT_ALLOWED);
         response
             .headers_mut()
-            .insert("allow", "GET, HEAD".parse().unwrap());
+            .insert(header::ALLOW, HeaderValue::from_static("GET, HEAD"));
         return Some(response);
     }
-    let bytes = match fs::read(&file) {
+    let mtime = meta.modified().ok();
+    let len = meta.len();
+
+    // Check cache before reading from disk in case another worker populated it.
+    if let Some(asset_cache) = cache {
+        let shard = &asset_cache.file_shards[shard_for_path(&file)];
+        if let Some(cached) = shard
+            .entries
+            .read()
+            .expect("asset shard lock")
+            .get(&file)
+            .filter(|e| e.len == len && e.mtime == mtime)
+            .cloned()
+        {
+            return Some(build_file_response(&cached, method, range, client_gzip));
+        }
+    }
+
+    let raw_bytes = match fs::read(&file) {
         Ok(bytes) => bytes,
         Err(_) => return denied(),
     };
-    let length = bytes.len();
-    if let Some(range_header) = range {
-        match parse_byte_range(range_header, length) {
-            ParsedRange::Satisfiable(start, end) => {
-                let slice_len = end - start + 1;
-                let mut response = Response::new(if method == "HEAD" {
-                    Body::empty()
-                } else {
-                    Body::from(bytes[start..=end].to_vec())
-                });
-                *response.status_mut() = StatusCode::PARTIAL_CONTENT;
-                response
-                    .headers_mut()
-                    .insert("content-type", content_type.parse().unwrap());
-                response
-                    .headers_mut()
-                    .insert("content-length", slice_len.into());
-                response.headers_mut().insert(
-                    "content-range",
-                    format!("bytes {start}-{end}/{length}").parse().unwrap(),
-                );
-                response
-                    .headers_mut()
-                    .insert("accept-ranges", "bytes".parse().unwrap());
-                response
-                    .headers_mut()
-                    .insert("x-content-type-options", "nosniff".parse().unwrap());
-                return Some(response);
-            }
-            ParsedRange::Unsatisfiable => {
-                let mut response = empty(StatusCode::RANGE_NOT_SATISFIABLE);
-                response.headers_mut().insert(
-                    "content-range",
-                    format!("bytes */{length}").parse().unwrap(),
-                );
-                response
-                    .headers_mut()
-                    .insert("accept-ranges", "bytes".parse().unwrap());
-                return Some(response);
-            }
-            ParsedRange::Ignore => {}
-        }
-    }
-    let mut response = Response::new(if method == "HEAD" {
-        Body::empty()
+    let body = Bytes::from(raw_bytes);
+    let content_type: HeaderValue = content_type_str.parse().unwrap();
+    let content_length: HeaderValue = body.len().into();
+    let gzip = if is_compressible_extension(&ext_lower) {
+        gzip_compress_bytes(&body, Compression::new(5))
     } else {
-        Body::from(bytes)
-    });
-    response
-        .headers_mut()
-        .insert("content-type", content_type.parse().unwrap());
-    response
-        .headers_mut()
-        .insert("content-length", length.into());
-    response
-        .headers_mut()
-        .insert("accept-ranges", "bytes".parse().unwrap());
-    response
-        .headers_mut()
-        .insert("x-content-type-options", "nosniff".parse().unwrap());
+        None
+    };
+    let gzip_length = gzip.as_ref().map(|g| g.len().into());
+    let byte_size = body.len() + gzip.as_ref().map_or(0, Bytes::len);
+    let entry = CachedFileEntry {
+        mtime,
+        len,
+        content_type,
+        content_length,
+        etag: Arc::from(compute_etag(200, &body)),
+        body,
+        gzip,
+        gzip_length,
+        seq: cache.map_or(0, AssetCache::next_seq),
+        byte_size,
+    };
+    let response = build_file_response(&entry, method, range, client_gzip);
+    if let Some(asset_cache) = cache {
+        asset_cache.put_file(file, entry);
+    }
     Some(response)
 }
 
@@ -331,21 +908,25 @@ fn registry() -> &'static serde_json::Value {
     })
 }
 
-fn read_public(root: &Path, path: &str) -> Vec<u8> {
+fn read_public_with_stamp(root: &Path, path: &str) -> (Vec<u8>, Option<FileStamp>) {
     if !public(path) || path.contains(['\\', '\0', ':']) {
-        return Vec::new();
+        return (Vec::new(), None);
     }
     let mut file = root.to_path_buf();
     for part in path.trim_start_matches('/').split('/') {
         if part.is_empty() || part.starts_with('.') {
-            return Vec::new();
+            return (Vec::new(), None);
         }
         file.push(part);
         if !fs::symlink_metadata(&file).is_ok_and(|m| !m.file_type().is_symlink()) {
-            return Vec::new();
+            return (Vec::new(), None);
         }
     }
-    fs::read(file).unwrap_or_default()
+    let stamp = fs::symlink_metadata(&file)
+        .ok()
+        .filter(|m| !m.file_type().is_symlink() && m.is_file())
+        .map(|m| (file.clone(), m.modified().ok(), m.len()));
+    (fs::read(file).unwrap_or_default(), stamp)
 }
 
 fn replace_bytes(source: Vec<u8>, from: &[u8], to: &[u8]) -> Vec<u8> {
@@ -421,12 +1002,28 @@ fn loader_query(query: &str) -> (wprs_php::Value, bool) {
 
 fn combined(
     root: &Path,
+    cache: Option<&AssetCache>,
     method: &str,
     path: &str,
     query: &str,
     if_none_match: Option<&[u8]>,
+    client_gzip: bool,
 ) -> Response {
     use wprs_php::{Key, Value};
+    let styles = path == "/wp-admin/load-styles.php";
+    if let Some(asset_cache) = cache
+        && let Some(hit) = asset_cache.try_serve_combined_cached(
+            root,
+            styles,
+            method,
+            query,
+            if_none_match,
+            client_gzip,
+        )
+    {
+        return hit;
+    }
+
     let (load, rtl) = loader_query(query);
     let value = |value: &Value| match value {
         Value::String(text) => text.clone(),
@@ -467,7 +1064,6 @@ fn combined(
             handles.push(handle);
         }
     }
-    let styles = path == "/wp-admin/load-styles.php";
     let data = registry();
     let registered = &data[if styles { "styles" } else { "scripts" }];
     let version = data["version"].as_str().unwrap();
@@ -483,26 +1079,15 @@ fn combined(
         }
     }
     let etag = format!("W/\"{}\"", wprs_php::functions::md5_hex(seed.as_bytes()));
-    if let Some(header) = if_none_match {
-        // stripslashes() in load-*.php, including escaped ETag quotes.
-        let mut header = header.iter().copied();
-        let mut plain = Vec::new();
-        while let Some(byte) = header.next() {
-            if byte == b'\\' {
-                if let Some(next) = header.next() {
-                    plain.push(if next == b'0' { 0 } else { next });
-                }
-            } else {
-                plain.push(byte);
-            }
-        }
-        if plain == etag.as_bytes() {
-            let mut response = Response::new(Body::empty());
-            *response.status_mut() = StatusCode::NOT_MODIFIED;
-            return response;
-        }
+    if let Some(header_val) = if_none_match
+        && if_none_match_stripslashes_matches(header_val, &etag)
+    {
+        let mut response = Response::new(Body::empty());
+        *response.status_mut() = StatusCode::NOT_MODIFIED;
+        return response;
     }
     let mut out = Vec::new();
+    let mut file_stamps = Vec::new();
     for handle in handles {
         let Some(dependency) = registered.get(handle) else {
             continue;
@@ -525,7 +1110,10 @@ fn combined(
         } else {
             src.to_owned()
         };
-        let mut content = read_public(root, &filename);
+        let (mut content, stamp) = read_public_with_stamp(root, &filename);
+        if let Some(s) = stamp {
+            file_stamps.push(s);
+        }
         content.push(b'\n');
         if styles {
             if src.starts_with("/wp-includes/css/") {
@@ -538,28 +1126,34 @@ fn combined(
         }
         out.extend(content);
     }
-    let length = out.len();
-    let mut response = Response::new(if method == "HEAD" {
-        Body::empty()
+    let body = Bytes::from(out);
+    let content_length: HeaderValue = body.len().into();
+    let gzip = gzip_compress_bytes(&body, Compression::new(5));
+    let gzip_length = gzip.as_ref().map(|g| g.len().into());
+    let byte_size = body.len() + gzip.as_ref().map_or(0, Bytes::len);
+    let content_type = if styles {
+        HeaderValue::from_static("text/css; charset=UTF-8")
     } else {
-        Body::from(out)
-    });
-    let headers = response.headers_mut();
-    headers.insert(
-        "content-type",
-        if styles {
-            "text/css; charset=UTF-8"
-        } else {
-            "application/javascript; charset=UTF-8"
-        }
-        .parse()
-        .unwrap(),
-    );
-    headers.insert("etag", etag.parse().unwrap());
-    headers.insert("cache-control", "public, max-age=31536000".parse().unwrap());
-    let expires = std::time::SystemTime::now() + std::time::Duration::from_secs(31536000);
-    headers.insert("expires", httpdate::fmt_http_date(expires).parse().unwrap());
-    headers.insert("content-length", length.into());
+        HeaderValue::from_static("application/javascript; charset=UTF-8")
+    };
+    let etag_header: HeaderValue = etag.parse().unwrap();
+    let entry = CachedCombinedEntry {
+        etag: Arc::from(etag),
+        etag_header,
+        content_type,
+        body,
+        content_length,
+        gzip,
+        gzip_length,
+        file_stamps: Arc::new(file_stamps),
+        validated_at: Instant::now(),
+        seq: cache.map_or(0, AssetCache::next_seq),
+        byte_size,
+    };
+    let response = build_combined_response(&entry, method, None, client_gzip);
+    if let Some(asset_cache) = cache {
+        asset_cache.put_combined((root.to_path_buf(), styles, query.to_owned()), entry);
+    }
     response
 }
 
@@ -569,15 +1163,15 @@ mod tests {
     fn serve(root: &Path, method: &str, path: &str) -> Option<Response> {
         super::serve(root, method, path, "", None, None)
     }
-    struct Site(std::path::PathBuf);
+    struct Site(PathBuf);
     impl Site {
         fn new() -> Self {
-            let nonce = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
+            let nonce = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
                 .unwrap()
                 .as_nanos();
-            static COUNTER: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-            let count = COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            static COUNTER: AtomicUsize = AtomicUsize::new(0);
+            let count = COUNTER.fetch_add(1, Ordering::Relaxed);
             let path = std::env::temp_dir().join(format!(
                 "wprs-assets-{}-{nonce}-{count}",
                 std::process::id()
@@ -737,5 +1331,124 @@ mod tests {
         .unwrap();
         assert_eq!(oob.status(), StatusCode::RANGE_NOT_SATISFIABLE);
         assert_eq!(oob.headers()["content-range"], "bytes */23");
+    }
+
+    #[tokio::test]
+    async fn asset_cache_edge_hits_gzip_and_mtime_invalidation() {
+        use flate2::read::GzDecoder;
+        use std::io::Read;
+
+        let site = Site::new();
+        let big_js = "function hello() { return 'wordpress-rust'; }\n".repeat(30);
+        fs::write(site.0.join("wp-includes/js/big.js"), big_js.as_bytes()).unwrap();
+
+        let cache = AssetCache::new(&site.0);
+        // Cold edge check misses before first load.
+        assert!(
+            cache
+                .try_serve_edge("GET", "/wp-includes/js/big.js", "", None, None, false)
+                .is_none()
+        );
+        // First blocking serve populates the cache.
+        let first = serve_with_cache(
+            &site.0,
+            Some(&cache),
+            "GET",
+            "/wp-includes/js/big.js",
+            "",
+            None,
+            None,
+            false,
+        )
+        .unwrap();
+        assert_eq!(first.status(), StatusCode::OK);
+        assert!(first.headers().get(header::CONTENT_ENCODING).is_none());
+        assert!(first.headers().get(header::VARY).is_none());
+        assert_eq!(
+            axum::body::to_bytes(first.into_body(), 65536)
+                .await
+                .unwrap()
+                .as_ref(),
+            big_js.as_bytes()
+        );
+
+        // Warm edge hit without gzip returns exact raw bytes & headers.
+        let edge_raw = cache
+            .try_serve_edge("GET", "/wp-includes/js/big.js", "", None, None, false)
+            .expect("warm edge hit");
+        assert!(edge_raw.headers().get(header::CONTENT_ENCODING).is_none());
+        assert_eq!(
+            axum::body::to_bytes(edge_raw.into_body(), 65536)
+                .await
+                .unwrap()
+                .as_ref(),
+            big_js.as_bytes()
+        );
+
+        // Warm edge hit WITH gzip returns valid pre-compressed gzip payload.
+        let edge_gz = cache
+            .try_serve_edge("GET", "/wp-includes/js/big.js", "", None, None, true)
+            .expect("warm gzip edge hit");
+        assert_eq!(edge_gz.headers()[header::CONTENT_ENCODING], "gzip");
+        assert_eq!(edge_gz.headers()[header::VARY], "Accept-Encoding");
+        let gz_bytes = axum::body::to_bytes(edge_gz.into_body(), 65536)
+            .await
+            .unwrap();
+        assert!(gz_bytes.len() < big_js.len());
+        let mut decoder = GzDecoder::new(gz_bytes.as_ref());
+        let mut decoded = Vec::new();
+        decoder.read_to_end(&mut decoded).unwrap();
+        assert_eq!(decoded, big_js.as_bytes());
+
+        // Range request with gzip still serves uncompressed 206 Partial Content.
+        let partial = cache
+            .try_serve_edge(
+                "GET",
+                "/wp-includes/js/big.js",
+                "",
+                None,
+                Some(b"bytes=0-15"),
+                true,
+            )
+            .expect("warm range hit");
+        assert_eq!(partial.status(), StatusCode::PARTIAL_CONTENT);
+        assert!(partial.headers().get(header::CONTENT_ENCODING).is_none());
+        assert_eq!(
+            axum::body::to_bytes(partial.into_body(), 64)
+                .await
+                .unwrap()
+                .as_ref(),
+            &big_js.as_bytes()[..16]
+        );
+
+        // Modifying the file on disk invalidates the cached entry via (mtime, len).
+        fs::write(
+            site.0.join("wp-includes/js/big.js"),
+            b"/* updated content with different length */\n",
+        )
+        .unwrap();
+        assert!(
+            cache
+                .try_serve_edge("GET", "/wp-includes/js/big.js", "", None, None, false)
+                .is_none()
+        );
+        let reloaded = serve_with_cache(
+            &site.0,
+            Some(&cache),
+            "GET",
+            "/wp-includes/js/big.js",
+            "",
+            None,
+            None,
+            false,
+        )
+        .unwrap();
+        assert_eq!(
+            axum::body::to_bytes(reloaded.into_body(), 1024)
+                .await
+                .unwrap()
+                .as_ref(),
+            b"/* updated content with different length */\n"
+        );
     }
 }
