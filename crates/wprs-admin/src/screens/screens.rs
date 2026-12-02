@@ -123,6 +123,7 @@ fn form_response(
 /// The screens rendered here from a prepare step and a content step.
 fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Response> {
     let mut settings_updated = false;
+    let mut welcome_toggle: Option<bool> = None;
     let args = if pagenow == "edit.php" {
         super::edit::Args::parse(query)?
     } else if pagenow.starts_with("options-") && !query.is_empty() {
@@ -141,13 +142,17 @@ fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Response> 
             .is_some_and(Value::to_bool);
         super::edit::Args::default()
     } else if pagenow == "index.php" && !query.is_empty() {
-        // index.php reads only admin_email_remind_later.
+        // index.php reads admin_email_remind_later and welcome (WP_Screen::render_screen_options).
         let get = wprs_php::functions::parse_str(query.as_bytes()).ok_or("unparseable query")?;
-        if get.iter().any(|(key, value)| {
-            !matches!(key, wprs_php::Key::String(k) if k == b"admin_email_remind_later")
-                || !matches!(value, Value::String(_))
-        }) {
-            return unsupported("dashboard query arguments");
+        for (key, value) in get.iter() {
+            match (key, value) {
+                (wprs_php::Key::String(k), Value::String(_))
+                    if k == b"admin_email_remind_later" => {}
+                (wprs_php::Key::String(k), Value::String(v)) if k == b"welcome" => {
+                    welcome_toggle = Some(!v.is_empty() && v.as_slice() != b"0");
+                }
+                _ => return unsupported("dashboard query arguments"),
+            }
         }
         super::edit::Args::default()
     } else if !query.is_empty() {
@@ -177,7 +182,12 @@ fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Response> 
                 return die(ctx, &admin, &message, None, 500);
             }
         }
-        "index.php" => super::dashboard::prepare(ctx, &mut admin)?,
+        "index.php" => {
+            if let Some(show) = welcome_toggle {
+                super::dashboard::set_welcome_panel(ctx, &mut admin, show)?;
+            }
+            super::dashboard::prepare(ctx, &mut admin)?;
+        }
         "options-reading.php" => {
             if let Err(message) = super::settings::reading_prepare(ctx, &mut admin)? {
                 return die(ctx, &admin, &message, None, 500);

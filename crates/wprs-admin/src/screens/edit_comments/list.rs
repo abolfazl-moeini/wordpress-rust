@@ -1,7 +1,7 @@
 //! wp-admin/edit-comments.php without a bulk action: WP_Comments_List_Table
 //! (views, search box, tablenav, rows with their row actions), the inline
 //! reply form (wp_comment_reply) and the trash/spam undo notices.
-use super::page::{Admin, esc_html, esc_url, lossy, nonce, option_bytes};
+use super::page::{Admin, esc_attr, esc_html, esc_url, lossy, nonce, option_bytes};
 use super::profile::nonce_field;
 use super::{Result, require_unhooked, unsupported};
 use crate::Ctx;
@@ -54,18 +54,26 @@ pub(crate) struct CommentsTable {
     status: &'static str,
     /// The global $post_id and its post row.
     post: Option<(i64, Row)>,
+    search: String,
+    comment_type: String,
+    orderby: Option<&'static str>,
+    order_asc: bool,
     notices: String,
 }
 
 const STATUSES: [&str; 6] = ["all", "mine", "moderated", "approved", "spam", "trash"];
 
-/// The request arguments the screen accepts so far, with plain values.
+/// The request arguments the screen accepts.
 struct Query {
     /// $comment_status.
     status: &'static str,
     user: Option<i64>,
     /// The global $post_id: absint( $_REQUEST['p'] ).
     post: i64,
+    search: String,
+    comment_type: String,
+    orderby: Option<&'static str>,
+    order_asc: bool,
     /// The notice arguments that are present, as (key, value).
     notices: Vec<(&'static str, Vec<u8>)>,
 }
@@ -83,27 +91,76 @@ const NOTICE_KEYS: [&str; 10] = [
     "unapproved",
 ];
 
-fn check_query(query: &str) -> Result<Query> {
-    let mut status: Option<&[u8]> = None;
-    let mut user: Option<&[u8]> = None;
-    let mut post: Option<&[u8]> = None;
-    let mut notices: Vec<(&'static str, Vec<u8>)> = Vec::new();
-    for pair in query.split('&').filter(|p| !p.is_empty()) {
-        let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
-        if !value
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b','))
-        {
-            return unsupported("edit-comments.php query values that need decoding");
+fn sql_escape_like(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for ch in text.chars() {
+        match ch {
+            '\\' => out.push_str("\\\\\\\\"),
+            '\'' => out.push_str("\\'"),
+            '%' => out.push_str("\\%"),
+            '_' => out.push_str("\\_"),
+            '\0' => {}
+            c => out.push(c),
         }
-        match key {
-            "comment_status" => status = Some(value.as_bytes()),
-            "user_id" => user = Some(value.as_bytes()),
-            "p" => post = Some(value.as_bytes()),
-            _ => match NOTICE_KEYS.iter().find(|k| **k == key) {
-                Some(k) => {
-                    notices.retain(|(n, _)| n != k);
-                    notices.push((k, value.as_bytes().to_vec()));
+    }
+    out
+}
+
+fn check_query(query: &str) -> Result<Query> {
+    let parsed = wprs_php::functions::parse_str(query.as_bytes()).ok_or("unparseable query")?;
+    let mut status: Option<Vec<u8>> = None;
+    let mut user: Option<Vec<u8>> = None;
+    let mut post: Option<Vec<u8>> = None;
+    let mut search = String::new();
+    let mut comment_type = String::new();
+    let mut orderby: Option<&'static str> = None;
+    let mut order_asc = false;
+    let mut notices: Vec<(&'static str, Vec<u8>)> = Vec::new();
+    for (key, value) in parsed.iter() {
+        let (wprs_php::Key::String(k), Value::String(v)) = (key, value) else {
+            return unsupported("edit-comments.php with query arguments");
+        };
+        let key_str = std::str::from_utf8(k).unwrap_or("");
+        match key_str {
+            "comment_status" => status = Some(v.clone()),
+            "user_id" => user = Some(v.clone()),
+            "p" => post = Some(v.clone()),
+            "s" => search = lossy(v).trim().to_string(),
+            "comment_type" => {
+                let t = lossy(v);
+                if matches!(t.as_str(), "" | "all" | "comment" | "pings") {
+                    comment_type = t;
+                } else {
+                    return unsupported("edit-comments.php with custom comment_type");
+                }
+            }
+            "orderby" => {
+                orderby = match lossy(v).as_str() {
+                    "comment_author" => Some("comment_author"),
+                    "comment_post_ID" => Some("comment_post_ID"),
+                    "comment_date" | "comment_date_gmt" => Some("comment_date_gmt"),
+                    "" => None,
+                    _ => return unsupported("edit-comments.php with unknown orderby"),
+                };
+            }
+            "order" => {
+                order_asc = lossy(v).eq_ignore_ascii_case("asc");
+            }
+            // Harmless GET form fields submitted by #comments-form (Search / Filter).
+            "action"
+            | "action2"
+            | "filter_action"
+            | "paged"
+            | "pagegen_timestamp"
+            | "_total"
+            | "_per_page"
+            | "_page"
+            | "_ajax_fetch_list_nonce"
+            | "mode" => {}
+            _ => match NOTICE_KEYS.iter().find(|n| **n == key_str) {
+                Some(n) => {
+                    notices.retain(|(existing, _)| existing != n);
+                    notices.push((n, v.clone()));
                 }
                 None => return unsupported("edit-comments.php with query arguments"),
             },
@@ -111,17 +168,17 @@ fn check_query(query: &str) -> Result<Query> {
     }
     let status = STATUSES
         .iter()
-        .find(|s| status == Some(s.as_bytes()))
+        .find(|s| status.as_deref() == Some(s.as_bytes()))
         .copied()
         .unwrap_or("all");
     let digits = |value: &[u8]| value.iter().all(u8::is_ascii_digit) && value.len() < 10;
-    let user = match user {
+    let user = match user.as_deref() {
         None | Some(b"") => None,
         Some(value) if digits(value) => Some(int(value)),
         Some(_) => return unsupported("edit-comments.php with a non-numeric user_id"),
     };
-    let post = match post {
-        None => 0,
+    let post = match post.as_deref() {
+        None | Some(b"") => 0,
         Some(value) if digits(value) => int(value),
         Some(_) => return unsupported("edit-comments.php with a non-numeric p"),
     };
@@ -129,13 +186,23 @@ fn check_query(query: &str) -> Result<Query> {
         status,
         user,
         post,
+        search,
+        comment_type,
+        orderby,
+        order_asc,
         notices,
     })
 }
 
 /// WP_Comment_Query's 'status' clause for the list table's status map,
-/// then post_id, type__not_in and user_id.
-fn status_where(status: &str, post: i64, user: Option<i64>) -> String {
+/// then post_id, type__not_in, comment_type, search, and user_id.
+fn status_where(
+    status: &str,
+    post: i64,
+    user: Option<i64>,
+    comment_type: &str,
+    search: &str,
+) -> String {
     let approved = match status {
         "moderated" => "( comment_approved = '0' )",
         "approved" => "( comment_approved = '1' )",
@@ -147,9 +214,20 @@ fn status_where(status: &str, post: i64, user: Option<i64>) -> String {
     if post != 0 {
         out.push_str(&format!(" AND comment_post_ID = {post}"));
     }
+    match comment_type {
+        "comment" => out.push_str(" AND comment_type IN ('', 'comment')"),
+        "pings" => out.push_str(" AND comment_type IN ('pingback', 'trackback')"),
+        _ => {}
+    }
     out.push_str(" AND comment_type NOT IN ('note')");
     if let Some(user) = user {
         out.push_str(&format!(" AND user_id = {user}"));
+    }
+    if !search.is_empty() {
+        let like = sql_escape_like(search);
+        out.push_str(&format!(
+            " AND (comment_author LIKE '%{like}%' OR comment_author_email LIKE '%{like}%' OR comment_author_url LIKE '%{like}%' OR comment_author_IP LIKE '%{like}%' OR comment_content LIKE '%{like}%')"
+        ));
     }
     out
 }
@@ -318,6 +396,10 @@ pub(crate) fn prepare(
         status,
         user,
         post: post_id,
+        search,
+        comment_type,
+        orderby,
+        order_asc,
         notices: notice_args,
     } = check_query(query)?;
     if !admin.can(ctx, "edit_posts")? {
@@ -375,12 +457,18 @@ pub(crate) fn prepare(
     let pagenum = 1;
     let prefix = ctx.table_prefix();
     let number_wanted = per_page + per_page.min(8);
+    let where_clause = status_where(status, post_id, user, &comment_type, &search);
+    let order_col = orderby.unwrap_or("comment_date_gmt");
+    let order_dir = if orderby.is_some() && order_asc {
+        "ASC"
+    } else {
+        "DESC"
+    };
     // WP_Comment_Query with an empty orderby: comment_date_gmt only, IDs
     // first, then each comment.
     let ids = ctx
         .query_column(&format!(
-            "SELECT {prefix}comments.comment_ID FROM {prefix}comments WHERE {} ORDER BY {prefix}comments.comment_date_gmt DESC LIMIT 0,{number_wanted}",
-            status_where(status, post_id, user)
+            "SELECT {prefix}comments.comment_ID FROM {prefix}comments WHERE {where_clause} ORDER BY {prefix}comments.{order_col} {order_dir} LIMIT 0,{number_wanted}"
         ))
         .map_err(|e| e.to_string())?;
     let mut rows = Vec::new();
@@ -403,8 +491,7 @@ pub(crate) fn prepare(
     let pending = pending_counts(ctx, &post_ids)?;
     let total_items = ctx
         .query_column(&format!(
-            "SELECT COUNT(*) FROM {prefix}comments WHERE {}",
-            status_where(status, post_id, user)
+            "SELECT COUNT(*) FROM {prefix}comments WHERE {where_clause}"
         ))
         .map_err(|e| e.to_string())?
         .first()
@@ -444,7 +531,7 @@ pub(crate) fn prepare(
     let mine = ctx
         .query_column(&format!(
             "SELECT COUNT(*) FROM {prefix}comments WHERE {}",
-            status_where("all", post_id, Some(ctx.current_user as i64))
+            status_where("all", post_id, Some(ctx.current_user as i64), "", "")
         ))
         .map_err(|e| e.to_string())?
         .first()
@@ -509,6 +596,10 @@ pub(crate) fn prepare(
         types,
         status,
         post,
+        search,
+        comment_type,
+        orderby,
+        order_asc,
         notices,
     }))
 }
@@ -672,10 +763,15 @@ fn tablenav(ctx: &mut Ctx, table: &CommentsTable, which: &str) -> Result<String>
     }
     out.push_str("\t\t</div>\n\t\t");
     out.push_str("<div class=\"alignleft actions\">");
-    if which == "top" && !table.comments.is_empty() {
+    if which == "top" && (!table.comments.is_empty() || !table.comment_type.is_empty()) {
         out.push_str("<label class=\"screen-reader-text\" for=\"filter-by-comment-type\">Filter by comment type</label><select id=\"filter-by-comment-type\" name=\"comment_type\">\t<option value=''>All comment types</option>");
         for (kind, label) in &table.types {
-            out.push_str(&format!("\t<option value='{kind}'>{label}</option>\n"));
+            let sel = if table.comment_type == *kind {
+                " selected='selected'"
+            } else {
+                ""
+            };
+            out.push_str(&format!("\t<option value='{kind}'{sel}>{label}</option>\n"));
         }
         out.push_str("</select><input type=\"submit\" name=\"filter_action\" id=\"post-query-submit\" class=\"button button-compact\" value=\"Filter\"  />");
     }
@@ -748,20 +844,33 @@ fn column_headers(ctx: &mut Ctx, table: &CommentsTable, n: u32) -> Result<String
     )
     .map_err(|e| e.to_string())?;
     let mut links = Vec::new();
-    for orderby in ["comment_author", "comment_post_ID", "comment_date"] {
+    for col_orderby in ["comment_author", "comment_post_ID", "comment_date"] {
+        let is_current = match (table.orderby, col_orderby) {
+            (Some("comment_date_gmt"), "comment_date") => true,
+            (Some(active), col) => active == col,
+            _ => false,
+        };
+        let next_order = if is_current && table.order_asc {
+            "desc"
+        } else {
+            "asc"
+        };
         let link = wprs_formatting::query_arg::add_query_arg(
             ctx,
             &[
                 (
                     b"orderby".to_vec(),
-                    Value::String(orderby.as_bytes().to_vec()),
+                    Value::String(col_orderby.as_bytes().to_vec()),
                 ),
-                (b"order".to_vec(), Value::String(b"asc".to_vec())),
+                (
+                    b"order".to_vec(),
+                    Value::String(next_order.as_bytes().to_vec()),
+                ),
             ],
             &current,
         )
         .map_err(|e| e.to_string())?;
-        links.push((orderby, esc_url(ctx, &link)?));
+        links.push((col_orderby, is_current, next_order, esc_url(ctx, &link)?));
     }
     let id = |key: &str| {
         if n == 1 {
@@ -773,13 +882,29 @@ fn column_headers(ctx: &mut Ctx, table: &CommentsTable, n: u32) -> Result<String
     let sortable = |key: &str, orderby: &str, label: &str, abbr: Option<&str>| {
         let abbr = abbr.map_or(String::new(), |a| format!("   abbr=\"{a}\""));
         let space = if abbr.is_empty() { "  " } else { "" };
+        let (_, is_current, next_order, href) = links
+            .iter()
+            .find(|(o, _, _, _)| *o == orderby)
+            .map_or(("", false, "asc", ""), |(o, c, nx, l)| {
+                (*o, *c, *nx, l.as_str())
+            });
+        let (sort_class, aria, sr_text) = if is_current {
+            if table.order_asc {
+                ("sorted asc", " aria-sort=\"ascending\"", "Sort descending.")
+            } else {
+                (
+                    "sorted desc",
+                    " aria-sort=\"descending\"",
+                    "Sort ascending.",
+                )
+            }
+        } else {
+            let _ = next_order;
+            ("sortable desc", "", "Sort ascending.")
+        };
         format!(
-            "<th scope=\"col\" {} class='manage-column column-{key} sortable desc' {space}{abbr}><a href=\"{}\"><span>{label}</span><span class=\"sorting-indicators\"><span class=\"sorting-indicator asc\" aria-hidden=\"true\"></span><span class=\"sorting-indicator desc\" aria-hidden=\"true\"></span></span> <span class=\"screen-reader-text\">Sort ascending.</span></a></th>",
+            "<th scope=\"col\" {} class='manage-column column-{key} {sort_class}' {space}{abbr}{aria}><a href=\"{href}\"><span>{label}</span><span class=\"sorting-indicators\"><span class=\"sorting-indicator asc\" aria-hidden=\"true\"></span><span class=\"sorting-indicator desc\" aria-hidden=\"true\"></span></span> <span class=\"screen-reader-text\">{sr_text}</span></a></th>",
             id(key),
-            links
-                .iter()
-                .find(|(o, _)| *o == orderby)
-                .map_or("", |(_, l)| l.as_str())
         )
     };
     let mut out = format!(
@@ -830,15 +955,24 @@ pub(crate) fn render(ctx: &mut Ctx, admin: &mut Admin, table: &CommentsTable) ->
     } else {
         out.push_str("Comments");
     }
+    let search_subtitle = if table.search.is_empty() {
+        String::new()
+    } else {
+        format!(
+            "\n<span class=\"subtitle\">Search results for: <strong>{}</strong></span>",
+            esc_html(ctx, table.search.as_bytes())?
+        )
+    };
     out.push_str(&format!(
-        "</h1>\n\n{view_link}\n<hr class=\"wp-header-end\">\n\n{}\n",
+        "</h1>{search_subtitle}\n\n{view_link}\n<hr class=\"wp-header-end\">\n\n{}\n",
         table.notices
     ));
     out.push_str(&views(ctx, table)?);
     out.push_str("<form id=\"comments-form\" method=\"get\">\n");
     out.push('\n');
-    if !table.comments.is_empty() {
-        out.push_str("<p class=\"search-box\">\n\t<label class=\"screen-reader-text\" for=\"comment-search-input\">Search Comments:</label>\n\t<input type=\"search\" id=\"comment-search-input\" name=\"s\" value=\"\" />\n\t\t<input type=\"submit\" id=\"search-submit\" class=\"button button-compact\" value=\"Search Comments\"  /></p>\n\t\t");
+    if !table.comments.is_empty() || !table.search.is_empty() {
+        let search_attr = esc_attr(ctx, table.search.as_bytes())?;
+        out.push_str(&format!("<p class=\"search-box\">\n\t<label class=\"screen-reader-text\" for=\"comment-search-input\">Search Comments:</label>\n\t<input type=\"search\" id=\"comment-search-input\" name=\"s\" value=\"{search_attr}\" />\n\t\t<input type=\"submit\" id=\"search-submit\" class=\"button button-compact\" value=\"Search Comments\"  /></p>\n\t\t"));
     }
     out.push('\n');
     let now = chrono::DateTime::from_timestamp(wprs_auth::cookie::AuthContext::now(ctx), 0)
@@ -1417,7 +1551,7 @@ pub(crate) fn fetch_list_ajax(
     };
     let offset = (paged.max(1) - 1) * per_page;
     let prefix = ctx.table_prefix();
-    let where_sql = status_where(status, post_id, user);
+    let where_sql = status_where(status, post_id, user, "", "");
     let ids = ctx
         .query_column(&format!(
             "SELECT {prefix}comments.comment_ID FROM {prefix}comments WHERE {where_sql} ORDER BY {prefix}comments.comment_date_gmt DESC LIMIT {offset},{per_page}"

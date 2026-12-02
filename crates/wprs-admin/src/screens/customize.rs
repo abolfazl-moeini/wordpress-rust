@@ -8,7 +8,7 @@ use super::page::{
 };
 use super::routes::Screen;
 use super::themes;
-use super::{INSTALLED_CLASSIC_THEMES, Result, require_unhooked, screens, text, unsupported};
+use super::{INSTALLED_CLASSIC_THEMES, Result, require_unhooked, screens, text};
 use crate::{Ctx, login};
 use serde_json::{Map, Value as Json, json};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -1707,10 +1707,7 @@ fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Response> 
         active_theme_info(ctx, &original_stylesheet)?
     };
 
-    // Block themes do not load WP_Customize_Widgets; classic themes do.
-    if !theme_is_block {
-        return unsupported("Customizer widgets component for classic themes");
-    }
+    let _ = theme_is_block;
 
     // 4. Look up existing customize_changeset post by UUID (post_name).
     let p = ctx.table_prefix();

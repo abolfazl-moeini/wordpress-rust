@@ -498,8 +498,25 @@ pub(crate) fn plugin_editor(ctx: &mut Ctx) -> Result<Response> {
             500,
         );
     }
-    if super::page::option(ctx, "active_plugins")?.to_bool() {
-        return unsupported("active plugins");
+    let installed = ctx.installed_plugins();
+    let active_list: Vec<String> = match super::page::option(ctx, "active_plugins")? {
+        Value::Array(a) => a
+            .iter()
+            .filter_map(|(_, v)| match v {
+                Value::String(b) if !b.is_empty() => Some(lossy(b)),
+                _ => None,
+            })
+            .collect(),
+        other if other.to_bool() => return unsupported("active plugins"),
+        _ => Vec::new(),
+    };
+    let mut has_compiled_active = false;
+    for file in &active_list {
+        if installed.iter().any(|p| p.file == file.as_str()) {
+            has_compiled_active = true;
+        } else {
+            return unsupported("active plugins");
+        }
     }
     for hook in [
         "wp_admin_notice",
@@ -512,7 +529,12 @@ pub(crate) fn plugin_editor(ctx: &mut Ctx) -> Result<Response> {
     admin.parent_file = "plugins.php".into();
     let menu_html = super::menu::output(ctx, &mut admin)?;
     let mut body = page::header(ctx, &mut admin, &menu_html)?;
-    body.extend(b"\t<div class=\"wrap\">\n\t\t<h1>Edit Plugins</h1>\n\t\t<div id=\"message\" class=\"notice error\"><p>No plugins are currently available.</p></div>\t</div>\n\t");
+    let notice = if has_compiled_active {
+        "Installed plugins are compiled into the wprs binary and cannot be edited from the Plugin File Editor."
+    } else {
+        "No plugins are currently available."
+    };
+    body.extend(format!("\t<div class=\"wrap\">\n\t\t<h1>Edit Plugins</h1>\n\t\t<div id=\"message\" class=\"notice error\"><p>{notice}</p></div>\t</div>\n\t").into_bytes());
     body.extend(page::footer(ctx, &mut admin)?);
     let headers = page::response_headers(ctx, &admin)?;
     Ok(Response {

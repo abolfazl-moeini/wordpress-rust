@@ -230,6 +230,21 @@ fn classic_welcome_columns(ctx: &mut Ctx, admin: &mut Admin, panel: String) -> R
         .replace(&block_styles, classic_styles))
 }
 
+/// Handle `?welcome=0` / `?welcome=1` on `index.php` (`WP_Screen::render_screen_options()`).
+pub(crate) fn set_welcome_panel(ctx: &mut Ctx, admin: &mut Admin, show: bool) -> Result<()> {
+    if admin.can(ctx, "edit_theme_options")? {
+        wprs_model::meta::update(
+            ctx,
+            wprs_model::meta::MetaType::User,
+            admin.user_id,
+            b"show_welcome_panel",
+            Value::Int(i64::from(show)),
+        )
+        .map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
 /// `(int) get_user_meta( $id, 'show_welcome_panel', true )` with the
 /// admin-email rule for the value 2.
 fn welcome_checked(ctx: &mut Ctx, admin: &Admin) -> Result<bool> {
