@@ -2,7 +2,7 @@
 # Build from the repository root:
 #   docker build -f deploy/Dockerfile -t wprs:latest .
 
-FROM rust:1.85-bookworm AS builder
+FROM rust:1-bookworm AS builder
 
 WORKDIR /src
 
@@ -15,7 +15,8 @@ COPY reference ./reference
 
 # Production binary without development harness-commands.
 ENV CARGO_INCREMENTAL=0
-RUN cargo build --release --no-default-features --locked -p wprs --bin wprs
+RUN cargo build --release --no-default-features --locked -p wprs --bin wprs \
+    && strip /src/target/release/wprs
 
 FROM debian:bookworm-slim AS runtime
 

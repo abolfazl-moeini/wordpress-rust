@@ -1,5 +1,6 @@
 # Caddy TLS reverse-proxy template for WordPress Rust (wprs) — SPEC §9.7.
 # Replace example.com with your site domain.
+# For subdomain Multisite, add a wildcard site block (`*.example.com`) with a DNS challenge.
 
 example.com {
 	encode zstd gzip

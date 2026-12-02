@@ -1,0 +1,418 @@
+# Deploying WordPress Rust (`wprs`)
+
+WordPress Rust (`wprs`) compiles WordPress 7.1.4 core, block & classic themes, and Rust plugins into a **single native binary** paired with pure static web assets (`assets/`) and MySQL 8.0 / MariaDB.
+
+> **Hosting note (SPEC §9.7):** `wprs` is a long-running HTTP server binary—not a folder of PHP files executed per request. It runs on any Linux VPS, dedicated server, macOS host, or container host (and uses ~48 MiB RAM with ~30 ms cold start), but **PHP-only shared hosting cannot run it**.
+
+---
+
+## Table of Contents
+
+1. [Zero-Docker Linux VPS Install (`install.sh`)](#1-zero-docker-linux-vps-install-installsh)
+2. [Building a Self-Contained Release Bundle (`dist.sh`)](#2-building-a-self-contained-release-bundle-distsh)
+3. [One-Command Push Deploy over SSH (`deploy-vps.sh`)](#3-one-command-push-deploy-over-ssh-deploy-vpssh)
+4. [Automatic HTTPS with Caddy or Nginx](#4-automatic-https-with-caddy-or-nginx)
+5. [Docker & Docker Compose](#5-docker--docker-compose)
+6. [Cloudflare CDN & Cloudflare Containers](#6-cloudflare-cdn--cloudflare-containers)
+7. [WordPress Multisite Setup](#7-wordpress-multisite-setup)
+8. [Enabling Stock & Custom Plugins (`Hello Dolly`, `WPRS-CF`) and Themes](#8-enabling-stock--custom-plugins-hello-dolly-wprs-cf-and-themes)
+9. [Production Hardening (`wprs.toml` & `systemd`)](#9-production-hardening-wprstoml--systemd)
+10. [Operations: Health Checks, Backups, Upgrades & Rollbacks](#10-operations-health-checks-backups-upgrades--rollbacks)
+
+---
+
+## 1. Zero-Docker Linux VPS Install (`install.sh`)
+
+Works out of the box on Ubuntu, Debian, Rocky/AlmaLinux, Alpine, and macOS—no Rust toolchain and no Docker required on the server when installing from a prebuilt release tarball.
+
+### Prerequisites on the VPS
+
+- **MySQL 8.0+** or **MariaDB 10.6+**
+- **Caddy** (recommended for automatic Let's Encrypt HTTPS) or **Nginx**
+- `curl`, `tar`, `openssl`, and `sha256sum`
+
+### Step 1: Create the MySQL Database & User
+
+```sql
+CREATE DATABASE wprs CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_520_ci;
+CREATE USER 'wprs'@'127.0.0.1' IDENTIFIED BY 'CHANGE_ME_STRONG_DB_PASSWORD';
+GRANT ALL PRIVILEGES ON wprs.* TO 'wprs'@'127.0.0.1';
+FLUSH PRIVILEGES;
+```
+
+### Step 2: Run the One-Command Installer
+
+**From the latest GitHub Release (SHA-256 verified automatically):**
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/cullenwebber/wordpress-rust/main/deploy/install.sh \
+  | sudo bash -s -- \
+      --domain example.com \
+      --email you@example.com \
+      --db-pass 'CHANGE_ME_STRONG_DB_PASSWORD' \
+      --enable-caddy
+```
+
+**Or from a local tarball built with `deploy/dist.sh`:**
+
+```bash
+sudo ./deploy/install.sh \
+  --tarball ./dist/wprs-0.1.0-linux-x86_64.tar.gz \
+  --domain example.com \
+  --email you@example.com \
+  --db-pass 'CHANGE_ME_STRONG_DB_PASSWORD' \
+  --enable-caddy
+```
+
+**Preview every step safely with `--dry-run`:**
+
+```bash
+./deploy/install.sh --dry-run --domain example.com --db-pass testpass --enable-caddy
+```
+
+### What `install.sh` Does
+
+1. Downloads (or reads) `wprs-<version>-<os>-<arch>.tar.gz` and verifies its SHA-256 checksum.
+2. Creates the unprivileged `wprs` system user and group.
+3. Installs `/usr/local/bin/wprs` (`0755`) and static web assets into `/srv/wprs/` (`wp-admin/`, `wp-includes/`, `wp-content/themes/`, `wp-content/plugins/`).
+4. Creates writable runtime directories owned by `wprs:wprs`:
+   - `/srv/wprs/wp-content/uploads`
+   - `/srv/wprs/wp-content/languages`
+   - `/srv/wprs/wp-content/cache`
+   - `/var/log/wprs`
+5. Generates a hardened `/srv/wprs/wprs.toml` (`0600`) with 8 cryptographically random 64-hex secrets (`openssl rand -hex 32`), `[cache] shared = true`, `page_cache = true`, and `[server] compression = true`.
+6. Initializes the WordPress schema and initial admin account via `wprs install` (printing a generated 12-character password once unless `--admin-pass` was supplied).
+7. Installs and enables the hardened `systemd` unit `/etc/systemd/system/wprs.service`, starts `wprs`, and checks `http://127.0.0.1:8080/__wprs/health`.
+8. If `--enable-caddy` is set, writes `/etc/caddy/Caddyfile`, validates it, and reloads Caddy for automatic Let's Encrypt HTTPS.
+
+---
+
+## 2. Building a Self-Contained Release Bundle (`dist.sh`)
+
+To build and package a self-contained zero-Docker tarball from source (for your own VPS, air-gapped server, or custom compiled Rust plugins):
+
+```bash
+# Build production binary (--no-default-features --locked) and package slim tarball
+./deploy/dist.sh --slim
+```
+
+This creates:
+- `dist/wprs-<version>-<os>-<arch>.tar.gz`
+- `dist/wprs-<version>-<os>-<arch>.tar.gz.sha256`
+
+### Useful `dist.sh` Flags
+
+| Flag | Purpose |
+| --- | --- |
+| `--slim` | Removes `.map` files and unminified `.js`/`.css` files whenever a `.min.*` sibling exists (~43% smaller assets; keeps 100% of production assets). |
+| `--binary <path>` | Packages an already-compiled `wprs` binary (skips `cargo build`). |
+| `--no-build` | Reuses `target/[<target>/]release/wprs` without compiling. |
+| `--target <triple>` | Cross-compile / tag a specific Rust target (`x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu`, `aarch64-apple-darwin`). |
+| `--version <ver>` | Override the version string in the output filename. |
+| `--out-dir <dir>` | Write artifacts to a custom directory (default: `./dist`). |
+| `--dry-run` | Print the packaging plan without compiling or writing files. |
+
+### Tarball Contents
+
+```text
+wprs-<version>-<os>-<arch>/
+├── bin/wprs                      # Stripped production binary
+├── assets/                       # Static runtime assets (wp-admin, wp-includes, wp-content)
+├── deploy/
+│   ├── Caddyfile
+│   ├── install.sh
+│   ├── nginx.conf
+│   ├── wprs.service
+│   └── wprs.toml.prod.example
+├── wprs.toml.example
+└── VERSION
+```
+
+---
+
+## 3. One-Command Push Deploy over SSH (`deploy-vps.sh`)
+
+Push directly from your development machine to a Linux VPS with **zero Docker** and **zero-downtime atomic swaps**:
+
+```bash
+# Build & package locally (slim by default) and deploy over SSH
+./deploy/deploy-vps.sh user@my-server.com --domain example.com
+
+# Or push a prebuilt Linux release tarball (ideal when deploying from macOS to Linux)
+./deploy/deploy-vps.sh user@my-server.com \
+  --tarball dist/wprs-0.1.0-linux-x86_64.tar.gz \
+  --domain example.com
+
+# Preview every local and remote step first
+./deploy/deploy-vps.sh user@my-server.com --domain example.com --dry-run
+```
+
+### Zero-Downtime Upgrade Sequence
+
+1. Uploads the tarball and `.sha256` file via `scp` to an isolated `/tmp/wprs-deploy.*` folder.
+2. Verifies the SHA-256 checksum on the server before unpacking.
+3. Stages the candidate binary at `/usr/local/bin/wprs.new` and runs:
+   ```bash
+   wprs.new restart --dry-run --pid-file /run/wprs/wprs.pid \
+     --config /srv/wprs/wprs.toml --root /srv/wprs --listen 127.0.0.1:8080
+   ```
+   This starts the candidate binary on an ephemeral loopback port against your real `wprs.toml` and MySQL database and verifies `/__wprs/health`. If anything fails, the deploy aborts without touching the running site.
+4. Atomically swaps static assets (`wp-admin/`, `wp-includes/`, `wp-content/themes/`, `wp-content/plugins/`) while **never touching** `/srv/wprs/wprs.toml`, `wp-content/uploads/`, `wp-content/languages/`, `wp-content/cache/`, or `/var/log/wprs/`.
+5. Backs up `/usr/local/bin/wprs` to `/usr/local/bin/wprs.prev`, atomically moves `wprs.new` into place, and triggers `systemctl reload wprs` (or `wprs restart`).
+6. Polls `http://127.0.0.1:8080/__wprs/health` for HTTP 200—and **automatically rolls back** to `wprs.prev` if the health check fails.
+
+---
+
+## 4. Automatic HTTPS with Caddy or Nginx
+
+`wprs` listens on loopback (`127.0.0.1:8080`) behind a TLS reverse proxy.
+
+### Caddy (Recommended — Automatic Let's Encrypt)
+
+Copy [deploy/Caddyfile](../deploy/Caddyfile) to `/etc/caddy/Caddyfile`, replace `example.com` with your domain, and reload:
+
+```bash
+sudo cp deploy/Caddyfile /etc/caddy/Caddyfile
+sudo sed -i 's/example.com/yourdomain.com/g' /etc/caddy/Caddyfile
+sudo caddy validate --config /etc/caddy/Caddyfile
+sudo systemctl enable --now caddy
+sudo systemctl reload caddy
+```
+
+The template automatically:
+- Obtains and renews Let's Encrypt TLS certificates
+- Enables `zstd` and `gzip`
+- Sets `Cache-Control: public, max-age=31536000, immutable` on static core/theme/plugin assets
+- Blocks `/__wprs/health` from the public internet while still using it for internal upstream health checks
+- Forwards `Host`, `X-Real-IP`, `X-Forwarded-For`, and `X-Forwarded-Proto`
+
+### Nginx + Certbot
+
+Copy [deploy/nginx.conf](../deploy/nginx.conf) to `/etc/nginx/sites-available/wprs.conf`, update `example.com` and certificate paths, enable, and reload:
+
+```bash
+sudo cp deploy/nginx.conf /etc/nginx/sites-available/wprs.conf
+sudo ln -sf /etc/nginx/sites-available/wprs.conf /etc/nginx/sites-enabled/wprs.conf
+sudo nginx -t && sudo systemctl reload nginx
+```
+
+Keep `client_max_body_size` in sync with `[server].max_body_bytes` in `wprs.toml` (both default to `16 MiB`).
+
+---
+
+## 5. Docker & Docker Compose
+
+Docker is completely optional, and cleanly supported via [deploy/Dockerfile](../deploy/Dockerfile) and [deploy/docker-compose.yml](../deploy/docker-compose.yml).
+
+```bash
+# 1. Create your production wprs.toml from the template
+cp deploy/wprs.toml.prod.example wprs.toml
+# Edit wprs.toml: set database.host = "mysql", strong DB password, and 8 unique 64-hex salts
+
+# 2. Set MySQL passwords in .env
+cat > .env <<'EOF'
+MYSQL_ROOT_PASSWORD=CHANGE_ME_ROOT_PASSWORD
+MYSQL_DATABASE=wprs
+MYSQL_USER=wprs
+MYSQL_PASSWORD=CHANGE_ME_STRONG_DB_PASSWORD
+EOF
+chmod 600 .env wprs.toml
+
+# 3. Build and start MySQL + wprs
+docker compose -f deploy/docker-compose.yml up -d --build
+
+# 4. Run initial WordPress install (first boot only)
+docker compose -f deploy/docker-compose.yml exec wprs \
+  wprs install --config /srv/wprs/wprs.toml \
+  --url https://example.com \
+  --title "My WordPress Site" \
+  --admin-user admin \
+  --admin-email you@example.com
+```
+
+The container runs as the unprivileged `wprs` user (UID 1000), exposes port `8080`, persists uploads/languages/cache/logs in named volumes, and includes a built-in `HEALTHCHECK` against `/__wprs/health`.
+
+---
+
+## 6. Cloudflare CDN & Cloudflare Containers
+
+### Fronting a VPS with Cloudflare CDN
+
+1. Point your DNS `A`/`AAAA` record to your VPS with **Proxy status: Proxied** (orange cloud).
+2. Under **SSL/TLS**, set encryption mode to **Full (strict)** (with Caddy or Certbot on your origin).
+3. Add a **Cache Rule** to cache static assets at the edge (`/wp-includes/*`, `/wp-content/themes/*`, `/wp-content/plugins/*`, `/wp-content/uploads/*`) while bypassing edge HTML caching whenever the request path starts with `/wp-admin`, `/wp-login.php`, `/wp-json`, or carries a `wordpress_logged_in_` or `comment_author_` cookie.
+4. Keep `FORCE_SSL_ADMIN = true` and `WP_HOME` / `WP_SITEURL` set to `https://yourdomain.com` in `wprs.toml`.
+
+### Deploying to Cloudflare Containers (or Any OCI Container Host)
+
+[deploy/Dockerfile](../deploy/Dockerfile) builds a self-contained Debian slim runtime image (~65 MiB + static assets) listening on `0.0.0.0:8080` with `GET /__wprs/health`:
+
+- Supply `wprs.toml` via secret volume mount or startup script pointing `[database]` at a managed MySQL 8.0 endpoint (e.g., PlanetScale / Cloud SQL / RDS / Aiven with TLS).
+- Mount persistent storage for `/srv/wprs/wp-content/uploads` (or sync media to object storage).
+- Set `[cache] shared = true` and `page_cache = true` for single-writer replicas; if running multiple concurrent write replicas behind a load balancer, set `shared = false` and `page_cache = false` (or purge via your edge CDN) so replicas never serve stale writes to each other.
+
+---
+
+## 7. WordPress Multisite Setup
+
+`wprs` supports both **subdirectory** (`/site-a/`) and **subdomain** (`site-a.example.com`) Multisite networks.
+
+### Fresh Multisite Install
+
+With `install.sh`:
+
+```bash
+# Subdirectory network
+sudo ./deploy/install.sh --domain example.com --db-pass 'SECRET' --multisite --enable-caddy
+
+# Subdomain network
+sudo ./deploy/install.sh --domain example.com --db-pass 'SECRET' --multisite --subdomains --enable-caddy
+```
+
+Or manually via CLI:
+
+```bash
+wprs install \
+  --config /srv/wprs/wprs.toml \
+  --url https://example.com \
+  --title "My Network" \
+  --admin-user admin \
+  --admin-email you@example.com \
+  --multisite \
+  --subdomains \
+  --network-title "My Network Sites"
+```
+
+Ensure `[wordpress]` in `/srv/wprs/wprs.toml` includes:
+
+```toml
+[wordpress]
+MULTISITE = true
+SUBDOMAIN_INSTALL = true          # false for subdirectory networks
+DOMAIN_CURRENT_SITE = "example.com"
+PATH_CURRENT_SITE = "/"
+SITE_ID_CURRENT_SITE = 1
+BLOG_ID_CURRENT_SITE = 1
+```
+
+For **subdomain networks**, add a wildcard DNS record (`*.example.com`) pointing to your server and configure wildcard TLS in Caddy (with a DNS-01 provider plugin) or Nginx (`ssl_certificate` covering `*.example.com`).
+
+---
+
+## 8. Enabling Stock & Custom Plugins (`Hello Dolly`, `WPRS-CF`) and Themes
+
+All plugins and classic themes in `wprs` are **compiled native Rust crates** registered via `wprs-sdk`—no PHP is ever executed at runtime.
+
+### Bundled Stock Plugins
+
+Every production `wprs` build ships with two compiled-in plugins plus their descriptor files in `assets/wp-content/plugins/`:
+
+- **Hello Dolly** (`extensions/plugins/hello-dolly` + `wp-content/plugins/hello.php`) — displays a lyric in `wp-admin`.
+- **WPRS Custom Fields (`WPRS-CF`)** (`extensions/plugins/wprs-cf` + `wp-content/plugins/wprs-cf/wprs-cf.php`) — SCF/ACF-compatible Custom Fields with Block Bindings, Shortcodes, REST API, ACF JSON sync (`wprs-cf-json/` & `acf-json/`), and a `wp-admin` Field Group Builder.
+
+Activate them in **wp-admin -> Plugins -> Installed Plugins**, or via the built-in WP-CLI compatible command:
+
+```bash
+wprs wp --config=/srv/wprs/wprs.toml --path=/srv/wprs plugin list
+wprs wp --config=/srv/wprs/wprs.toml --path=/srv/wprs plugin activate hello
+wprs wp --config=/srv/wprs/wprs.toml --path=/srv/wprs plugin activate wprs-cf
+```
+
+### Bundled Block & Classic Themes
+
+- **Block Themes** (Twenty Twenty-Five, Twenty Twenty-Four, Twenty Twenty-Three) are always installed and ready in **Appearance -> Themes** and the **Site Editor**.
+- **Classic Themes** (e.g., Twenty Twenty-One in `extensions/themes/twentytwentyone`) are enabled by listing them in `wprs.toml`:
+
+```toml
+[themes]
+installed = ["twentytwentyone"]
+```
+
+### Adding Your Own Rust Plugin or Theme
+
+```bash
+wprs new plugin my-plugin
+# Implement hooks/blocks/REST endpoints with wprs-sdk, wire into Cargo.toml, then rebuild & deploy:
+./deploy/dist.sh --slim
+./deploy/deploy-vps.sh user@my-server.com --domain example.com
+```
+
+---
+
+## 9. Production Hardening (`wprs.toml` & `systemd`)
+
+### Configuration (`deploy/wprs.toml.prod.example`)
+
+- Keep `/srv/wprs/wprs.toml` owned by `wprs:wprs` with permissions `0600` (`chmod 600 /srv/wprs/wprs.toml`).
+- Use 8 independent 256-bit secrets (`openssl rand -hex 32`) for `AUTH_KEY`, `SECURE_AUTH_KEY`, `LOGGED_IN_KEY`, `NONCE_KEY`, and the 4 `*_SALT` constants.
+- Keep `DISALLOW_FILE_EDIT = true`, `DISALLOW_FILE_MODS = true`, `WP_DEBUG = false`, and `FORCE_SSL_ADMIN = true`.
+- Enable production caching and compression:
+  ```toml
+  [cache]
+  shared = true
+  max_entries = 10000
+  ttl_secs = 60
+  page_cache = true
+  page_cache_max_entries = 1000
+  page_cache_ttl_secs = 60
+
+  [server]
+  max_body_bytes = 16777216
+  request_timeout_secs = 120
+  compression = true
+  ```
+- Configure `[mail]` with `transport = "smtp"` (with `tls = "starttls"` on port 587 or `tls = "tls"` on port 465) so password-reset and admin notification emails deliver reliably.
+
+### `systemd` Sandboxing (`deploy/wprs.service`)
+
+The bundled `wprs.service` runs `wprs` with strict kernel and filesystem isolation:
+- `ProtectSystem=strict` & `ProtectHome=yes` — the entire filesystem is read-only to `wprs` except `ReadWritePaths=/srv/wprs/wp-content/uploads /srv/wprs/wp-content/languages /srv/wprs/wp-content/cache /var/log/wprs /run/wprs`.
+- `NoNewPrivileges=yes`, `CapabilityBoundingSet=`, `AmbientCapabilities=`, `PrivateTmp=yes`, `PrivateDevices=yes`, `RestrictNamespaces=yes`, `LockPersonality=yes`.
+- `KillSignal=SIGTERM` + `TimeoutStopSec=30` for graceful in-flight request draining.
+
+---
+
+## 10. Operations: Health Checks, Backups, Upgrades & Rollbacks
+
+### Diagnostics & Health Check
+
+```bash
+# Check DB connectivity, schema version, permissions, themes, and extensions
+sudo -u wprs wprs doctor --config /srv/wprs/wprs.toml --root /srv/wprs
+
+# Loopback health endpoint
+curl -fsS http://127.0.0.1:8080/__wprs/health
+
+# Live service logs
+journalctl -u wprs -f
+
+# Built-in benchmark against your running instance
+wprs bench --url http://127.0.0.1:8080 --paths /,/wp-json/wp/v2/posts
+```
+
+### Backups
+
+Only three things hold site state:
+
+1. **MySQL database:**
+   ```bash
+   mysqldump --single-transaction --quick --routines --triggers -u wprs -p wprs \
+     | gzip > "backup-wprs-db-$(date +%F).sql.gz"
+   ```
+2. **Uploads & languages:**
+   ```bash
+   tar -czf "backup-wprs-content-$(date +%F).tar.gz" \
+     -C /srv/wprs wp-content/uploads wp-content/languages
+   ```
+3. **Configuration (encrypt before off-site storage!):** `/srv/wprs/wprs.toml`.
+
+### Upgrades & Manual Rollback
+
+- **Upgrade from laptop:** `./deploy/deploy-vps.sh user@my-server.com --domain example.com`
+- **Upgrade on server from a new tarball:**
+  ```bash
+  sudo ./deploy/install.sh --tarball ./wprs-0.2.0-linux-x86_64.tar.gz --skip-db-install
+  sudo systemctl restart wprs
+  ```
+  (`install.sh` never overwrites an existing `wprs.toml` unless `--force-config` is passed.)
+- **Manual rollback:** `deploy-vps.sh` automatically rolls back if `/__wprs/health` fails. If you need to roll back later, re-run `deploy-vps.sh --tarball <previous-tarball>` or restore your previous binary and run `sudo systemctl restart wprs`.
