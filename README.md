@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/logo.svg" width="440" alt="WordPress Rust Logo"></p>
+<p align="center"><img src="docs/logo.png" width="440" alt="WordPress Rust Logo"></p>
 
 ## About WordPress Rust
 
@@ -16,23 +16,17 @@ WordPress Rust (`wprs`) is a native Rust reimplementation of WordPress 7.1.4 cor
 
 Measured on an Apple M1 Pro (10 cores, 16 GiB RAM) against an identical 10,000-post, 50,000-comment, 2,000-term, 1,000-user MySQL 8.0 database using Twenty Twenty-Five and `/%postname%/` permalinks. Both stacks ran 10 workers; PHP 8.3.20 ran with OPcache, 64M tracing JIT, and PCRE JIT (`validate_timestamps=0`).
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/perf/charts/throughput-dynamic-vs-php-dark.svg" />
-  <source media="(prefers-color-scheme: light)" srcset="docs/perf/charts/throughput-dynamic-vs-php-light.svg" />
-  <img alt="Dynamic rendering throughput: wprs vs PHP 8.3" src="docs/perf/charts/throughput-dynamic-vs-php-dark.svg" />
-</picture>
+![Dynamic rendering throughput: wprs vs PHP 8.3](docs/perf/charts/throughput-dynamic-vs-php.png)
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/perf/charts/throughput-fullstack-dark.svg" />
-  <source media="(prefers-color-scheme: light)" srcset="docs/perf/charts/throughput-fullstack-light.svg" />
-  <img alt="Full-stack throughput with coherent page cache and Brotli" src="docs/perf/charts/throughput-fullstack-dark.svg" />
-</picture>
+![Full-stack throughput with coherent page cache and Brotli](docs/perf/charts/throughput-fullstack.png)
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/perf/charts/scaling-and-latency-dark.svg" />
-  <source media="(prefers-color-scheme: light)" srcset="docs/perf/charts/scaling-and-latency-light.svg" />
-  <img alt="Concurrency scaling and p99 tail latency at c=128" src="docs/perf/charts/scaling-and-latency-dark.svg" />
-</picture>
+![Concurrency scaling and p99 tail latency at c=128](docs/perf/charts/scaling-and-latency.png)
+
+### v0.1.1 Optimization Pass
+
+In `v0.1.1` (request-boot elimination, `foldhash` hooks & object cache, SQL batching for REST revisions & WPRS-CF, and admin user/post/comment cache priming), measured against MySQL 9.3 (201 posts, 401 comments, `wprs-cf` active, 8 workers, `c=16`):
+
+![v0.1.1 optimization pass: throughput gains and SQL query reduction](docs/perf/charts/v011-optimizations.png)
 
 <details>
 <summary>Full 12-route numbers (latency, throughput, SQL counts, memory, and WP-CLI)</summary>
@@ -83,7 +77,7 @@ cargo build --release --no-default-features --locked -p wprs --bin wprs
 cp deploy/wprs.toml.prod.example wprs.toml
 ./target/release/wprs install --config wprs.toml --url http://127.0.0.1:8080 \
   --title "My Site" --admin-user admin --admin-email you@example.test
-./target/release/wprs serve --config wprs.toml --root ./assets --listen 127.0.0.1:8080
+./target/release/wprs serve --config wprs.toml --listen 127.0.0.1:8080
 ```
 
 Visit `http://127.0.0.1:8080/` for the site, `http://127.0.0.1:8080/wp-admin/` for the dashboard, or `http://127.0.0.1:8080/__wprs/health` for health and cache metrics. To run with Docker instead, run `docker compose up -d` inside `deploy/`.
