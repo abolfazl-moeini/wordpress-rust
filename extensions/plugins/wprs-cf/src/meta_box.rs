@@ -1,6 +1,7 @@
 //! Post-editor meta boxes (`post.php` / `post-new.php`) for all 17 field types,
-//! including nested `Group` fields, dynamic JS `Repeater` rows, CSRF nonces, and
-//! `save_post` persistence.
+//! styled after Secure Custom Fields (SCF / ACF 6.x), including `wp.media`
+//! image picker, pill switches, nested `Group` panels, dynamic JS `Repeater`
+//! rows, CSRF nonces, and `save_post` persistence.
 
 use crate::integrations::php_to_json;
 use crate::model::{FieldDef, FieldType, LocationTarget};
@@ -51,8 +52,8 @@ pub fn render_meta_box<C: WprsCfContext>(cx: &mut C, post: &MetaBoxPost) -> Stri
     let nonce = cx.cf_create_nonce(&save_nonce_action(post.id));
     let esc_nonce = safe_esc_attr(cx, &nonce);
 
-    let mut out = String::new();
-    out.push_str("<div class=\"wprs-cf-metabox\">");
+    let mut out = String::with_capacity(8 * 1024);
+    out.push_str("<div class=\"wprs-cf-metabox scf-mb\">");
     out.push_str(METABOX_STYLE);
     out.push_str(&format!(
         "<input type=\"hidden\" name=\"wprs_cf_nonce\" value=\"{esc_nonce}\" />"
@@ -62,24 +63,33 @@ pub fn render_meta_box<C: WprsCfContext>(cx: &mut C, post: &MetaBoxPost) -> Stri
         let g_title = safe_esc_html(cx, &group.title);
         let g_key = safe_esc_attr(cx, &group.key);
         out.push_str(&format!(
-            "<div class=\"wprs-cf-group\" data-group-key=\"{g_key}\">"
+            "<div class=\"wprs-cf-group scf-mb-group\" data-group-key=\"{g_key}\">"
         ));
-        out.push_str(&format!("<h3 class=\"wprs-cf-group-title\">{g_title}</h3>"));
+        out.push_str("<div class=\"scf-mb-group-head\">");
+        out.push_str(&format!(
+            "<h3 class=\"wprs-cf-group-title scf-mb-group-title\">{g_title}</h3>"
+        ));
         if !group.description.is_empty() {
             let desc = safe_esc_html(cx, &group.description);
-            out.push_str(&format!("<p class=\"description\">{desc}</p>"));
+            out.push_str(&format!("<p class=\"scf-mb-group-desc\">{desc}</p>"));
         }
-        out.push_str("<table class=\"form-table wprs-cf-table\"><tbody>");
+        out.push_str("</div>");
+        out.push_str("<div class=\"scf-mb-fields\">");
         for field in &group.fields {
             let val = read_typed_field(cx, field, &field.name, post.id);
             let input_name = format!("wprs_cf[{}]", field.name);
             let input_id = format!("wprs_cf_{}", field.name);
             render_field_row(cx, field, &input_name, &input_id, val.as_ref(), &mut out);
         }
-        out.push_str("</tbody></table></div>");
+        out.push_str("</div></div>");
     }
 
-    out.push_str("<p class=\"submit\"><button type=\"submit\" class=\"button button-primary\">Save Custom Fields</button></p>");
+    out.push_str(
+        "<div class=\"scf-mb-footer\">\
+         <span class=\"scf-mb-hint\">Custom field values are saved to this post&#8217;s metadata.</span>\
+         <button type=\"submit\" class=\"button button-primary\">Save Custom Fields</button>\
+         </div>",
+    );
     out.push_str(METABOX_SCRIPT);
     out.push_str("</div>");
     out
@@ -96,20 +106,25 @@ fn render_field_row<C: WprsCfContext>(
     let esc_id = safe_esc_attr(cx, input_id);
     let esc_label = safe_esc_html(cx, &field.label);
     let req_mark = if field.required {
-        " <span class=\"required\" aria-hidden=\"true\">*</span>"
+        " <span class=\"scf-mb-req\" aria-hidden=\"true\">*</span>"
     } else {
         ""
     };
     out.push_str(&format!(
-        "<tr class=\"wprs-cf-field wprs-cf-type-{}\"><th scope=\"row\"><label for=\"{esc_id}\">{esc_label}{req_mark}</label></th><td>",
+        "<div class=\"wprs-cf-field scf-mb-field wprs-cf-type-{}\">",
         field.field_type.as_str()
     ));
-    render_field_input(cx, field, input_name, input_id, value, out);
+    out.push_str("<div class=\"scf-mb-label\">");
+    out.push_str(&format!(
+        "<label for=\"{esc_id}\">{esc_label}{req_mark}</label>"
+    ));
     if !field.instructions.is_empty() {
         let instr = safe_esc_html(cx, &field.instructions);
-        out.push_str(&format!("<p class=\"description\">{instr}</p>"));
+        out.push_str(&format!("<p class=\"scf-mb-instructions\">{instr}</p>"));
     }
-    out.push_str("</td></tr>");
+    out.push_str("</div><div class=\"scf-mb-control\">");
+    render_field_input(cx, field, input_name, input_id, value, out);
+    out.push_str("</div></div>");
 }
 
 fn render_field_input<C: WprsCfContext>(
@@ -133,45 +148,45 @@ fn render_field_input<C: WprsCfContext>(
         FieldType::Text => {
             let v = safe_esc_attr(cx, &scalar);
             out.push_str(&format!(
-                "<input type=\"text\" id=\"{esc_id}\" name=\"{esc_name}\" value=\"{v}\" placeholder=\"{esc_ph}\" class=\"regular-text\"{req_attr} />"
+                "<input type=\"text\" id=\"{esc_id}\" name=\"{esc_name}\" value=\"{v}\" placeholder=\"{esc_ph}\" class=\"scf-mb-input\"{req_attr} />"
             ));
         }
         FieldType::Textarea => {
             let v = safe_esc_html(cx, &scalar);
             out.push_str(&format!(
-                "<textarea id=\"{esc_id}\" name=\"{esc_name}\" rows=\"4\" placeholder=\"{esc_ph}\" class=\"large-text\"{req_attr}>{v}</textarea>"
+                "<textarea id=\"{esc_id}\" name=\"{esc_name}\" rows=\"4\" placeholder=\"{esc_ph}\" class=\"scf-mb-textarea\"{req_attr}>{v}</textarea>"
             ));
         }
         FieldType::Number => {
             let v = safe_esc_attr(cx, &scalar);
             out.push_str(&format!(
-                "<input type=\"number\" step=\"any\" id=\"{esc_id}\" name=\"{esc_name}\" value=\"{v}\" placeholder=\"{esc_ph}\" class=\"regular-text\"{req_attr} />"
+                "<input type=\"number\" step=\"any\" id=\"{esc_id}\" name=\"{esc_name}\" value=\"{v}\" placeholder=\"{esc_ph}\" class=\"scf-mb-input scf-mb-input-num\"{req_attr} />"
             ));
         }
         FieldType::Email => {
             let v = safe_esc_attr(cx, &scalar);
             out.push_str(&format!(
-                "<input type=\"email\" id=\"{esc_id}\" name=\"{esc_name}\" value=\"{v}\" placeholder=\"{esc_ph}\" class=\"regular-text\"{req_attr} />"
+                "<input type=\"email\" id=\"{esc_id}\" name=\"{esc_name}\" value=\"{v}\" placeholder=\"{esc_ph}\" class=\"scf-mb-input\"{req_attr} />"
             ));
         }
         FieldType::Url => {
             let v = safe_esc_attr(cx, &scalar);
             out.push_str(&format!(
-                "<input type=\"url\" id=\"{esc_id}\" name=\"{esc_name}\" value=\"{v}\" placeholder=\"{esc_ph}\" class=\"regular-text\"{req_attr} />"
+                "<input type=\"url\" id=\"{esc_id}\" name=\"{esc_name}\" value=\"{v}\" placeholder=\"{esc_ph}\" class=\"scf-mb-input\"{req_attr} />"
             ));
         }
         FieldType::Wysiwyg => {
             let v = safe_esc_html(cx, &scalar);
             out.push_str(&format!(
-                "<textarea id=\"{esc_id}\" name=\"{esc_name}\" rows=\"6\" class=\"large-text wprs-cf-wysiwyg\"{req_attr}>{v}</textarea>"
+                "<textarea id=\"{esc_id}\" name=\"{esc_name}\" rows=\"6\" class=\"scf-mb-textarea wprs-cf-wysiwyg\"{req_attr}>{v}</textarea>"
             ));
         }
         FieldType::Select => {
             let current = extract_choice_key(value).unwrap_or(scalar);
             out.push_str(&format!(
-                "<select id=\"{esc_id}\" name=\"{esc_name}\"{req_attr}>"
+                "<select id=\"{esc_id}\" name=\"{esc_name}\" class=\"scf-mb-select\"{req_attr}>"
             ));
-            out.push_str("<option value=\"\">— Select —</option>");
+            out.push_str("<option value=\"\">&#8212; Select &#8212;</option>");
             for (k, label) in &field.choices {
                 let ek = safe_esc_attr(cx, k);
                 let el = safe_esc_html(cx, label);
@@ -192,7 +207,7 @@ fn render_field_input<C: WprsCfContext>(
             out.push_str(&format!(
                 "<input type=\"hidden\" name=\"{esc_name}[]\" value=\"\" />"
             ));
-            out.push_str("<fieldset class=\"wprs-cf-checkboxes\">");
+            out.push_str("<fieldset class=\"wprs-cf-checkboxes scf-mb-choice-list\">");
             for (k, label) in &field.choices {
                 let ek = safe_esc_attr(cx, k);
                 let el = safe_esc_html(cx, label);
@@ -202,20 +217,20 @@ fn render_field_input<C: WprsCfContext>(
                     ""
                 };
                 out.push_str(&format!(
-                    "<label style=\"display:block;margin-bottom:4px;\"><input type=\"checkbox\" name=\"{esc_name}[]\" value=\"{ek}\"{checked} /> {el}</label>"
+                    "<label class=\"scf-mb-choice\"><input type=\"checkbox\" name=\"{esc_name}[]\" value=\"{ek}\"{checked} /> <span>{el}</span></label>"
                 ));
             }
             out.push_str("</fieldset>");
         }
         FieldType::Radio => {
             let current = extract_choice_key(value).unwrap_or(scalar);
-            out.push_str("<fieldset class=\"wprs-cf-radios\">");
+            out.push_str("<fieldset class=\"wprs-cf-radios scf-mb-choice-list\">");
             for (k, label) in &field.choices {
                 let ek = safe_esc_attr(cx, k);
                 let el = safe_esc_html(cx, label);
                 let checked = if *k == current { " checked" } else { "" };
                 out.push_str(&format!(
-                    "<label style=\"display:block;margin-bottom:4px;\"><input type=\"radio\" name=\"{esc_name}\" value=\"{ek}\"{checked} /> {el}</label>"
+                    "<label class=\"scf-mb-choice\"><input type=\"radio\" name=\"{esc_name}\" value=\"{ek}\"{checked} /> <span>{el}</span></label>"
                 ));
             }
             out.push_str("</fieldset>");
@@ -225,25 +240,34 @@ fn render_field_input<C: WprsCfContext>(
                 .or(field.default_value.as_ref())
                 .is_some_and(json_to_bool);
             let checked = if is_checked { " checked" } else { "" };
+            let state_text = if is_checked { "Yes" } else { "No" };
             out.push_str(&format!(
-                "<input type=\"hidden\" name=\"{esc_name}\" value=\"0\" /><label><input type=\"checkbox\" id=\"{esc_id}\" name=\"{esc_name}\" value=\"1\"{checked} /> Enabled</label>"
+                "<input type=\"hidden\" name=\"{esc_name}\" value=\"0\" />\
+                 <label class=\"scf-mb-switch\">\
+                   <input type=\"checkbox\" id=\"{esc_id}\" name=\"{esc_name}\" value=\"1\" class=\"scf-mb-switch-in\"{checked} />\
+                   <span class=\"scf-mb-switch-track\"></span>\
+                   <span class=\"scf-mb-switch-text\">{state_text}</span>\
+                 </label>"
             ));
         }
         FieldType::Date => {
             let v = safe_esc_attr(cx, &scalar);
             out.push_str(&format!(
-                "<input type=\"date\" id=\"{esc_id}\" name=\"{esc_name}\" value=\"{v}\"{req_attr} />"
+                "<input type=\"date\" id=\"{esc_id}\" name=\"{esc_name}\" value=\"{v}\" class=\"scf-mb-input scf-mb-input-date\"{req_attr} />"
             ));
         }
         FieldType::Color => {
             let color_val = if scalar.starts_with('#') {
                 scalar
             } else {
-                "#000000".to_owned()
+                "#2271b1".to_owned()
             };
             let v = safe_esc_attr(cx, &color_val);
             out.push_str(&format!(
-                "<input type=\"color\" id=\"{esc_id}\" name=\"{esc_name}\" value=\"{v}\" />"
+                "<div class=\"scf-mb-color-wrap\">\
+                   <input type=\"color\" id=\"{esc_id}\" name=\"{esc_name}\" value=\"{v}\" class=\"scf-mb-color-picker\" />\
+                   <input type=\"text\" value=\"{v}\" class=\"scf-mb-input scf-mb-color-hex\" maxlength=\"7\" aria-label=\"Hex color code\" />\
+                 </div>"
             ));
         }
         FieldType::Image => {
@@ -269,16 +293,35 @@ fn render_field_input<C: WprsCfContext>(
                 _ => (scalar, String::new(), String::new()),
             };
             let eid = safe_esc_attr(cx, &id_str);
+            let has_img = !preview_url.is_empty();
+            let eu = safe_esc_url(cx, &preview_url);
+            let ea = safe_esc_attr(cx, &preview_alt);
+            let preview_cls = if has_img {
+                "scf-mb-img-preview"
+            } else {
+                "scf-mb-img-preview is-empty"
+            };
+            let empty_cls = if has_img {
+                "scf-mb-img-empty is-hidden"
+            } else {
+                "scf-mb-img-empty"
+            };
             out.push_str(&format!(
-                "<input type=\"number\" min=\"0\" id=\"{esc_id}\" name=\"{esc_name}\" value=\"{eid}\" placeholder=\"Attachment ID\" class=\"small-text\" />"
+                "<div class=\"scf-mb-image\">\
+                   <input type=\"hidden\" id=\"{esc_id}\" name=\"{esc_name}\" value=\"{eid}\" class=\"scf-mb-img-id\" />\
+                   <div class=\"{preview_cls}\">\
+                     <img src=\"{eu}\" alt=\"{ea}\" class=\"scf-mb-img-thumb\" />\
+                     <div class=\"scf-mb-img-actions\">\
+                       <button type=\"button\" class=\"button button-small scf-mb-img-pick\">Replace</button>\
+                       <button type=\"button\" class=\"button button-small button-link-delete scf-mb-img-clear\">Remove</button>\
+                     </div>\
+                   </div>\
+                   <div class=\"{empty_cls}\">\
+                     <span class=\"scf-mb-img-placeholder\">No image selected</span>\
+                     <button type=\"button\" class=\"button scf-mb-img-pick\">Add Image</button>\
+                   </div>\
+                 </div>"
             ));
-            if !preview_url.is_empty() {
-                let eu = safe_esc_url(cx, &preview_url);
-                let ea = safe_esc_attr(cx, &preview_alt);
-                out.push_str(&format!(
-                    "<div style=\"margin-top:6px;\"><img src=\"{eu}\" alt=\"{ea}\" style=\"max-width:150px;height:auto;border:1px solid #dcdcde;\" /></div>"
-                ));
-            }
         }
         FieldType::Link => {
             let (url, title, target) = match value {
@@ -302,10 +345,10 @@ fn render_field_input<C: WprsCfContext>(
             let et = safe_esc_attr(cx, &title);
             let blank_sel = if target == "_blank" { " selected" } else { "" };
             out.push_str(&format!(
-                "<div class=\"wprs-cf-link-inputs\">\
-                 <input type=\"url\" id=\"{esc_id}\" name=\"{esc_name}[url]\" value=\"{eu}\" placeholder=\"https://...\" class=\"regular-text\" /> \
-                 <input type=\"text\" name=\"{esc_name}[title]\" value=\"{et}\" placeholder=\"Link text\" class=\"regular-text\" /> \
-                 <select name=\"{esc_name}[target]\"><option value=\"\">Same window</option><option value=\"_blank\"{blank_sel}>New tab (_blank)</option></select>\
+                "<div class=\"wprs-cf-link-inputs scf-mb-link\">\
+                 <input type=\"url\" id=\"{esc_id}\" name=\"{esc_name}[url]\" value=\"{eu}\" placeholder=\"https://example.com\" class=\"scf-mb-input\" />\
+                 <input type=\"text\" name=\"{esc_name}[title]\" value=\"{et}\" placeholder=\"Link text\" class=\"scf-mb-input\" />\
+                 <select name=\"{esc_name}[target]\" class=\"scf-mb-select\"><option value=\"\">Same window</option><option value=\"_blank\"{blank_sel}>Open in new tab</option></select>\
                  </div>"
             ));
         }
@@ -319,9 +362,9 @@ fn render_field_input<C: WprsCfContext>(
             };
             let posts = cx.cf_list_posts(100);
             out.push_str(&format!(
-                "<select id=\"{esc_id}\" name=\"{esc_name}\"{req_attr}>"
+                "<select id=\"{esc_id}\" name=\"{esc_name}\" class=\"scf-mb-select\"{req_attr}>"
             ));
-            out.push_str("<option value=\"\">— Select Post —</option>");
+            out.push_str("<option value=\"\">&#8212; Select Post &#8212;</option>");
             for p in &posts {
                 let sel = if p.id == current_id { " selected" } else { "" };
                 let et = safe_esc_html(cx, &p.title);
@@ -335,16 +378,14 @@ fn render_field_input<C: WprsCfContext>(
         }
         FieldType::Group => {
             let obj = value.and_then(JsonValue::as_object);
-            out.push_str(
-                "<fieldset class=\"wprs-cf-group-fieldset\"><table class=\"form-table\"><tbody>",
-            );
+            out.push_str("<div class=\"wprs-cf-group-fieldset scf-mb-subpanel\">");
             for sub in &field.sub_fields {
                 let sub_val = obj.and_then(|m| m.get(&sub.name));
                 let sub_name = format!("{input_name}[{}]", sub.name);
                 let sub_id = format!("{input_id}_{}", sub.name);
                 render_field_row(cx, sub, &sub_name, &sub_id, sub_val, out);
             }
-            out.push_str("</tbody></table></fieldset>");
+            out.push_str("</div>");
         }
         FieldType::Repeater => {
             let rows = value
@@ -352,18 +393,19 @@ fn render_field_input<C: WprsCfContext>(
                 .map(Vec::as_slice)
                 .unwrap_or(&[]);
             out.push_str(&format!(
-                "<div class=\"wprs-cf-repeater\" data-field-name=\"{esc_name}\" data-next-index=\"{}\">",
+                "<div class=\"wprs-cf-repeater scf-mb-repeater\" data-field-name=\"{esc_name}\" data-next-index=\"{}\">",
                 rows.len()
             ));
-            out.push_str("<table class=\"widefat striped wprs-cf-repeater-table\"><thead><tr>");
+            out.push_str("<table class=\"scf-mb-repeater-table wprs-cf-repeater-table\"><thead><tr><th class=\"scf-mb-rep-num\">#</th>");
             for sub in &field.sub_fields {
                 let sl = safe_esc_html(cx, &sub.label);
                 out.push_str(&format!("<th>{sl}</th>"));
             }
-            out.push_str("<th style=\"width:80px;\">Action</th></tr></thead><tbody>");
+            out.push_str("<th class=\"scf-mb-rep-act\"></th></tr></thead><tbody>");
             for (idx, row) in rows.iter().enumerate() {
                 let row_obj = row.as_object();
                 out.push_str("<tr class=\"wprs-cf-repeater-row\">");
+                out.push_str(&format!("<td class=\"scf-mb-rep-num\">{}</td>", idx + 1));
                 for sub in &field.sub_fields {
                     let sub_val = row_obj.and_then(|m| m.get(&sub.name));
                     let sub_name = format!("{input_name}[{idx}][{}]", sub.name);
@@ -372,12 +414,11 @@ fn render_field_input<C: WprsCfContext>(
                     render_field_input(cx, sub, &sub_name, &sub_id, sub_val, out);
                     out.push_str("</td>");
                 }
-                out.push_str("<td><button type=\"button\" class=\"button wprs-cf-remove-row\">Remove</button></td></tr>");
+                out.push_str("<td class=\"scf-mb-rep-act\"><button type=\"button\" class=\"scf-mb-rep-rm wprs-cf-remove-row\" title=\"Remove row\" aria-label=\"Remove row\">&minus;</button></td></tr>");
             }
             out.push_str("</tbody></table>");
-            // Template row for vanilla JS "+ Add Row".
             out.push_str(
-                "<template class=\"wprs-cf-repeater-template\"><tr class=\"wprs-cf-repeater-row\">",
+                "<template class=\"wprs-cf-repeater-template\"><tr class=\"wprs-cf-repeater-row\"><td class=\"scf-mb-rep-num\">__NUM__</td>",
             );
             for sub in &field.sub_fields {
                 let sub_name = format!("{input_name}[__INDEX__][{}]", sub.name);
@@ -386,8 +427,8 @@ fn render_field_input<C: WprsCfContext>(
                 render_field_input(cx, sub, &sub_name, &sub_id, None, out);
                 out.push_str("</td>");
             }
-            out.push_str("<td><button type=\"button\" class=\"button wprs-cf-remove-row\">Remove</button></td></tr></template>");
-            out.push_str("<p><button type=\"button\" class=\"button wprs-cf-add-row\">+ Add Row</button></p>");
+            out.push_str("<td class=\"scf-mb-rep-act\"><button type=\"button\" class=\"scf-mb-rep-rm wprs-cf-remove-row\" title=\"Remove row\" aria-label=\"Remove row\">&minus;</button></td></tr></template>");
+            out.push_str("<div class=\"scf-mb-rep-footer\"><button type=\"button\" class=\"button button-primary wprs-cf-add-row\">+ Add Row</button></div>");
             out.push_str("</div>");
         }
     }
@@ -527,16 +568,68 @@ fn normalize_submitted_value(field: &FieldDef, raw: &JsonValue) -> JsonValue {
 }
 
 const METABOX_STYLE: &str = r#"<style>
-.wprs-cf-group { margin-bottom: 18px; padding-bottom: 12px; border-bottom: 1px solid #dcdcde; }
-.wprs-cf-group:last-of-type { border-bottom: none; }
-.wprs-cf-group-title { margin: 0 0 8px; font-size: 14px; font-weight: 600; }
-.wprs-cf-group-fieldset { border: 1px solid #dcdcde; padding: 8px 12px; background: #f9f9f9; }
-.wprs-cf-link-inputs { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-.wprs-cf-repeater-table { margin-bottom: 8px; }
+.scf-mb * { box-sizing: border-box; }
+.scf-mb-group { border: 1px solid #e2e4e7; border-radius: 6px; background: #fff; margin-bottom: 16px; overflow: hidden; }
+.scf-mb-group-head { padding: 12px 16px; background: #f9f9fa; border-bottom: 1px solid #e2e4e7; }
+.scf-mb-group-title { margin: 0; font-size: 13.5px; font-weight: 600; color: #1d2327; }
+.scf-mb-group-desc { margin: 3px 0 0; font-size: 12px; color: #646970; }
+.scf-mb-fields { display: flex; flex-direction: column; }
+.scf-mb-field { padding: 14px 16px; border-bottom: 1px solid #f0f0f1; }
+.scf-mb-field:last-child { border-bottom: none; }
+.scf-mb-label { margin-bottom: 7px; }
+.scf-mb-label label { display: block; font-size: 13px; font-weight: 600; color: #1d2327; }
+.scf-mb-req { color: #d63638; font-weight: 700; }
+.scf-mb-instructions { margin: 3px 0 0; font-size: 12px; color: #646970; line-height: 1.4; }
+.scf-mb-input, .scf-mb-select, .scf-mb-textarea { width: 100%; padding: 6px 10px; border: 1px solid #c3c4c7; border-radius: 4px; font-size: 13px; color: #1d2327; background: #fff; }
+.scf-mb-input:focus, .scf-mb-select:focus, .scf-mb-textarea:focus { border-color: #2271b1; box-shadow: 0 0 0 1px #2271b1; outline: none; }
+.scf-mb-input-num, .scf-mb-input-date { max-width: 220px; }
+.scf-mb-choice-list { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; border: none; }
+.scf-mb-choice { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
+.scf-mb-switch { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; user-select: none; }
+.scf-mb-switch-in { position: absolute; opacity: 0; width: 0; height: 0; }
+.scf-mb-switch-track { position: relative; width: 36px; height: 20px; background: #c3c4c7; border-radius: 999px; transition: background .15s; }
+.scf-mb-switch-track::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.2); transition: transform .15s; }
+.scf-mb-switch-in:checked + .scf-mb-switch-track { background: #2271b1; }
+.scf-mb-switch-in:checked + .scf-mb-switch-track::after { transform: translateX(16px); }
+.scf-mb-switch-text { font-size: 12.5px; font-weight: 500; color: #3c434a; }
+.scf-mb-color-wrap { display: inline-flex; align-items: center; gap: 8px; }
+.scf-mb-color-picker { width: 38px; height: 32px; padding: 2px; border: 1px solid #c3c4c7; border-radius: 4px; background: #fff; cursor: pointer; }
+.scf-mb-color-hex { width: 96px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.scf-mb-img-preview { display: inline-flex; flex-direction: column; gap: 8px; padding: 8px; border: 1px solid #dcdcde; border-radius: 6px; background: #f9f9fa; }
+.scf-mb-img-preview.is-empty, .scf-mb-img-empty.is-hidden { display: none; }
+.scf-mb-img-thumb { max-width: 180px; max-height: 140px; object-fit: cover; border-radius: 4px; display: block; }
+.scf-mb-img-actions { display: flex; gap: 6px; }
+.scf-mb-img-empty { display: flex; align-items: center; gap: 10px; }
+.scf-mb-img-placeholder { font-size: 12.5px; color: #646970; }
+.scf-mb-link { display: grid; grid-template-columns: 1.4fr 1fr 160px; gap: 8px; }
+@media (max-width: 782px) { .scf-mb-link { grid-template-columns: 1fr; } }
+.scf-mb-subpanel { border: 1px solid #e2e4e7; border-radius: 6px; background: #fcfcfd; }
+.scf-mb-repeater-table { width: 100%; border-collapse: collapse; border: 1px solid #dcdcde; border-radius: 4px; background: #fff; }
+.scf-mb-repeater-table th { text-align: left; padding: 8px 10px; font-size: 12px; font-weight: 600; background: #f6f7f7; border-bottom: 1px solid #dcdcde; color: #3c434a; }
+.scf-mb-repeater-table td { padding: 8px 10px; border-bottom: 1px solid #f0f0f1; vertical-align: top; }
+.scf-mb-repeater-table tr:last-child td { border-bottom: none; }
+.scf-mb-rep-num { width: 32px; text-align: center !important; color: #8c8f94; font-size: 12px; font-weight: 600; background: #f9f9fa; }
+.scf-mb-rep-act { width: 36px; text-align: center !important; }
+.scf-mb-rep-rm { width: 26px; height: 26px; border-radius: 50%; border: 1px solid #dcdcde; background: #fff; color: #646970; cursor: pointer; font-size: 15px; line-height: 1; }
+.scf-mb-rep-rm:hover { border-color: #d63638; color: #d63638; background: #fcf0f1; }
+.scf-mb-rep-footer { display: flex; justify-content: flex-end; margin-top: 8px; }
+.scf-mb-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 8px; }
+.scf-mb-hint { font-size: 12px; color: #646970; }
 </style>"#;
 
 const METABOX_SCRIPT: &str = r#"<script>
 (function() {
+  if (window.__wprsCfMetaboxInit) return;
+  window.__wprsCfMetaboxInit = true;
+
+  function renumberRepeater(wrap) {
+    var rows = wrap.querySelectorAll('tbody > tr.wprs-cf-repeater-row');
+    rows.forEach(function(tr, i) {
+      var cell = tr.querySelector('.scf-mb-rep-num');
+      if (cell) cell.textContent = String(i + 1);
+    });
+  }
+
   document.addEventListener('click', function(ev) {
     var addBtn = ev.target.closest('.wprs-cf-add-row');
     if (addBtn) {
@@ -547,16 +640,85 @@ const METABOX_SCRIPT: &str = r#"<script>
       if (!tpl || !tbody) return;
       var idx = parseInt(wrap.getAttribute('data-next-index') || '0', 10);
       wrap.setAttribute('data-next-index', String(idx + 1));
-      var html = tpl.innerHTML.replace(/__INDEX__/g, String(idx));
+      var num = tbody.querySelectorAll('tr.wprs-cf-repeater-row').length + 1;
+      var html = tpl.innerHTML.replace(/__INDEX__/g, String(idx)).replace(/__NUM__/g, String(num));
       var tmp = document.createElement('tbody');
       tmp.innerHTML = html;
       while (tmp.firstChild) { tbody.appendChild(tmp.firstChild); }
+      renumberRepeater(wrap);
       return;
     }
+
     var rmBtn = ev.target.closest('.wprs-cf-remove-row');
     if (rmBtn) {
+      var wrap2 = rmBtn.closest('.wprs-cf-repeater');
       var row = rmBtn.closest('tr.wprs-cf-repeater-row');
       if (row) row.remove();
+      if (wrap2) renumberRepeater(wrap2);
+      return;
+    }
+
+    var pickBtn = ev.target.closest('.scf-mb-img-pick');
+    if (pickBtn) {
+      var imgWrap = pickBtn.closest('.scf-mb-image');
+      if (!imgWrap) return;
+      if (window.wp && window.wp.media) {
+        var frame = window.wp.media({
+          title: 'Select Image',
+          button: { text: 'Use Image' },
+          library: { type: 'image' },
+          multiple: false
+        });
+        frame.on('select', function() {
+          var att = frame.state().get('selection').first().toJSON();
+          var idIn = imgWrap.querySelector('.scf-mb-img-id');
+          var thumb = imgWrap.querySelector('.scf-mb-img-thumb');
+          var prev = imgWrap.querySelector('.scf-mb-img-preview');
+          var empty = imgWrap.querySelector('.scf-mb-img-empty');
+          if (idIn) idIn.value = String(att.id || '');
+          var url = (att.sizes && att.sizes.medium && att.sizes.medium.url) || att.url || '';
+          if (thumb) { thumb.src = url; thumb.alt = att.alt || att.title || ''; }
+          if (prev) prev.classList.remove('is-empty');
+          if (empty) empty.classList.add('is-hidden');
+        });
+        frame.open();
+      } else {
+        var entered = window.prompt('Enter Attachment ID:', imgWrap.querySelector('.scf-mb-img-id').value || '');
+        if (entered !== null) { imgWrap.querySelector('.scf-mb-img-id').value = entered.trim(); }
+      }
+      return;
+    }
+
+    var clearBtn = ev.target.closest('.scf-mb-img-clear');
+    if (clearBtn) {
+      var imgWrap2 = clearBtn.closest('.scf-mb-image');
+      if (!imgWrap2) return;
+      var idIn2 = imgWrap2.querySelector('.scf-mb-img-id');
+      var prev2 = imgWrap2.querySelector('.scf-mb-img-preview');
+      var empty2 = imgWrap2.querySelector('.scf-mb-img-empty');
+      if (idIn2) idIn2.value = '';
+      if (prev2) prev2.classList.add('is-empty');
+      if (empty2) empty2.classList.remove('is-hidden');
+    }
+  });
+
+  document.addEventListener('change', function(ev) {
+    if (ev.target.classList && ev.target.classList.contains('scf-mb-switch-in')) {
+      var txt = ev.target.closest('.scf-mb-switch').querySelector('.scf-mb-switch-text');
+      if (txt) txt.textContent = ev.target.checked ? 'Yes' : 'No';
+    } else if (ev.target.classList && ev.target.classList.contains('scf-mb-color-picker')) {
+      var hex = ev.target.closest('.scf-mb-color-wrap').querySelector('.scf-mb-color-hex');
+      if (hex) hex.value = ev.target.value;
+    }
+  });
+
+  document.addEventListener('input', function(ev) {
+    if (ev.target.classList && ev.target.classList.contains('scf-mb-color-hex')) {
+      var v = ev.target.value.trim();
+      if (/^#[0-9a-fA-F]{6}$/.test(v)) {
+        var pk = ev.target.closest('.scf-mb-color-wrap').querySelector('.scf-mb-color-picker');
+        if (pk) pk.value = v;
+      }
     }
   });
 })();

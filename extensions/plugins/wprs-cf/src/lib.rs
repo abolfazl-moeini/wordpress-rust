@@ -1047,4 +1047,77 @@ mod tests {
         assert!(matches!(imp_resp, AdminPageResponse::Redirect(_)));
         assert_eq!(load_db_field_groups(&mut cx).len(), 1);
     }
+
+    #[test]
+    fn admin_ui_tools_duplicate_and_toggle_work() {
+        let mut cx = TestCtx::default();
+        WprsCfPlugin.load(&mut cx);
+        upsert_field_group(
+            &mut cx,
+            FieldGroup::new(
+                "Hero Banner",
+                vec![FieldDef::new("eyebrow", "Eyebrow", FieldType::Text)],
+            ),
+        )
+        .unwrap();
+
+        let page = cx.extensions_ref().find_admin_page("wprs-cf").unwrap();
+        let nonce = cx.cf_create_nonce(admin_ui::ADMIN_NONCE_ACTION);
+
+        // Tools screen renders Export & Import cards
+        let tools_resp = (page.handler)(
+            &mut cx,
+            &AdminPageRequest {
+                method: "GET".into(),
+                query: wprs_php::functions::parse_str_arrays(b"page=wprs-cf&action=tools"),
+                ..Default::default()
+            },
+        );
+        let AdminPageResponse::Html(tools_html) = tools_resp else {
+            panic!("expected HTML tools page");
+        };
+        assert!(tools_html.contains("Export Field Groups"));
+        assert!(tools_html.contains("Import Field Groups"));
+        assert!(tools_html.contains("Hero Banner"));
+
+        // Duplicate group
+        let dup_resp = (page.handler)(
+            &mut cx,
+            &AdminPageRequest {
+                method: "POST".into(),
+                post: wprs_php::functions::parse_str_arrays(
+                    format!(
+                        "_wpnonce={nonce}&wprs_cf_action=duplicate_group&group_key=group_hero_banner"
+                    )
+                    .as_bytes(),
+                ),
+                ..Default::default()
+            },
+        );
+        assert!(matches!(dup_resp, AdminPageResponse::Redirect(_)));
+        let groups = load_db_field_groups(&mut cx);
+        assert_eq!(groups.len(), 2);
+        assert!(groups.iter().any(|g| g.title == "Hero Banner (Copy)"));
+
+        // Toggle group active -> inactive
+        let tog_resp = (page.handler)(
+            &mut cx,
+            &AdminPageRequest {
+                method: "POST".into(),
+                post: wprs_php::functions::parse_str_arrays(
+                    format!(
+                        "_wpnonce={nonce}&wprs_cf_action=toggle_group&group_key=group_hero_banner"
+                    )
+                    .as_bytes(),
+                ),
+                ..Default::default()
+            },
+        );
+        assert!(matches!(tog_resp, AdminPageResponse::Redirect(_)));
+        let updated = load_db_field_groups(&mut cx)
+            .into_iter()
+            .find(|g| g.key == "group_hero_banner")
+            .unwrap();
+        assert!(!updated.active);
+    }
 }
