@@ -67,7 +67,7 @@ Measured on an **Apple M1 Pro (10 cores, 16 GiB RAM)** against an identical **10
 
 </details>
 
-Benchmark your own hardware anytime with the built-in `wprs bench` subcommand. Historical optimization logs live in [docs/PERFORMANCE.md](docs/PERFORMANCE.md) and [docs/perf/2026-11-29.md](docs/perf/2026-11-29.md).
+Benchmark your own hardware anytime with the built-in `wprs bench` subcommand. Historical optimization logs live in [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
 
 ---
 

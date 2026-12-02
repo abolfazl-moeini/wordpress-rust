@@ -1768,7 +1768,11 @@ async fn entry_point(boot: &Arc<Boot>, request: Request) -> impl IntoResponse {
         .map(|value| value.as_bytes().to_vec());
 
     let max_body = boot.server_limits.max_body_bytes;
-    let body = if head || raw_method == "GET" {
+    let body = if head
+        || (raw_method == "GET"
+            && !headers.contains_key(axum::http::header::CONTENT_LENGTH)
+            && !headers.contains_key(axum::http::header::TRANSFER_ENCODING))
+    {
         Vec::new()
     } else {
         match axum::body::to_bytes(request.into_body(), max_body).await {
