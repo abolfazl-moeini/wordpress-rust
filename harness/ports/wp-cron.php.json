@@ -1,6 +1,6 @@
 {
   "function:wp-cron.php:_get_cron_lock": {
-    "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::_get_cron_lock",
+    "rust": "crates/wprs-admin/src/screens/final_small_files_functions_api.rs::_get_cron_lock",
     "cases": [
       "taxonomy-api:final-small-files-functions"
     ],

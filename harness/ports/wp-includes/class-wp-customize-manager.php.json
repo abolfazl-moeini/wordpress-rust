@@ -1,25 +1,25 @@
 {
   "class:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager": {
-    "rust": "src/admin/customize.rs (CustomizeManager: register_controls, prepare_controls, render_pane_settings, get_nonces, set_changeset_lock)",
+    "rust": "crates/wprs/src/admin/customize.rs (CustomizeManager: register_controls, prepare_controls, render_pane_settings, get_nonces, set_changeset_lock)",
     "cases": [
       "admin:core",
       "admin:core-writes"
     ]
   },
   "hook:wp-includes/class-wp-customize-manager.php:customize_allowed_urls": {
-    "rust": "src/admin/customize.rs (serve)",
+    "rust": "crates/wprs/src/admin/customize.rs (serve)",
     "cases": [
       "admin:core"
     ]
   },
   "hook:wp-includes/class-wp-customize-manager.php:customize_changeset_branching": {
-    "rust": "src/admin/customize.rs (serve)",
+    "rust": "crates/wprs/src/admin/customize.rs (serve)",
     "cases": [
       "admin:core"
     ]
   },
   "hook:wp-includes/class-wp-customize-manager.php:customize_changeset_save_data": {
-    "rust": "src/admin/customize_ajax.rs (handle_save)",
+    "rust": "crates/wprs/src/admin/customize_ajax.rs (handle_save)",
     "cases": [
       "admin:core-writes"
     ]
@@ -41,13 +41,13 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/class-wp-customize-manager.php:customize_load_themes": {
-    "rust": "src/admin/customize_ajax.rs (handle_load_themes)",
+    "rust": "crates/wprs/src/admin/customize_ajax.rs (handle_load_themes)",
     "cases": [
       "admin:core-writes"
     ]
   },
   "hook:wp-includes/class-wp-customize-manager.php:customize_loaded_components": {
-    "rust": "src/admin/customize.rs (serve)",
+    "rust": "crates/wprs/src/admin/customize.rs (serve)",
     "cases": [
       "admin:core"
     ]
@@ -61,49 +61,49 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/class-wp-customize-manager.php:customize_preview_init": {
-    "rust": "src/front.rs (customize_preview_init)",
+    "rust": "crates/wprs/src/front.rs (customize_preview_init)",
     "cases": [
       "admin:core-writes"
     ]
   },
   "hook:wp-includes/class-wp-customize-manager.php:customize_previewable_devices": {
-    "rust": "src/admin/customize.rs (serve)",
+    "rust": "crates/wprs/src/admin/customize.rs (serve)",
     "cases": [
       "admin:core"
     ]
   },
   "hook:wp-includes/class-wp-customize-manager.php:customize_refresh_nonces": {
-    "rust": "src/admin/customize_ajax.rs (handle_refresh_nonces)",
+    "rust": "crates/wprs/src/admin/customize_ajax.rs (handle_refresh_nonces)",
     "cases": [
       "admin:core-writes"
     ]
   },
   "hook:wp-includes/class-wp-customize-manager.php:customize_register": {
-    "rust": "src/admin/customize.rs (serve)",
+    "rust": "crates/wprs/src/admin/customize.rs (serve)",
     "cases": [
       "admin:core"
     ]
   },
   "hook:wp-includes/class-wp-customize-manager.php:customize_save": {
-    "rust": "src/admin/customize_ajax.rs (handle_save)",
+    "rust": "crates/wprs/src/admin/customize_ajax.rs (handle_save)",
     "cases": [
       "admin:core-writes"
     ]
   },
   "hook:wp-includes/class-wp-customize-manager.php:customize_save_after": {
-    "rust": "src/admin/customize_ajax.rs (handle_save)",
+    "rust": "crates/wprs/src/admin/customize_ajax.rs (handle_save)",
     "cases": [
       "admin:core-writes"
     ]
   },
   "hook:wp-includes/class-wp-customize-manager.php:customize_save_response": {
-    "rust": "src/admin/customize_ajax.rs (handle_save)",
+    "rust": "crates/wprs/src/admin/customize_ajax.rs (handle_save)",
     "cases": [
       "admin:core-writes"
     ]
   },
   "hook:wp-includes/class-wp-customize-manager.php:customize_save_validation_before": {
-    "rust": "src/admin/customize_ajax.rs (handle_save)",
+    "rust": "crates/wprs/src/admin/customize_ajax.rs (handle_save)",
     "cases": [
       "admin:core-writes"
     ]
@@ -161,13 +161,13 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/class-wp-customize-manager.php:start_previewing_theme": {
-    "rust": "src/front.rs (customize_preview_init)",
+    "rust": "crates/wprs/src/front.rs (customize_preview_init)",
     "cases": [
       "admin:core-writes"
     ]
   },
   "hook:wp-includes/class-wp-customize-manager.php:stop_previewing_theme": {
-    "rust": "src/front.rs (customize_preview_init)",
+    "rust": "crates/wprs/src/front.rs (customize_preview_init)",
     "cases": [
       "admin:core-writes"
     ]
@@ -197,7 +197,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::__construct": {
-    "rust": "src/admin/customize.rs (CustomizeManager, serve)",
+    "rust": "crates/wprs/src/admin/customize.rs (CustomizeManager, serve)",
     "cases": [
       "admin:core",
       "admin:core-writes"
@@ -218,7 +218,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::_publish_changeset_values": {
-    "rust": "src/admin/customize_ajax.rs (publish_changeset_values)",
+    "rust": "crates/wprs/src/admin/customize_ajax.rs (publish_changeset_values)",
     "cases": [
       "admin:core-writes"
     ]
@@ -336,31 +336,31 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::autosaved": {
-    "rust": "src/admin/customize.rs (render_pane_settings)",
+    "rust": "crates/wprs/src/admin/customize.rs (render_pane_settings)",
     "cases": [
       "admin:core"
     ]
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::branching": {
-    "rust": "src/admin/customize.rs (render_pane_settings)",
+    "rust": "crates/wprs/src/admin/customize.rs (render_pane_settings)",
     "cases": [
       "admin:core"
     ]
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::changeset_data": {
-    "rust": "src/admin/customize_ajax.rs (handle_save), src/front.rs (setup_customize_preview)",
+    "rust": "crates/wprs/src/admin/customize_ajax.rs (handle_save), crates/wprs/src/front.rs (setup_customize_preview)",
     "cases": [
       "admin:core-writes"
     ]
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::changeset_post_id": {
-    "rust": "src/admin/customize_ajax.rs (find_changeset_post, handle_save)",
+    "rust": "crates/wprs/src/admin/customize_ajax.rs (find_changeset_post, handle_save)",
     "cases": [
       "admin:core-writes"
     ]
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::changeset_uuid": {
-    "rust": "src/admin/customize.rs (serve), src/admin/customize_ajax.rs (serve)",
+    "rust": "crates/wprs/src/admin/customize.rs (serve), crates/wprs/src/admin/customize_ajax.rs (serve)",
     "cases": [
       "admin:core",
       "admin:core-writes"
@@ -399,7 +399,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::customize_pane_settings": {
-    "rust": "src/admin/customize.rs (CustomizeManager::render_pane_settings)",
+    "rust": "crates/wprs/src/admin/customize.rs (CustomizeManager::render_pane_settings)",
     "cases": [
       "admin:core",
       "admin:core-writes"
@@ -418,13 +418,13 @@
     ]
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::customize_preview_init": {
-    "rust": "src/front.rs (setup_customize_preview)",
+    "rust": "crates/wprs/src/front.rs (setup_customize_preview)",
     "cases": [
       "admin:core-writes"
     ]
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::customize_preview_loading_style": {
-    "rust": "wp-includes/wprs-theme/src/customize_preview.rs (loading_style)",
+    "rust": "crates/wprs-theme/src/customize_preview.rs (loading_style)",
     "cases": [
       "admin:core-writes"
     ]
@@ -438,7 +438,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::customize_preview_settings": {
-    "rust": "wp-includes/wprs-theme/src/customize_preview.rs (preview_settings_script)",
+    "rust": "crates/wprs-theme/src/customize_preview.rs (preview_settings_script)",
     "cases": [
       "admin:core-writes"
     ]
@@ -464,7 +464,7 @@
     ]
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::enqueue_control_scripts": {
-    "rust": "src/admin/customize.rs (enqueue_css_code_editor, localize_customize_controls)",
+    "rust": "crates/wprs/src/admin/customize.rs (enqueue_css_code_editor, localize_customize_controls)",
     "cases": [
       "admin:core",
       "admin:core-writes"
@@ -487,25 +487,25 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::filter_iframe_security_headers": {
-    "rust": "wp-includes/wprs-theme/src/lib.rs (document_headers)",
+    "rust": "crates/wprs-theme/src/lib.rs (document_headers)",
     "cases": [
       "admin:core-writes"
     ]
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::find_changeset_post_id": {
-    "rust": "src/admin/customize_ajax.rs (find_changeset_post)",
+    "rust": "crates/wprs/src/admin/customize_ajax.rs (find_changeset_post)",
     "cases": [
       "admin:core-writes"
     ]
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::get_allowed_urls": {
-    "rust": "src/admin/customize.rs (render_pane_settings)",
+    "rust": "crates/wprs/src/admin/customize.rs (render_pane_settings)",
     "cases": [
       "admin:core"
     ]
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::get_autofocus": {
-    "rust": "src/admin/customize.rs (Params::autofocus)",
+    "rust": "crates/wprs/src/admin/customize.rs (Params::autofocus)",
     "cases": [
       "admin:core"
     ]
@@ -535,26 +535,26 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::get_document_title_template": {
-    "rust": "src/admin/customize.rs (render_pane_settings)",
+    "rust": "crates/wprs/src/admin/customize.rs (render_pane_settings)",
     "cases": [
       "admin:core"
     ]
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::get_lock_user_data": {
-    "rust": "src/admin/customize.rs (render_pane_settings)",
+    "rust": "crates/wprs/src/admin/customize.rs (render_pane_settings)",
     "cases": [
       "admin:core"
     ]
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::get_messenger_channel": {
-    "rust": "src/admin/customize.rs (serve), wp-includes/wprs-theme/src/customize_preview.rs (preview_settings_script)",
+    "rust": "crates/wprs/src/admin/customize.rs (serve), crates/wprs-theme/src/customize_preview.rs (preview_settings_script)",
     "cases": [
       "admin:core",
       "admin:core-writes"
     ]
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::get_nonces": {
-    "rust": "src/admin/customize.rs (CustomizeManager::get_nonces)",
+    "rust": "crates/wprs/src/admin/customize.rs (CustomizeManager::get_nonces)",
     "cases": [
       "admin:core",
       "admin:core-writes"
@@ -569,20 +569,20 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::get_preview_url": {
-    "rust": "src/admin/customize.rs (serve, render_pane_settings)",
+    "rust": "crates/wprs/src/admin/customize.rs (serve, render_pane_settings)",
     "cases": [
       "admin:core",
       "admin:core-writes"
     ]
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::get_previewable_devices": {
-    "rust": "src/admin/customize.rs (render_pane_settings)",
+    "rust": "crates/wprs/src/admin/customize.rs (render_pane_settings)",
     "cases": [
       "admin:core"
     ]
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::get_return_url": {
-    "rust": "src/admin/customize.rs (serve, validate_same_host_redirect)",
+    "rust": "crates/wprs/src/admin/customize.rs (serve, validate_same_host_redirect)",
     "cases": [
       "admin:core"
     ]
@@ -604,7 +604,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::get_stylesheet": {
-    "rust": "src/admin/customize.rs (CustomizeManager.stylesheet)",
+    "rust": "crates/wprs/src/admin/customize.rs (CustomizeManager.stylesheet)",
     "cases": [
       "admin:core",
       "admin:core-writes"
@@ -619,7 +619,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::get_template": {
-    "rust": "src/admin/customize.rs (CustomizeManager.template)",
+    "rust": "crates/wprs/src/admin/customize.rs (CustomizeManager.template)",
     "cases": [
       "admin:core",
       "admin:core-writes"
@@ -642,13 +642,13 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::handle_changeset_trash_request": {
-    "rust": "src/admin/customize_ajax.rs (handle_trash)",
+    "rust": "crates/wprs/src/admin/customize_ajax.rs (handle_trash)",
     "cases": [
       "admin:core-writes"
     ]
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::handle_dismiss_autosave_or_lock_request": {
-    "rust": "src/admin/customize_ajax.rs (handle_dismiss_autosave_or_lock)",
+    "rust": "crates/wprs/src/admin/customize_ajax.rs (handle_dismiss_autosave_or_lock)",
     "cases": [
       "admin:core-writes"
     ]
@@ -662,13 +662,13 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::handle_override_changeset_lock_request": {
-    "rust": "src/admin/customize_ajax.rs (handle_override_lock)",
+    "rust": "crates/wprs/src/admin/customize_ajax.rs (handle_override_lock)",
     "cases": [
       "admin:core-writes"
     ]
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::has_published_pages": {
-    "rust": "src/admin/customize.rs (published_pages)",
+    "rust": "crates/wprs/src/admin/customize.rs (published_pages)",
     "cases": [
       "admin:core"
     ]
@@ -682,7 +682,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::is_cross_domain": {
-    "rust": "src/admin/customize.rs (render_pane_settings)",
+    "rust": "crates/wprs/src/admin/customize.rs (render_pane_settings)",
     "cases": [
       "admin:core"
     ]
@@ -696,13 +696,13 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::is_preview": {
-    "rust": "wp-includes/wprs-theme/src/customize_preview.rs (is_active)",
+    "rust": "crates/wprs-theme/src/customize_preview.rs (is_active)",
     "cases": [
       "admin:core-writes"
     ]
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::is_theme_active": {
-    "rust": "src/admin/customize.rs (CustomizeManager::is_theme_active)",
+    "rust": "crates/wprs/src/admin/customize.rs (CustomizeManager::is_theme_active)",
     "cases": [
       "admin:core",
       "admin:core-writes"
@@ -725,7 +725,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::prepare_controls": {
-    "rust": "src/admin/customize.rs (CustomizeManager::prepare_controls)",
+    "rust": "crates/wprs/src/admin/customize.rs (CustomizeManager::prepare_controls)",
     "cases": [
       "admin:core",
       "admin:core-writes"
@@ -764,7 +764,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::refresh_nonces": {
-    "rust": "src/admin/customize_ajax.rs (handle_refresh_nonces)",
+    "rust": "crates/wprs/src/admin/customize_ajax.rs (handle_refresh_nonces)",
     "cases": [
       "admin:core-writes"
     ]
@@ -778,7 +778,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::register_controls": {
-    "rust": "src/admin/customize.rs (CustomizeManager::register_controls)",
+    "rust": "crates/wprs/src/admin/customize.rs (CustomizeManager::register_controls)",
     "cases": [
       "admin:core",
       "admin:core-writes"
@@ -817,7 +817,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::remove_frameless_preview_messenger_channel": {
-    "rust": "wp-includes/wprs-theme/src/customize_preview.rs (remove_frameless_script)",
+    "rust": "crates/wprs-theme/src/customize_preview.rs (remove_frameless_script)",
     "cases": [
       "admin:core-writes"
     ]
@@ -853,31 +853,31 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::render_control_templates": {
-    "rust": "src/admin/customize.rs (serve)",
+    "rust": "crates/wprs/src/admin/customize.rs (serve)",
     "cases": [
       "admin:core"
     ]
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::render_panel_templates": {
-    "rust": "src/admin/customize.rs (serve)",
+    "rust": "crates/wprs/src/admin/customize.rs (serve)",
     "cases": [
       "admin:core"
     ]
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::render_section_templates": {
-    "rust": "src/admin/customize.rs (serve)",
+    "rust": "crates/wprs/src/admin/customize.rs (serve)",
     "cases": [
       "admin:core"
     ]
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::save": {
-    "rust": "src/admin/customize_ajax.rs (handle_save)",
+    "rust": "crates/wprs/src/admin/customize_ajax.rs (handle_save)",
     "cases": [
       "admin:core-writes"
     ]
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::save_changeset_post": {
-    "rust": "src/admin/customize_ajax.rs (handle_save)",
+    "rust": "crates/wprs/src/admin/customize_ajax.rs (handle_save)",
     "cases": [
       "admin:core-writes"
     ]
@@ -897,7 +897,7 @@
     ]
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::set_changeset_lock": {
-    "rust": "src/admin/customize.rs (set_changeset_lock)",
+    "rust": "crates/wprs/src/admin/customize.rs (set_changeset_lock)",
     "cases": [
       "admin:core-writes"
     ]
@@ -973,7 +973,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::trash_changeset_post": {
-    "rust": "src/admin/customize_ajax.rs (trash_changeset_post)",
+    "rust": "crates/wprs/src/admin/customize_ajax.rs (trash_changeset_post)",
     "cases": [
       "admin:core-writes"
     ]
@@ -995,7 +995,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::validate_setting_values": {
-    "rust": "src/admin/customize_ajax.rs (handle_save)",
+    "rust": "crates/wprs/src/admin/customize_ajax.rs (handle_save)",
     "cases": [
       "admin:core-writes"
     ]

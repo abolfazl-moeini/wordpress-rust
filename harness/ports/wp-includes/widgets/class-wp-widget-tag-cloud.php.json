@@ -1,27 +1,27 @@
 {
   "class:wp-includes/widgets/class-wp-widget-tag-cloud.php:WP_Widget_Tag_Cloud": {
-    "rust": "src/admin/media_hooks_widgets.rs::WpWidgetTagCloud",
+    "rust": "crates/wprs/src/admin/media_hooks_widgets.rs::WpWidgetTagCloud",
     "cases": [
       "taxonomy-api:site-icon-tag-cloud"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/widgets/class-wp-widget-tag-cloud.php:navigation_widgets_format": {
-    "rust": "src/admin/media_hooks_widgets.rs::WpWidgetTagCloud::widget_hooks",
+    "rust": "crates/wprs/src/admin/media_hooks_widgets.rs::WpWidgetTagCloud::widget_hooks",
     "cases": [
       "taxonomy-api:site-icon-tag-cloud"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/widgets/class-wp-widget-tag-cloud.php:widget_tag_cloud_args": {
-    "rust": "src/admin/media_hooks_widgets.rs::WpWidgetTagCloud::widget_hooks",
+    "rust": "crates/wprs/src/admin/media_hooks_widgets.rs::WpWidgetTagCloud::widget_hooks",
     "cases": [
       "taxonomy-api:site-icon-tag-cloud"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/widgets/class-wp-widget-tag-cloud.php:widget_title": {
-    "rust": "src/admin/media_hooks_widgets.rs::WpWidgetTagCloud::widget_hooks",
+    "rust": "crates/wprs/src/admin/media_hooks_widgets.rs::WpWidgetTagCloud::widget_hooks",
     "cases": [
       "taxonomy-api:site-icon-tag-cloud"
     ],
@@ -35,7 +35,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/widgets/class-wp-widget-tag-cloud.php:WP_Widget_Tag_Cloud::_get_current_taxonomy": {
-    "rust": "src/admin/media_hooks_widgets.rs::WpWidgetTagCloud::get_current_taxonomy",
+    "rust": "crates/wprs/src/admin/media_hooks_widgets.rs::WpWidgetTagCloud::get_current_taxonomy",
     "cases": [
       "taxonomy-api:site-icon-tag-cloud"
     ],

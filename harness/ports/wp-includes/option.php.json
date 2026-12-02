@@ -78,7 +78,7 @@
     ]
   },
   "function:wp-includes/option.php:form_option": {
-    "rust": "src/admin/settings.rs::form_option",
+    "rust": "crates/wprs/src/admin/settings.rs::form_option",
     "cases": [
       "admin:settings",
       "admin:settings-writes"
@@ -138,7 +138,7 @@
     ]
   },
   "function:wp-includes/option.php:get_user_setting": {
-    "rust": "src/admin/terms.rs::ajax_excerpt_mode",
+    "rust": "crates/wprs/src/admin/terms.rs::ajax_excerpt_mode",
     "cases": [
       "admin:edit-tags",
       "admin:term-writes"
@@ -294,70 +294,70 @@
     ]
   },
   "function:wp-includes/option.php:wp_user_settings": {
-    "rust": "src/admin/page.rs::wp_user_settings",
+    "rust": "crates/wprs/src/admin/page.rs::wp_user_settings",
     "cases": [
       "admin:core",
       "admin:settings"
     ]
   },
   "hook:wp-includes/option.php:add_option": {
-    "rust": "wp-includes/wprs-options/src/lib.rs (dispatches add_option)",
+    "rust": "crates/wprs-options/src/lib.rs (dispatches add_option)",
     "cases": [
       "options:live-reads",
       "suite:options"
     ]
   },
   "hook:wp-includes/option.php:add_site_option": {
-    "rust": "wp-includes/wprs-options/src/site.rs (dispatches add_site_option)",
+    "rust": "crates/wprs-options/src/site.rs (dispatches add_site_option)",
     "cases": [
       "options:live-reads",
       "suite:options"
     ]
   },
   "hook:wp-includes/option.php:added_option": {
-    "rust": "wp-includes/wprs-options/src/lib.rs (dispatches added_option)",
+    "rust": "crates/wprs-options/src/lib.rs (dispatches added_option)",
     "cases": [
       "options:live-reads",
       "suite:options"
     ]
   },
   "hook:wp-includes/option.php:alloptions": {
-    "rust": "wp-includes/wprs-options/src/lib.rs (dispatches alloptions)",
+    "rust": "crates/wprs-options/src/lib.rs (dispatches alloptions)",
     "cases": [
       "options:live-reads",
       "suite:options"
     ]
   },
   "hook:wp-includes/option.php:delete_option": {
-    "rust": "wp-includes/wprs-options/src/lib.rs (dispatches delete_option)",
+    "rust": "crates/wprs-options/src/lib.rs (dispatches delete_option)",
     "cases": [
       "options:live-reads",
       "suite:options"
     ]
   },
   "hook:wp-includes/option.php:delete_site_option": {
-    "rust": "wp-includes/wprs-options/src/site.rs (dispatches delete_site_option)",
+    "rust": "crates/wprs-options/src/site.rs (dispatches delete_site_option)",
     "cases": [
       "options:live-reads",
       "suite:options"
     ]
   },
   "hook:wp-includes/option.php:deleted_option": {
-    "rust": "wp-includes/wprs-options/src/lib.rs (dispatches deleted_option)",
+    "rust": "crates/wprs-options/src/lib.rs (dispatches deleted_option)",
     "cases": [
       "options:live-reads",
       "suite:options"
     ]
   },
   "hook:wp-includes/option.php:deleted_site_transient": {
-    "rust": "wp-includes/wprs-options/src/site_transients.rs (dispatches deleted_site_transient)",
+    "rust": "crates/wprs-options/src/site_transients.rs (dispatches deleted_site_transient)",
     "cases": [
       "options:live-reads",
       "suite:options"
     ]
   },
   "hook:wp-includes/option.php:deleted_transient": {
-    "rust": "wp-includes/wprs-options/src/transients.rs (dispatches deleted_transient)",
+    "rust": "crates/wprs-options/src/transients.rs (dispatches deleted_transient)",
     "cases": [
       "suite:transients",
       "transients:live-ctx"
@@ -567,35 +567,35 @@
     "unverified": "The cited PHP fixture dispatches hooks itself and does not compare the WordPress call site. The cited Rust implementation also has no production caller."
   },
   "hook:wp-includes/option.php:pre_cache_alloptions": {
-    "rust": "wp-includes/wprs-options/src/lib.rs (dispatches pre_cache_alloptions)",
+    "rust": "crates/wprs-options/src/lib.rs (dispatches pre_cache_alloptions)",
     "cases": [
       "options:live-reads",
       "suite:options"
     ]
   },
   "hook:wp-includes/option.php:pre_option": {
-    "rust": "wp-includes/wprs-options/src/lib.rs (dispatches pre_option)",
+    "rust": "crates/wprs-options/src/lib.rs (dispatches pre_option)",
     "cases": [
       "options:live-reads",
       "suite:options"
     ]
   },
   "hook:wp-includes/option.php:pre_site_option": {
-    "rust": "wp-includes/wprs-options/src/site.rs (dispatches pre_site_option)",
+    "rust": "crates/wprs-options/src/site.rs (dispatches pre_site_option)",
     "cases": [
       "options:live-reads",
       "suite:options"
     ]
   },
   "hook:wp-includes/option.php:pre_update_option": {
-    "rust": "wp-includes/wprs-options/src/lib.rs (dispatches pre_update_option)",
+    "rust": "crates/wprs-options/src/lib.rs (dispatches pre_update_option)",
     "cases": [
       "options:live-reads",
       "suite:options"
     ]
   },
   "hook:wp-includes/option.php:pre_wp_load_alloptions": {
-    "rust": "wp-includes/wprs-options/src/lib.rs (dispatches pre_wp_load_alloptions)",
+    "rust": "crates/wprs-options/src/lib.rs (dispatches pre_wp_load_alloptions)",
     "cases": [
       "options:live-reads",
       "suite:options"
@@ -614,14 +614,14 @@
     ]
   },
   "hook:wp-includes/option.php:set_site_transient": {
-    "rust": "wp-includes/wprs-options/src/site_transients.rs (dispatches set_site_transient)",
+    "rust": "crates/wprs-options/src/site_transients.rs (dispatches set_site_transient)",
     "cases": [
       "options:live-reads",
       "suite:options"
     ]
   },
   "hook:wp-includes/option.php:set_transient": {
-    "rust": "wp-includes/wprs-options/src/transients.rs (dispatches set_transient)",
+    "rust": "crates/wprs-options/src/transients.rs (dispatches set_transient)",
     "cases": [
       "suite:transients",
       "transients:live-ctx"
@@ -650,42 +650,42 @@
     ]
   },
   "hook:wp-includes/option.php:update_option": {
-    "rust": "wp-includes/wprs-options/src/lib.rs (dispatches update_option)",
+    "rust": "crates/wprs-options/src/lib.rs (dispatches update_option)",
     "cases": [
       "options:live-reads",
       "suite:options"
     ]
   },
   "hook:wp-includes/option.php:update_site_option": {
-    "rust": "wp-includes/wprs-options/src/site.rs (dispatches update_site_option)",
+    "rust": "crates/wprs-options/src/site.rs (dispatches update_site_option)",
     "cases": [
       "options:live-reads",
       "suite:options"
     ]
   },
   "hook:wp-includes/option.php:updated_option": {
-    "rust": "wp-includes/wprs-options/src/lib.rs (dispatches updated_option)",
+    "rust": "crates/wprs-options/src/lib.rs (dispatches updated_option)",
     "cases": [
       "options:live-reads",
       "suite:options"
     ]
   },
   "hook:wp-includes/option.php:wp_autoload_values_to_autoload": {
-    "rust": "wp-includes/wprs-options/src/lib.rs (dispatches wp_autoload_values_to_autoload)",
+    "rust": "crates/wprs-options/src/lib.rs (dispatches wp_autoload_values_to_autoload)",
     "cases": [
       "options:live-reads",
       "suite:options"
     ]
   },
   "hook:wp-includes/option.php:wp_default_autoload_value": {
-    "rust": "wp-includes/wprs-options/src/lib.rs (dispatches wp_default_autoload_value)",
+    "rust": "crates/wprs-options/src/lib.rs (dispatches wp_default_autoload_value)",
     "cases": [
       "options:live-reads",
       "suite:options"
     ]
   },
   "hook:wp-includes/option.php:wp_max_autoloaded_option_size": {
-    "rust": "wp-includes/wprs-options/src/lib.rs (dispatches wp_max_autoloaded_option_size)",
+    "rust": "crates/wprs-options/src/lib.rs (dispatches wp_max_autoloaded_option_size)",
     "cases": [
       "options:live-reads",
       "suite:options"

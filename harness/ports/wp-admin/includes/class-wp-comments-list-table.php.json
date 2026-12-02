@@ -1,6 +1,6 @@
 {
   "class:wp-admin/includes/class-wp-comments-list-table.php:WP_Comments_List_Table": {
-    "rust": "src/admin/comments_list.rs (WP_Comments_List_Table)",
+    "rust": "crates/wprs/src/admin/comments_list.rs (WP_Comments_List_Table)",
     "cases": [
       "admin:edit-comments",
       "admin:comment-moderation"
@@ -87,7 +87,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-wp-comments-list-table.php:WP_Comments_List_Table::__construct": {
-    "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
+    "rust": "crates/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
     "cases": [
       "taxonomy-api:list-tables-diff-atom",
       "upgrade-api:comments-users-list-tables"
@@ -95,7 +95,7 @@
     "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-comments-list-table.php:WP_Comments_List_Table::ajax_user_can": {
-    "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
+    "rust": "crates/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
     "cases": [
       "taxonomy-api:list-tables-diff-atom",
       "upgrade-api:comments-users-list-tables"
@@ -103,7 +103,7 @@
     "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-comments-list-table.php:WP_Comments_List_Table::column_author": {
-    "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
+    "rust": "crates/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
     "cases": [
       "taxonomy-api:list-tables-diff-atom",
       "upgrade-api:comments-users-list-tables"
@@ -111,7 +111,7 @@
     "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-comments-list-table.php:WP_Comments_List_Table::column_cb": {
-    "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
+    "rust": "crates/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
     "cases": [
       "taxonomy-api:list-tables-diff-atom",
       "upgrade-api:comments-users-list-tables"
@@ -119,7 +119,7 @@
     "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-comments-list-table.php:WP_Comments_List_Table::column_comment": {
-    "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
+    "rust": "crates/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
     "cases": [
       "taxonomy-api:list-tables-diff-atom",
       "upgrade-api:comments-users-list-tables"
@@ -127,7 +127,7 @@
     "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-comments-list-table.php:WP_Comments_List_Table::column_date": {
-    "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
+    "rust": "crates/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
     "cases": [
       "taxonomy-api:list-tables-diff-atom",
       "upgrade-api:comments-users-list-tables"
@@ -135,7 +135,7 @@
     "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-comments-list-table.php:WP_Comments_List_Table::column_default": {
-    "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
+    "rust": "crates/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
     "cases": [
       "taxonomy-api:list-tables-diff-atom",
       "upgrade-api:comments-users-list-tables"
@@ -143,7 +143,7 @@
     "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-comments-list-table.php:WP_Comments_List_Table::column_response": {
-    "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
+    "rust": "crates/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
     "cases": [
       "taxonomy-api:list-tables-diff-atom",
       "upgrade-api:comments-users-list-tables"
@@ -151,7 +151,7 @@
     "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-comments-list-table.php:WP_Comments_List_Table::comment_type_dropdown": {
-    "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
+    "rust": "crates/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
     "cases": [
       "taxonomy-api:list-tables-diff-atom",
       "upgrade-api:comments-users-list-tables"
@@ -159,7 +159,7 @@
     "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-comments-list-table.php:WP_Comments_List_Table::current_action": {
-    "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
+    "rust": "crates/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
     "cases": [
       "taxonomy-api:list-tables-diff-atom",
       "upgrade-api:comments-users-list-tables"
@@ -167,7 +167,7 @@
     "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-comments-list-table.php:WP_Comments_List_Table::display": {
-    "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
+    "rust": "crates/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
     "cases": [
       "taxonomy-api:list-tables-diff-atom",
       "upgrade-api:comments-users-list-tables"
@@ -175,7 +175,7 @@
     "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-comments-list-table.php:WP_Comments_List_Table::extra_tablenav": {
-    "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
+    "rust": "crates/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
     "cases": [
       "taxonomy-api:list-tables-diff-atom",
       "upgrade-api:comments-users-list-tables"
@@ -183,7 +183,7 @@
     "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-comments-list-table.php:WP_Comments_List_Table::floated_admin_avatar": {
-    "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
+    "rust": "crates/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
     "cases": [
       "taxonomy-api:list-tables-diff-atom",
       "upgrade-api:comments-users-list-tables"
@@ -191,7 +191,7 @@
     "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-comments-list-table.php:WP_Comments_List_Table::get_bulk_actions": {
-    "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
+    "rust": "crates/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
     "cases": [
       "taxonomy-api:list-tables-diff-atom",
       "upgrade-api:comments-users-list-tables"
@@ -199,7 +199,7 @@
     "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-comments-list-table.php:WP_Comments_List_Table::get_columns": {
-    "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
+    "rust": "crates/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
     "cases": [
       "taxonomy-api:list-tables-diff-atom",
       "upgrade-api:comments-users-list-tables"
@@ -207,7 +207,7 @@
     "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-comments-list-table.php:WP_Comments_List_Table::get_default_primary_column_name": {
-    "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
+    "rust": "crates/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
     "cases": [
       "taxonomy-api:list-tables-diff-atom",
       "upgrade-api:comments-users-list-tables"
@@ -215,7 +215,7 @@
     "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-comments-list-table.php:WP_Comments_List_Table::get_per_page": {
-    "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
+    "rust": "crates/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
     "cases": [
       "taxonomy-api:list-tables-diff-atom",
       "upgrade-api:comments-users-list-tables"
@@ -223,7 +223,7 @@
     "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-comments-list-table.php:WP_Comments_List_Table::get_sortable_columns": {
-    "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
+    "rust": "crates/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
     "cases": [
       "taxonomy-api:list-tables-diff-atom",
       "upgrade-api:comments-users-list-tables"
@@ -231,14 +231,14 @@
     "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-comments-list-table.php:WP_Comments_List_Table::get_views": {
-    "rust": "src/admin/dashboard.rs::comment_views",
+    "rust": "crates/wprs/src/admin/dashboard.rs::comment_views",
     "cases": [
       "admin:core",
       "admin:core-writes"
     ]
   },
   "method:wp-admin/includes/class-wp-comments-list-table.php:WP_Comments_List_Table::handle_row_actions": {
-    "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
+    "rust": "crates/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
     "cases": [
       "taxonomy-api:list-tables-diff-atom",
       "upgrade-api:comments-users-list-tables"
@@ -246,7 +246,7 @@
     "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-comments-list-table.php:WP_Comments_List_Table::no_items": {
-    "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
+    "rust": "crates/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
     "cases": [
       "taxonomy-api:list-tables-diff-atom",
       "upgrade-api:comments-users-list-tables"
@@ -254,7 +254,7 @@
     "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-comments-list-table.php:WP_Comments_List_Table::prepare_items": {
-    "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
+    "rust": "crates/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
     "cases": [
       "taxonomy-api:list-tables-diff-atom",
       "upgrade-api:comments-users-list-tables"
@@ -262,7 +262,7 @@
     "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-comments-list-table.php:WP_Comments_List_Table::single_row": {
-    "rust": "src/admin/comments_list.rs::single_row_ajax",
+    "rust": "crates/wprs/src/admin/comments_list.rs::single_row_ajax",
     "cases": [
       "admin:edit-comments",
       "admin:comment-moderation"

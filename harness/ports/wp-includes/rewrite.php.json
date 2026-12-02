@@ -43,7 +43,7 @@
       "admin:permalink:administrator:day-name",
       "admin:permalink:administrator:custom"
     ],
-    "rust": "src/admin/permalink.rs::require_flush_unhooked"
+    "rust": "crates/wprs/src/admin/permalink.rs::require_flush_unhooked"
   },
   "function:wp-includes/rewrite.php:remove_permastruct": {
     "cases": [

@@ -18,7 +18,7 @@
     ]
   },
   "method:wp-includes/class-wp-hook.php:WP_Hook::build_preinitialized_hooks": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "cases": [
       "taxonomy-api:core-pointers-events-importer-cache-http-nav-phpass-hook",
       "theme:tags-core-classes-batch6"
@@ -26,7 +26,7 @@
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/class-wp-hook.php:WP_Hook::current": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "cases": [
       "taxonomy-api:core-pointers-events-importer-cache-http-nav-phpass-hook",
       "theme:tags-core-classes-batch6"
@@ -64,7 +64,7 @@
     ]
   },
   "method:wp-includes/class-wp-hook.php:WP_Hook::key": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "cases": [
       "taxonomy-api:core-pointers-events-importer-cache-http-nav-phpass-hook",
       "theme:tags-core-classes-batch6"
@@ -72,7 +72,7 @@
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/class-wp-hook.php:WP_Hook::next": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "cases": [
       "taxonomy-api:core-pointers-events-importer-cache-http-nav-phpass-hook",
       "theme:tags-core-classes-batch6"
@@ -80,7 +80,7 @@
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/class-wp-hook.php:WP_Hook::offsetExists": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "cases": [
       "taxonomy-api:core-pointers-events-importer-cache-http-nav-phpass-hook",
       "theme:tags-core-classes-batch6"
@@ -88,7 +88,7 @@
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/class-wp-hook.php:WP_Hook::offsetGet": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "cases": [
       "taxonomy-api:core-pointers-events-importer-cache-http-nav-phpass-hook",
       "theme:tags-core-classes-batch6"
@@ -96,7 +96,7 @@
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/class-wp-hook.php:WP_Hook::offsetSet": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "cases": [
       "taxonomy-api:core-pointers-events-importer-cache-http-nav-phpass-hook",
       "theme:tags-core-classes-batch6"
@@ -104,7 +104,7 @@
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/class-wp-hook.php:WP_Hook::offsetUnset": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "cases": [
       "taxonomy-api:core-pointers-events-importer-cache-http-nav-phpass-hook",
       "theme:tags-core-classes-batch6"
@@ -130,7 +130,7 @@
     ]
   },
   "method:wp-includes/class-wp-hook.php:WP_Hook::rewind": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "cases": [
       "taxonomy-api:core-pointers-events-importer-cache-http-nav-phpass-hook",
       "theme:tags-core-classes-batch6"
@@ -138,7 +138,7 @@
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/class-wp-hook.php:WP_Hook::valid": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "cases": [
       "taxonomy-api:core-pointers-events-importer-cache-http-nav-phpass-hook",
       "theme:tags-core-classes-batch6"

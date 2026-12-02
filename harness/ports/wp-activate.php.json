@@ -1,13 +1,13 @@
 {
   "function:wp-activate.php:do_activate_header": {
-    "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::do_activate_header",
+    "rust": "crates/wprs-admin/src/screens/final_small_files_functions_api.rs::do_activate_header",
     "cases": [
       "taxonomy-api:final-small-files-functions"
     ],
     "unverified": "Multisite is deferred and the cited cases do not exercise enabled multisite."
   },
   "function:wp-activate.php:wpmu_activate_stylesheet": {
-    "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::wpmu_activate_stylesheet",
+    "rust": "crates/wprs-admin/src/screens/final_small_files_functions_api.rs::wpmu_activate_stylesheet",
     "cases": [
       "taxonomy-api:final-small-files-functions"
     ],

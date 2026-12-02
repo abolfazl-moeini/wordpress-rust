@@ -1,6 +1,6 @@
 {
   "admin-entry:wp-admin/media.php:wp-admin/media.php": {
-    "rust": "src/admin/screens.rs::media_php",
+    "rust": "crates/wprs/src/admin/screens.rs::media_php",
     "cases": [
       "admin:screen:administrator:/wp-admin/media.php",
       "admin:screen:administrator:/wp-admin/media.php?action=edit&attachment_id=7",

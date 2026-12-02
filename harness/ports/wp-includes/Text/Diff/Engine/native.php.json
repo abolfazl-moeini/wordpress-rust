@@ -3,11 +3,11 @@
     "cases": [
       "taxonomy-api:text-diff"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/text_diff_api.rs",
+    "rust": "crates/wprs-admin/src/screens/text_diff_api.rs",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/Text/Diff/Engine/native.php:Text_Diff_Engine_native::_compareseq": {
-    "rust": "wp-admin/wprs-admin/src/screens/text_diff_api.rs",
+    "rust": "crates/wprs-admin/src/screens/text_diff_api.rs",
     "cases": [
       "theme:tags-core-classes-batch8",
       "taxonomy-api:text-diff"
@@ -15,7 +15,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/Text/Diff/Engine/native.php:Text_Diff_Engine_native::_diag": {
-    "rust": "wp-admin/wprs-admin/src/screens/text_diff_api.rs",
+    "rust": "crates/wprs-admin/src/screens/text_diff_api.rs",
     "cases": [
       "theme:tags-core-classes-batch8",
       "taxonomy-api:text-diff"
@@ -23,7 +23,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/Text/Diff/Engine/native.php:Text_Diff_Engine_native::_lcsPos": {
-    "rust": "wp-admin/wprs-admin/src/screens/text_diff_api.rs",
+    "rust": "crates/wprs-admin/src/screens/text_diff_api.rs",
     "cases": [
       "theme:tags-core-classes-batch8",
       "taxonomy-api:text-diff"
@@ -34,11 +34,11 @@
     "cases": [
       "taxonomy-api:text-diff"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/text_diff_api.rs",
+    "rust": "crates/wprs-admin/src/screens/text_diff_api.rs",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/Text/Diff/Engine/native.php:Text_Diff_Engine_native::diff": {
-    "rust": "wp-admin/wprs-admin/src/screens/text_diff_api.rs",
+    "rust": "crates/wprs-admin/src/screens/text_diff_api.rs",
     "cases": [
       "theme:tags-core-classes-batch8",
       "taxonomy-api:text-diff"

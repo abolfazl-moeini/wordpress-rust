@@ -1,6 +1,6 @@
 {
   "class:wp-includes/php-ai-client/src/Providers/Http/HttpTransporter.php:WordPress\\AiClient\\Providers\\Http\\HttpTransporter": {
-    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs",
+    "rust": "crates/wprs-admin/src/screens/ai_client_providers_api.rs",
     "cases": [
       "suite:WordPress\\AiClient\\Providers\\Http\\HttpTransporter::send",
       "taxonomy-api:ai-client-providers"
@@ -8,7 +8,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Providers/Http/HttpTransporter.php:WordPress\\AiClient\\Providers\\Http\\HttpTransporter::__construct": {
-    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs",
+    "rust": "crates/wprs-admin/src/screens/ai_client_providers_api.rs",
     "cases": [
       "suite:WordPress\\AiClient\\Providers\\Http\\HttpTransporter::send",
       "taxonomy-api:ai-client-providers"
@@ -16,7 +16,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Providers/Http/HttpTransporter.php:WordPress\\AiClient\\Providers\\Http\\HttpTransporter::buildGuzzleOptions": {
-    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs",
+    "rust": "crates/wprs-admin/src/screens/ai_client_providers_api.rs",
     "cases": [
       "suite:WordPress\\AiClient\\Providers\\Http\\HttpTransporter::send",
       "taxonomy-api:ai-client-providers"
@@ -24,7 +24,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Providers/Http/HttpTransporter.php:WordPress\\AiClient\\Providers\\Http\\HttpTransporter::convertFromPsr7Response": {
-    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs",
+    "rust": "crates/wprs-admin/src/screens/ai_client_providers_api.rs",
     "cases": [
       "suite:WordPress\\AiClient\\Providers\\Http\\HttpTransporter::send",
       "taxonomy-api:ai-client-providers"
@@ -32,7 +32,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Providers/Http/HttpTransporter.php:WordPress\\AiClient\\Providers\\Http\\HttpTransporter::convertToPsr7Request": {
-    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs",
+    "rust": "crates/wprs-admin/src/screens/ai_client_providers_api.rs",
     "cases": [
       "suite:WordPress\\AiClient\\Providers\\Http\\HttpTransporter::send",
       "taxonomy-api:ai-client-providers"
@@ -40,7 +40,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Providers/Http/HttpTransporter.php:WordPress\\AiClient\\Providers\\Http\\HttpTransporter::isGuzzleClient": {
-    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs",
+    "rust": "crates/wprs-admin/src/screens/ai_client_providers_api.rs",
     "cases": [
       "suite:WordPress\\AiClient\\Providers\\Http\\HttpTransporter::send",
       "taxonomy-api:ai-client-providers"
@@ -48,7 +48,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Providers/Http/HttpTransporter.php:WordPress\\AiClient\\Providers\\Http\\HttpTransporter::mergeOptions": {
-    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs",
+    "rust": "crates/wprs-admin/src/screens/ai_client_providers_api.rs",
     "cases": [
       "suite:WordPress\\AiClient\\Providers\\Http\\HttpTransporter::send",
       "taxonomy-api:ai-client-providers"
@@ -56,7 +56,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Providers/Http/HttpTransporter.php:WordPress\\AiClient\\Providers\\Http\\HttpTransporter::send": {
-    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs",
+    "rust": "crates/wprs-admin/src/screens/ai_client_providers_api.rs",
     "cases": [
       "suite:WordPress\\AiClient\\Providers\\Http\\HttpTransporter::send",
       "taxonomy-api:ai-client-providers"
@@ -64,7 +64,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Providers/Http/HttpTransporter.php:WordPress\\AiClient\\Providers\\Http\\HttpTransporter::sendWithGuzzle": {
-    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs",
+    "rust": "crates/wprs-admin/src/screens/ai_client_providers_api.rs",
     "cases": [
       "suite:WordPress\\AiClient\\Providers\\Http\\HttpTransporter::send",
       "taxonomy-api:ai-client-providers"

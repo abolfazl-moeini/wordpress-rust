@@ -3,112 +3,112 @@
     "cases": [
       "taxonomy-api:l10n-classes"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/l10n_classes_api.rs",
+    "rust": "crates/wprs-admin/src/screens/l10n_classes_api.rs",
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/l10n/class-wp-translation-controller.php:WP_Translation_Controller::get_entries": {
     "cases": [
       "taxonomy-api:l10n-classes"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/l10n_classes_api.rs",
+    "rust": "crates/wprs-admin/src/screens/l10n_classes_api.rs",
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/l10n/class-wp-translation-controller.php:WP_Translation_Controller::get_files": {
     "cases": [
       "taxonomy-api:l10n-classes"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/l10n_classes_api.rs",
+    "rust": "crates/wprs-admin/src/screens/l10n_classes_api.rs",
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/l10n/class-wp-translation-controller.php:WP_Translation_Controller::get_headers": {
     "cases": [
       "taxonomy-api:l10n-classes"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/l10n_classes_api.rs",
+    "rust": "crates/wprs-admin/src/screens/l10n_classes_api.rs",
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/l10n/class-wp-translation-controller.php:WP_Translation_Controller::get_instance": {
     "cases": [
       "taxonomy-api:l10n-classes"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/l10n_classes_api.rs",
+    "rust": "crates/wprs-admin/src/screens/l10n_classes_api.rs",
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/l10n/class-wp-translation-controller.php:WP_Translation_Controller::get_locale": {
     "cases": [
       "taxonomy-api:l10n-classes"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/l10n_classes_api.rs",
+    "rust": "crates/wprs-admin/src/screens/l10n_classes_api.rs",
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/l10n/class-wp-translation-controller.php:WP_Translation_Controller::has_translation": {
     "cases": [
       "taxonomy-api:l10n-classes"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/l10n_classes_api.rs",
+    "rust": "crates/wprs-admin/src/screens/l10n_classes_api.rs",
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/l10n/class-wp-translation-controller.php:WP_Translation_Controller::is_textdomain_loaded": {
     "cases": [
       "taxonomy-api:l10n-classes"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/l10n_classes_api.rs",
+    "rust": "crates/wprs-admin/src/screens/l10n_classes_api.rs",
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/l10n/class-wp-translation-controller.php:WP_Translation_Controller::load_file": {
     "cases": [
       "taxonomy-api:l10n-classes"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/l10n_classes_api.rs",
+    "rust": "crates/wprs-admin/src/screens/l10n_classes_api.rs",
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/l10n/class-wp-translation-controller.php:WP_Translation_Controller::locate_translation": {
     "cases": [
       "taxonomy-api:l10n-classes"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/l10n_classes_api.rs",
+    "rust": "crates/wprs-admin/src/screens/l10n_classes_api.rs",
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/l10n/class-wp-translation-controller.php:WP_Translation_Controller::normalize_header": {
     "cases": [
       "taxonomy-api:l10n-classes"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/l10n_classes_api.rs",
+    "rust": "crates/wprs-admin/src/screens/l10n_classes_api.rs",
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/l10n/class-wp-translation-controller.php:WP_Translation_Controller::set_locale": {
     "cases": [
       "taxonomy-api:l10n-classes"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/l10n_classes_api.rs",
+    "rust": "crates/wprs-admin/src/screens/l10n_classes_api.rs",
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/l10n/class-wp-translation-controller.php:WP_Translation_Controller::translate": {
     "cases": [
       "taxonomy-api:l10n-classes"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/l10n_classes_api.rs",
+    "rust": "crates/wprs-admin/src/screens/l10n_classes_api.rs",
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/l10n/class-wp-translation-controller.php:WP_Translation_Controller::translate_plural": {
     "cases": [
       "taxonomy-api:l10n-classes"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/l10n_classes_api.rs",
+    "rust": "crates/wprs-admin/src/screens/l10n_classes_api.rs",
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/l10n/class-wp-translation-controller.php:WP_Translation_Controller::unload_file": {
     "cases": [
       "taxonomy-api:l10n-classes"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/l10n_classes_api.rs",
+    "rust": "crates/wprs-admin/src/screens/l10n_classes_api.rs",
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/l10n/class-wp-translation-controller.php:WP_Translation_Controller::unload_textdomain": {
     "cases": [
       "taxonomy-api:l10n-classes"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/l10n_classes_api.rs",
+    "rust": "crates/wprs-admin/src/screens/l10n_classes_api.rs",
     "unverified": "The named Rust implementation is only reached by harness code."
   }
 }

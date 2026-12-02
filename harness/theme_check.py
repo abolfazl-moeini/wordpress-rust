@@ -1020,7 +1020,7 @@ def json_cases(native, root, local, binary, selected):
             {'id': 'theme:css-body', 'kind': 'theme', 'passed': len(actual_bodies) == len(documents) and not body_differences,
              'programs': len(documents), 'differences': body_differences},
             {'id': 'theme:json-constants', 'kind': 'theme',
-             'passed': constants == json.loads((root / 'wp-includes/wprs-theme/data/theme-json-constants.json').read_text())},
+             'passed': constants == json.loads((root / 'crates/wprs-theme/data/theme-json-constants.json').read_text())},
             _remove_insecure_properties_case(native, root, local, binary),
             _global_helpers_case(native, root, local, binary),
             _style_engine_case(native, root, local, binary),

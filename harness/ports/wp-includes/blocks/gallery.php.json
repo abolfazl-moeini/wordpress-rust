@@ -1,6 +1,6 @@
 {
   "function:wp-includes/blocks/gallery.php:block_core_gallery_data_id_backcompatibility": {
-    "rust": "src/block_helpers.rs::block_core_gallery_data_id_backcompatibility",
+    "rust": "crates/wprs/src/block_helpers.rs::block_core_gallery_data_id_backcompatibility",
     "cases": [
       "suite:block_core_gallery_data_id_backcompatibility"
     ]
@@ -12,7 +12,7 @@
     ]
   },
   "function:wp-includes/blocks/gallery.php:block_core_gallery_get_column_gap_value": {
-    "rust": "src/block_helpers.rs::block_core_gallery_get_column_gap_value",
+    "rust": "crates/wprs/src/block_helpers.rs::block_core_gallery_get_column_gap_value",
     "cases": [
       "suite:block_core_gallery_get_column_gap_value"
     ],

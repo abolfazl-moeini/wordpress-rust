@@ -1,6 +1,6 @@
 {
   "admin-entry:wp-admin/update-core.php:wp-admin/update-core.php": {
-    "rust": "src/admin/update_core.rs::serve",
+    "rust": "crates/wprs/src/admin/update_core.rs::serve",
     "cases": [
       "admin:core",
       "admin:core-writes"
@@ -10,70 +10,70 @@
     "cases": [
       "taxonomy-api:upgrader-core"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/upgrader_core_api.rs",
+    "rust": "crates/wprs-admin/src/screens/upgrader_core_api.rs",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/update-core.php:core_upgrade_preamble": {
     "cases": [
       "taxonomy-api:upgrader-core"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/upgrader_core_api.rs",
+    "rust": "crates/wprs-admin/src/screens/upgrader_core_api.rs",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/update-core.php:dismissed_updates": {
     "cases": [
       "taxonomy-api:upgrader-core"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/upgrader_core_api.rs",
+    "rust": "crates/wprs-admin/src/screens/upgrader_core_api.rs",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/update-core.php:do_core_upgrade": {
     "cases": [
       "taxonomy-api:upgrader-core"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/upgrader_core_api.rs",
+    "rust": "crates/wprs-admin/src/screens/upgrader_core_api.rs",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/update-core.php:do_dismiss_core_update": {
     "cases": [
       "taxonomy-api:upgrader-core"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/upgrader_core_api.rs",
+    "rust": "crates/wprs-admin/src/screens/upgrader_core_api.rs",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/update-core.php:do_undismiss_core_update": {
     "cases": [
       "taxonomy-api:upgrader-core"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/upgrader_core_api.rs",
+    "rust": "crates/wprs-admin/src/screens/upgrader_core_api.rs",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/update-core.php:list_core_update": {
     "cases": [
       "taxonomy-api:upgrader-core"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/upgrader_core_api.rs",
+    "rust": "crates/wprs-admin/src/screens/upgrader_core_api.rs",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/update-core.php:list_plugin_updates": {
     "cases": [
       "taxonomy-api:upgrader-core"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/upgrader_core_api.rs",
+    "rust": "crates/wprs-admin/src/screens/upgrader_core_api.rs",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/update-core.php:list_theme_updates": {
     "cases": [
       "taxonomy-api:upgrader-core"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/upgrader_core_api.rs",
+    "rust": "crates/wprs-admin/src/screens/upgrader_core_api.rs",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/update-core.php:list_translation_updates": {
     "cases": [
       "taxonomy-api:upgrader-core"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/upgrader_core_api.rs",
+    "rust": "crates/wprs-admin/src/screens/upgrader_core_api.rs",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/update-core.php:after_core_auto_updates_settings": {

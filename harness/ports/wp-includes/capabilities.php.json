@@ -1,6 +1,6 @@
 {
   "function:wp-includes/capabilities.php:add_role": {
-    "rust": "wp-includes/wprs-auth/src/roles.rs (add_role: wp_roles()->add_role)",
+    "rust": "crates/wprs-auth/src/roles.rs (add_role: wp_roles()->add_role)",
     "cases": [
       "cli:role:manage"
     ]
@@ -18,25 +18,25 @@
     ]
   },
   "function:wp-includes/capabilities.php:current_user_can_for_site": {
-    "rust": "wp-includes/wprs-auth/src/capabilities.rs::current_user_can_for_site",
+    "rust": "crates/wprs-auth/src/capabilities.rs::current_user_can_for_site",
     "cases": [
       "post-api:users"
     ]
   },
   "function:wp-includes/capabilities.php:get_role": {
-    "rust": "wp-includes/wprs-auth/src/roles.rs::get_role",
+    "rust": "crates/wprs-auth/src/roles.rs::get_role",
     "cases": [
       "post-api:users"
     ]
   },
   "function:wp-includes/capabilities.php:get_super_admins": {
-    "rust": "wp-includes/wprs-auth/src/capabilities.rs::get_super_admins",
+    "rust": "crates/wprs-auth/src/capabilities.rs::get_super_admins",
     "cases": [
       "post-api:users"
     ]
   },
   "function:wp-includes/capabilities.php:grant_super_admin": {
-    "rust": "wp-includes/wprs-auth/src/capabilities.rs::grant_super_admin",
+    "rust": "crates/wprs-auth/src/capabilities.rs::grant_super_admin",
     "cases": [
       "post-api:users"
     ],
@@ -55,13 +55,13 @@
     ]
   },
   "function:wp-includes/capabilities.php:remove_role": {
-    "rust": "wp-includes/wprs-auth/src/roles.rs (remove_role: wp_roles()->remove_role)",
+    "rust": "crates/wprs-auth/src/roles.rs (remove_role: wp_roles()->remove_role)",
     "cases": [
       "cli:role:manage"
     ]
   },
   "function:wp-includes/capabilities.php:revoke_super_admin": {
-    "rust": "wp-includes/wprs-auth/src/capabilities.rs::revoke_super_admin",
+    "rust": "crates/wprs-auth/src/capabilities.rs::revoke_super_admin",
     "cases": [
       "post-api:users"
     ],
@@ -74,7 +74,7 @@
     ]
   },
   "function:wp-includes/capabilities.php:user_can_for_site": {
-    "rust": "wp-includes/wprs-auth/src/capabilities.rs::user_can_for_site",
+    "rust": "crates/wprs-auth/src/capabilities.rs::user_can_for_site",
     "cases": [
       "post-api:users"
     ]
@@ -98,7 +98,7 @@
     ]
   },
   "function:wp-includes/capabilities.php:wp_roles": {
-    "rust": "src/admin/users.rs::roles",
+    "rust": "crates/wprs/src/admin/users.rs::roles",
     "cases": [
       "admin:users",
       "admin:user-writes"
@@ -140,7 +140,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/capabilities.php:map_meta_cap": {
-    "rust": "wp-includes/wprs-auth/src/capabilities.rs (dispatches map_meta_cap)",
+    "rust": "crates/wprs-auth/src/capabilities.rs (dispatches map_meta_cap)",
     "cases": [
       "suite:caps"
     ]

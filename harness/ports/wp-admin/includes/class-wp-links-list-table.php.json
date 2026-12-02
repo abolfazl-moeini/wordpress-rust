@@ -6,7 +6,7 @@
     ]
   },
   "hook:wp-admin/includes/class-wp-links-list-table.php:manage_link_custom_column": {
-    "rust": "src/admin/links/manager.rs::column_default",
+    "rust": "crates/wprs/src/admin/links/manager.rs::column_default",
     "cases": [
       "taxonomy-api:links-widget-hooks"
     ]
@@ -36,7 +36,7 @@
     ]
   },
   "method:wp-admin/includes/class-wp-links-list-table.php:WP_Links_List_Table::column_default": {
-    "rust": "src/admin/list_table_subclasses_api.rs::links_list_table_column_default",
+    "rust": "crates/wprs/src/admin/list_table_subclasses_api.rs::links_list_table_column_default",
     "cases": [
       "golden:WP_Post_Comments_List_Table::get_column_info:0000"
     ],

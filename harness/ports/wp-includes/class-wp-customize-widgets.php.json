@@ -607,7 +607,7 @@
     ]
   },
   "method:wp-includes/class-wp-customize-widgets.php:WP_Customize_Widgets::wp_ajax_update_widget": {
-    "rust": "src/admin/widgets_menus_ajax.rs::update_widget",
+    "rust": "crates/wprs/src/admin/widgets_menus_ajax.rs::update_widget",
     "cases": [
       "admin:nav-menus:ajax-update-widget"
     ]

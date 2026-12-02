@@ -7,28 +7,28 @@
     ]
   },
   "hook:wp-includes/widgets/class-wp-widget-categories.php:navigation_widgets_format": {
-    "rust": "src/admin/media_hooks_widgets.rs",
+    "rust": "crates/wprs/src/admin/media_hooks_widgets.rs",
     "cases": [
       "taxonomy-api:media-widgets-sub"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/widgets/class-wp-widget-categories.php:widget_categories_args": {
-    "rust": "src/admin/media_hooks_widgets.rs",
+    "rust": "crates/wprs/src/admin/media_hooks_widgets.rs",
     "cases": [
       "taxonomy-api:media-widgets-sub"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/widgets/class-wp-widget-categories.php:widget_categories_dropdown_args": {
-    "rust": "src/admin/media_hooks_widgets.rs",
+    "rust": "crates/wprs/src/admin/media_hooks_widgets.rs",
     "cases": [
       "taxonomy-api:media-widgets-sub"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/widgets/class-wp-widget-categories.php:widget_title": {
-    "rust": "src/admin/media_hooks_widgets.rs",
+    "rust": "crates/wprs/src/admin/media_hooks_widgets.rs",
     "cases": [
       "taxonomy-api:media-widgets-sub"
     ],

@@ -1,6 +1,6 @@
 {
   "class:wp-includes/SimplePie/src/RegistryAware.php:SimplePie\\RegistryAware": {
-    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs",
+    "rust": "crates/wprs-admin/src/screens/simplepie_extras_api.rs",
     "cases": [
       "suite:SimplePie\\RegistryAware::set_registry",
       "taxonomy-api:simplepie-extras"
@@ -8,7 +8,7 @@
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/SimplePie/src/RegistryAware.php:SimplePie\\RegistryAware::set_registry": {
-    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs",
+    "rust": "crates/wprs-admin/src/screens/simplepie_extras_api.rs",
     "cases": [
       "suite:SimplePie\\RegistryAware::set_registry",
       "taxonomy-api:simplepie-extras"

@@ -126,7 +126,7 @@
     ]
   },
   "method:wp-includes/class-wp-user-query.php:WP_User_Query::parse_order": {
-    "rust": "src/admin/users.rs::parse_order",
+    "rust": "crates/wprs/src/admin/users.rs::parse_order",
     "cases": [
       "admin:users",
       "admin:user-writes"

@@ -6,7 +6,7 @@
     ]
   },
   "function:wp-includes/block-supports/layout.php:wp_get_block_style_variation_name_from_registered_style": {
-    "rust": "src/block_supports_helpers.rs",
+    "rust": "crates/wprs/src/block_supports_helpers.rs",
     "cases": [
       "suite:wp_register_alignment_support"
     ],
@@ -25,14 +25,14 @@
     ]
   },
   "function:wp-includes/block-supports/layout.php:wp_get_layout_container_values": {
-    "rust": "src/block_supports_helpers.rs",
+    "rust": "crates/wprs/src/block_supports_helpers.rs",
     "cases": [
       "suite:wp_register_alignment_support"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/block-supports/layout.php:wp_get_layout_definitions": {
-    "rust": "src/block_supports_helpers.rs",
+    "rust": "crates/wprs/src/block_supports_helpers.rs",
     "cases": [
       "suite:wp_register_alignment_support"
     ],
@@ -45,7 +45,7 @@
     ]
   },
   "function:wp-includes/block-supports/layout.php:wp_register_layout_support": {
-    "rust": "src/block_supports_helpers.rs",
+    "rust": "crates/wprs/src/block_supports_helpers.rs",
     "cases": [
       "suite:wp_register_alignment_support"
     ],
@@ -58,21 +58,21 @@
     ]
   },
   "function:wp-includes/block-supports/layout.php:wp_restore_group_inner_container": {
-    "rust": "src/block_supports_helpers.rs",
+    "rust": "crates/wprs/src/block_supports_helpers.rs",
     "cases": [
       "suite:wp_register_alignment_support"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/block-supports/layout.php:wp_restore_image_outer_container": {
-    "rust": "src/block_supports_helpers.rs",
+    "rust": "crates/wprs/src/block_supports_helpers.rs",
     "cases": [
       "suite:wp_register_alignment_support"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/block-supports/layout.php:wp_sanitize_block_gap_value": {
-    "rust": "src/block_supports_helpers.rs",
+    "rust": "crates/wprs/src/block_supports_helpers.rs",
     "cases": [
       "suite:wp_register_alignment_support"
     ],

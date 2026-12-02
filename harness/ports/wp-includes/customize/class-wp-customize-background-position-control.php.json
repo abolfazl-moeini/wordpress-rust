@@ -4,20 +4,20 @@
       "admin:core",
       "admin:core-writes"
     ],
-    "rust": "src/admin/customize.rs (background_position control)"
+    "rust": "crates/wprs/src/admin/customize.rs (background_position control)"
   },
   "method:wp-includes/customize/class-wp-customize-background-position-control.php:WP_Customize_Background_Position_Control::content_template": {
     "cases": [
       "admin:core",
       "admin:core-writes"
     ],
-    "rust": "src/admin/templates/customize_templates.html (tmpl-customize-control-background_position-content)"
+    "rust": "crates/wprs/src/admin/templates/customize_templates.html (tmpl-customize-control-background_position-content)"
   },
   "method:wp-includes/customize/class-wp-customize-background-position-control.php:WP_Customize_Background_Position_Control::render_content": {
     "cases": [
       "admin:core",
       "admin:core-writes"
     ],
-    "rust": "src/admin/templates/customize_templates.html (tmpl-customize-control-background_position-content)"
+    "rust": "crates/wprs/src/admin/templates/customize_templates.html (tmpl-customize-control-background_position-content)"
   }
 }

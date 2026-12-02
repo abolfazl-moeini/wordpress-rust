@@ -4,7 +4,7 @@
       "taxonomy-api:ms-admin-and-list-tables",
       "upgrade-api:ms-list-tables"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs",
+    "rust": "crates/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs",
     "unverified": "Multisite is deferred and the cited cases do not exercise enabled multisite."
   },
   "hook:wp-admin/includes/class-wp-ms-themes-list-table.php:after_theme_row": {
@@ -12,7 +12,7 @@
       "taxonomy-api:ms-admin-and-list-tables",
       "upgrade-api:ms-list-tables"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs",
+    "rust": "crates/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs",
     "unverified": "Multisite is deferred and the cited cases do not exercise enabled multisite."
   },
   "hook:wp-admin/includes/class-wp-ms-themes-list-table.php:all_themes": {
@@ -20,7 +20,7 @@
       "taxonomy-api:ms-admin-and-list-tables",
       "upgrade-api:ms-list-tables"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs",
+    "rust": "crates/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs",
     "unverified": "Multisite is deferred and the cited cases do not exercise enabled multisite."
   },
   "hook:wp-admin/includes/class-wp-ms-themes-list-table.php:dynamic: \"after_theme_row_{$stylesheet}\"": {
@@ -42,7 +42,7 @@
       "taxonomy-api:ms-admin-and-list-tables",
       "upgrade-api:ms-list-tables"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs",
+    "rust": "crates/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs",
     "unverified": "Multisite is deferred and the cited cases do not exercise enabled multisite."
   },
   "hook:wp-admin/includes/class-wp-ms-themes-list-table.php:theme_action_links": {
@@ -50,7 +50,7 @@
       "taxonomy-api:ms-admin-and-list-tables",
       "upgrade-api:ms-list-tables"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs",
+    "rust": "crates/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs",
     "unverified": "Multisite is deferred and the cited cases do not exercise enabled multisite."
   },
   "hook:wp-admin/includes/class-wp-ms-themes-list-table.php:theme_auto_update_setting_html": {
@@ -58,7 +58,7 @@
       "taxonomy-api:ms-admin-and-list-tables",
       "upgrade-api:ms-list-tables"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs",
+    "rust": "crates/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs",
     "unverified": "Multisite is deferred and the cited cases do not exercise enabled multisite."
   },
   "hook:wp-admin/includes/class-wp-ms-themes-list-table.php:theme_row_meta": {
@@ -66,7 +66,7 @@
       "taxonomy-api:ms-admin-and-list-tables",
       "upgrade-api:ms-list-tables"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs",
+    "rust": "crates/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs",
     "unverified": "Multisite is deferred and the cited cases do not exercise enabled multisite."
   },
   "method:wp-admin/includes/class-wp-ms-themes-list-table.php:WP_MS_Themes_List_Table::__construct": {
@@ -74,7 +74,7 @@
       "taxonomy-api:ms-admin-and-list-tables",
       "upgrade-api:ms-list-tables"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs",
+    "rust": "crates/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs",
     "unverified": "Multisite is deferred and the cited cases do not exercise enabled multisite."
   },
   "method:wp-admin/includes/class-wp-ms-themes-list-table.php:WP_MS_Themes_List_Table::_order_callback": {
@@ -82,7 +82,7 @@
       "taxonomy-api:ms-admin-and-list-tables",
       "upgrade-api:ms-list-tables"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs",
+    "rust": "crates/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs",
     "unverified": "Multisite is deferred and the cited cases do not exercise enabled multisite."
   },
   "method:wp-admin/includes/class-wp-ms-themes-list-table.php:WP_MS_Themes_List_Table::_search_callback": {
@@ -90,7 +90,7 @@
       "taxonomy-api:ms-admin-and-list-tables",
       "upgrade-api:ms-list-tables"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs",
+    "rust": "crates/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs",
     "unverified": "Multisite is deferred and the cited cases do not exercise enabled multisite."
   },
   "method:wp-admin/includes/class-wp-ms-themes-list-table.php:WP_MS_Themes_List_Table::ajax_user_can": {
@@ -98,7 +98,7 @@
       "taxonomy-api:ms-admin-and-list-tables",
       "upgrade-api:ms-list-tables"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs",
+    "rust": "crates/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs",
     "unverified": "Multisite is deferred and the cited cases do not exercise enabled multisite."
   },
   "method:wp-admin/includes/class-wp-ms-themes-list-table.php:WP_MS_Themes_List_Table::column_autoupdates": {
@@ -106,7 +106,7 @@
       "taxonomy-api:ms-admin-and-list-tables",
       "upgrade-api:ms-list-tables"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs",
+    "rust": "crates/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs",
     "unverified": "Multisite is deferred and the cited cases do not exercise enabled multisite."
   },
   "method:wp-admin/includes/class-wp-ms-themes-list-table.php:WP_MS_Themes_List_Table::column_cb": {
@@ -114,7 +114,7 @@
       "taxonomy-api:ms-admin-and-list-tables",
       "upgrade-api:ms-list-tables"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs",
+    "rust": "crates/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs",
     "unverified": "Multisite is deferred and the cited cases do not exercise enabled multisite."
   },
   "method:wp-admin/includes/class-wp-ms-themes-list-table.php:WP_MS_Themes_List_Table::column_default": {
@@ -122,7 +122,7 @@
       "taxonomy-api:ms-admin-and-list-tables",
       "upgrade-api:ms-list-tables"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs",
+    "rust": "crates/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs",
     "unverified": "Multisite is deferred and the cited cases do not exercise enabled multisite."
   },
   "method:wp-admin/includes/class-wp-ms-themes-list-table.php:WP_MS_Themes_List_Table::column_description": {
@@ -130,7 +130,7 @@
       "taxonomy-api:ms-admin-and-list-tables",
       "upgrade-api:ms-list-tables"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs",
+    "rust": "crates/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs",
     "unverified": "Multisite is deferred and the cited cases do not exercise enabled multisite."
   },
   "method:wp-admin/includes/class-wp-ms-themes-list-table.php:WP_MS_Themes_List_Table::column_name": {
@@ -138,7 +138,7 @@
       "taxonomy-api:ms-admin-and-list-tables",
       "upgrade-api:ms-list-tables"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs",
+    "rust": "crates/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs",
     "unverified": "Multisite is deferred and the cited cases do not exercise enabled multisite."
   },
   "method:wp-admin/includes/class-wp-ms-themes-list-table.php:WP_MS_Themes_List_Table::display_rows": {
@@ -146,7 +146,7 @@
       "taxonomy-api:ms-admin-and-list-tables",
       "upgrade-api:ms-list-tables"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs",
+    "rust": "crates/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs",
     "unverified": "Multisite is deferred and the cited cases do not exercise enabled multisite."
   },
   "method:wp-admin/includes/class-wp-ms-themes-list-table.php:WP_MS_Themes_List_Table::get_bulk_actions": {
@@ -154,7 +154,7 @@
       "taxonomy-api:ms-admin-and-list-tables",
       "upgrade-api:ms-list-tables"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs",
+    "rust": "crates/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs",
     "unverified": "Multisite is deferred and the cited cases do not exercise enabled multisite."
   },
   "method:wp-admin/includes/class-wp-ms-themes-list-table.php:WP_MS_Themes_List_Table::get_columns": {
@@ -162,7 +162,7 @@
       "taxonomy-api:ms-admin-and-list-tables",
       "upgrade-api:ms-list-tables"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs",
+    "rust": "crates/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs",
     "unverified": "Multisite is deferred and the cited cases do not exercise enabled multisite."
   },
   "method:wp-admin/includes/class-wp-ms-themes-list-table.php:WP_MS_Themes_List_Table::get_primary_column_name": {
@@ -170,7 +170,7 @@
       "taxonomy-api:ms-admin-and-list-tables",
       "upgrade-api:ms-list-tables"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs",
+    "rust": "crates/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs",
     "unverified": "Multisite is deferred and the cited cases do not exercise enabled multisite."
   },
   "method:wp-admin/includes/class-wp-ms-themes-list-table.php:WP_MS_Themes_List_Table::get_sortable_columns": {
@@ -178,7 +178,7 @@
       "taxonomy-api:ms-admin-and-list-tables",
       "upgrade-api:ms-list-tables"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs",
+    "rust": "crates/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs",
     "unverified": "Multisite is deferred and the cited cases do not exercise enabled multisite."
   },
   "method:wp-admin/includes/class-wp-ms-themes-list-table.php:WP_MS_Themes_List_Table::get_table_classes": {
@@ -186,7 +186,7 @@
       "taxonomy-api:ms-admin-and-list-tables",
       "upgrade-api:ms-list-tables"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs",
+    "rust": "crates/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs",
     "unverified": "Multisite is deferred and the cited cases do not exercise enabled multisite."
   },
   "method:wp-admin/includes/class-wp-ms-themes-list-table.php:WP_MS_Themes_List_Table::get_views": {
@@ -194,7 +194,7 @@
       "taxonomy-api:ms-admin-and-list-tables",
       "upgrade-api:ms-list-tables"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs",
+    "rust": "crates/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs",
     "unverified": "Multisite is deferred and the cited cases do not exercise enabled multisite."
   },
   "method:wp-admin/includes/class-wp-ms-themes-list-table.php:WP_MS_Themes_List_Table::no_items": {
@@ -202,7 +202,7 @@
       "taxonomy-api:ms-admin-and-list-tables",
       "upgrade-api:ms-list-tables"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs",
+    "rust": "crates/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs",
     "unverified": "Multisite is deferred and the cited cases do not exercise enabled multisite."
   },
   "method:wp-admin/includes/class-wp-ms-themes-list-table.php:WP_MS_Themes_List_Table::prepare_items": {
@@ -210,7 +210,7 @@
       "taxonomy-api:ms-admin-and-list-tables",
       "upgrade-api:ms-list-tables"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs",
+    "rust": "crates/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs",
     "unverified": "Multisite is deferred and the cited cases do not exercise enabled multisite."
   },
   "method:wp-admin/includes/class-wp-ms-themes-list-table.php:WP_MS_Themes_List_Table::single_row": {
@@ -218,7 +218,7 @@
       "taxonomy-api:ms-admin-and-list-tables",
       "upgrade-api:ms-list-tables"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs",
+    "rust": "crates/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs",
     "unverified": "Multisite is deferred and the cited cases do not exercise enabled multisite."
   },
   "method:wp-admin/includes/class-wp-ms-themes-list-table.php:WP_MS_Themes_List_Table::single_row_columns": {
@@ -226,7 +226,7 @@
       "taxonomy-api:ms-admin-and-list-tables",
       "upgrade-api:ms-list-tables"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs",
+    "rust": "crates/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs",
     "unverified": "Multisite is deferred and the cited cases do not exercise enabled multisite."
   }
 }

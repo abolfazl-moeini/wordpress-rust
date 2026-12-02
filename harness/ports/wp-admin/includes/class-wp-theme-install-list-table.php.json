@@ -1,125 +1,125 @@
 {
   "class:wp-admin/includes/class-wp-theme-install-list-table.php:WP_Theme_Install_List_Table": {
-    "rust": "src/admin/theme_api.rs (WpThemeInstallListTable)",
+    "rust": "crates/wprs/src/admin/theme_api.rs (WpThemeInstallListTable)",
     "cases": [
       "taxonomy-api:theme-install-list-table"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/class-wp-theme-install-list-table.php:dynamic: \"install_themes_table_api_args_{$tab}\"": {
-    "rust": "src/admin/theme_api.rs (WpThemeInstallListTable::prepare_items)",
+    "rust": "crates/wprs/src/admin/theme_api.rs (WpThemeInstallListTable::prepare_items)",
     "cases": [
       "taxonomy-api:theme-install-list-table"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/class-wp-theme-install-list-table.php:install_themes_nonmenu_tabs": {
-    "rust": "src/admin/theme_api.rs (WpThemeInstallListTable::prepare_items)",
+    "rust": "crates/wprs/src/admin/theme_api.rs (WpThemeInstallListTable::prepare_items)",
     "cases": [
       "taxonomy-api:theme-install-list-table"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/class-wp-theme-install-list-table.php:install_themes_table_header": {
-    "rust": "src/admin/theme_api.rs (WpThemeInstallListTable::display)",
+    "rust": "crates/wprs/src/admin/theme_api.rs (WpThemeInstallListTable::display)",
     "cases": [
       "taxonomy-api:theme-install-list-table"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/class-wp-theme-install-list-table.php:install_themes_tabs": {
-    "rust": "src/admin/theme_api.rs (WpThemeInstallListTable::prepare_items)",
+    "rust": "crates/wprs/src/admin/theme_api.rs (WpThemeInstallListTable::prepare_items)",
     "cases": [
       "taxonomy-api:theme-install-list-table"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/class-wp-theme-install-list-table.php:theme_install_actions": {
-    "rust": "src/admin/theme_api.rs (WpThemeInstallListTable::single_row)",
+    "rust": "crates/wprs/src/admin/theme_api.rs (WpThemeInstallListTable::single_row)",
     "cases": [
       "taxonomy-api:theme-install-list-table"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-wp-theme-install-list-table.php:WP_Theme_Install_List_Table::_get_theme_status": {
-    "rust": "src/admin/theme_api.rs (WpThemeInstallListTable::_get_theme_status)",
+    "rust": "crates/wprs/src/admin/theme_api.rs (WpThemeInstallListTable::_get_theme_status)",
     "cases": [
       "taxonomy-api:theme-install-list-table"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-wp-theme-install-list-table.php:WP_Theme_Install_List_Table::_js_vars": {
-    "rust": "src/admin/theme_api.rs (WpThemeInstallListTable::_js_vars)",
+    "rust": "crates/wprs/src/admin/theme_api.rs (WpThemeInstallListTable::_js_vars)",
     "cases": [
       "taxonomy-api:theme-install-list-table"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-wp-theme-install-list-table.php:WP_Theme_Install_List_Table::ajax_user_can": {
-    "rust": "src/admin/theme_api.rs (WpThemeInstallListTable::ajax_user_can)",
+    "rust": "crates/wprs/src/admin/theme_api.rs (WpThemeInstallListTable::ajax_user_can)",
     "cases": [
       "taxonomy-api:theme-install-list-table"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-wp-theme-install-list-table.php:WP_Theme_Install_List_Table::display": {
-    "rust": "src/admin/theme_api.rs (WpThemeInstallListTable::display)",
+    "rust": "crates/wprs/src/admin/theme_api.rs (WpThemeInstallListTable::display)",
     "cases": [
       "taxonomy-api:theme-install-list-table"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-wp-theme-install-list-table.php:WP_Theme_Install_List_Table::display_rows": {
-    "rust": "src/admin/theme_api.rs (WpThemeInstallListTable::display_rows)",
+    "rust": "crates/wprs/src/admin/theme_api.rs (WpThemeInstallListTable::display_rows)",
     "cases": [
       "taxonomy-api:theme-install-list-table"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-wp-theme-install-list-table.php:WP_Theme_Install_List_Table::get_views": {
-    "rust": "src/admin/theme_api.rs (WpThemeInstallListTable::get_views)",
+    "rust": "crates/wprs/src/admin/theme_api.rs (WpThemeInstallListTable::get_views)",
     "cases": [
       "taxonomy-api:theme-install-list-table"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-wp-theme-install-list-table.php:WP_Theme_Install_List_Table::install_theme_info": {
-    "rust": "src/admin/theme_api.rs (WpThemeInstallListTable::install_theme_info)",
+    "rust": "crates/wprs/src/admin/theme_api.rs (WpThemeInstallListTable::install_theme_info)",
     "cases": [
       "taxonomy-api:theme-install-list-table"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-wp-theme-install-list-table.php:WP_Theme_Install_List_Table::no_items": {
-    "rust": "src/admin/theme_api.rs (WpThemeInstallListTable::no_items)",
+    "rust": "crates/wprs/src/admin/theme_api.rs (WpThemeInstallListTable::no_items)",
     "cases": [
       "taxonomy-api:theme-install-list-table"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-wp-theme-install-list-table.php:WP_Theme_Install_List_Table::prepare_items": {
-    "rust": "src/admin/theme_api.rs (WpThemeInstallListTable::prepare_items)",
+    "rust": "crates/wprs/src/admin/theme_api.rs (WpThemeInstallListTable::prepare_items)",
     "cases": [
       "taxonomy-api:theme-install-list-table"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-wp-theme-install-list-table.php:WP_Theme_Install_List_Table::single_row": {
-    "rust": "src/admin/theme_api.rs (WpThemeInstallListTable::single_row)",
+    "rust": "crates/wprs/src/admin/theme_api.rs (WpThemeInstallListTable::single_row)",
     "cases": [
       "taxonomy-api:theme-install-list-table"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-wp-theme-install-list-table.php:WP_Theme_Install_List_Table::theme_installer": {
-    "rust": "src/admin/theme_api.rs (WpThemeInstallListTable::theme_installer)",
+    "rust": "crates/wprs/src/admin/theme_api.rs (WpThemeInstallListTable::theme_installer)",
     "cases": [
       "taxonomy-api:theme-install-list-table"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-wp-theme-install-list-table.php:WP_Theme_Install_List_Table::theme_installer_single": {
-    "rust": "src/admin/theme_api.rs (WpThemeInstallListTable::theme_installer_single)",
+    "rust": "crates/wprs/src/admin/theme_api.rs (WpThemeInstallListTable::theme_installer_single)",
     "cases": [
       "taxonomy-api:theme-install-list-table"
     ],

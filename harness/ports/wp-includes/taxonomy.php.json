@@ -43,14 +43,14 @@
     ]
   },
   "function:wp-includes/taxonomy.php:_wp_batch_split_terms": {
-    "rust": "src/admin/media_ops.rs::wp_batch_split_terms",
+    "rust": "crates/wprs/src/admin/media_ops.rs::wp_batch_split_terms",
     "cases": [
       "taxonomy-api:image-walker-split"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/taxonomy.php:_wp_check_for_scheduled_split_terms": {
-    "rust": "src/admin/media_ops.rs::wp_check_for_scheduled_split_terms",
+    "rust": "crates/wprs/src/admin/media_ops.rs::wp_check_for_scheduled_split_terms",
     "cases": [
       "taxonomy-api:media-more"
     ],
@@ -63,14 +63,14 @@
     ]
   },
   "function:wp-includes/taxonomy.php:_wp_check_split_nav_menu_terms": {
-    "rust": "src/admin/media_ops.rs::wp_check_split_nav_menu_terms",
+    "rust": "crates/wprs/src/admin/media_ops.rs::wp_check_split_nav_menu_terms",
     "cases": [
       "taxonomy-api:media-more"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/taxonomy.php:_wp_check_split_terms_in_menus": {
-    "rust": "src/admin/media_ops.rs::wp_check_split_terms_in_menus",
+    "rust": "crates/wprs/src/admin/media_ops.rs::wp_check_split_terms_in_menus",
     "cases": [
       "taxonomy-api:image-walker-split"
     ],
@@ -113,14 +113,14 @@
     ]
   },
   "function:wp-includes/taxonomy.php:get_ancestors": {
-    "rust": "src/admin/terms.rs::ancestors",
+    "rust": "crates/wprs/src/admin/terms.rs::ancestors",
     "cases": [
       "admin:edit-tags",
       "admin:term-writes"
     ]
   },
   "function:wp-includes/taxonomy.php:get_object_taxonomies": {
-    "rust": "src/admin/export.rs::object_taxonomies",
+    "rust": "crates/wprs/src/admin/export.rs::object_taxonomies",
     "cases": [
       "admin:core",
       "admin:core-writes"
@@ -158,7 +158,7 @@
     "unverified": "wprs_model::taxonomy_api::get_taxonomies is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/taxonomy.php:get_taxonomy": {
-    "rust": "wp-includes/wprs-theme/src/page.rs::taxonomy_singular_name",
+    "rust": "crates/wprs-theme/src/page.rs::taxonomy_singular_name",
     "cases": [
       "http:home"
     ]
@@ -170,7 +170,7 @@
     ]
   },
   "function:wp-includes/taxonomy.php:get_term": {
-    "rust": "wprs_model::taxonomy_api::get_term (term-cache path); src/admin/export.rs::term_name",
+    "rust": "wprs_model::taxonomy_api::get_term (term-cache path); crates/wprs/src/admin/export.rs::term_name",
     "cases": [
       "admin:core",
       "admin:core-writes",
@@ -178,7 +178,7 @@
     ]
   },
   "function:wp-includes/taxonomy.php:get_term_by": {
-    "rust": "wp-includes/wprs-rest/src/term_writes.rs::term_by_slug",
+    "rust": "crates/wprs-rest/src/term_writes.rs::term_by_slug",
     "cases": [
       "http:rest-term-create-category",
       "http:rest-term-update-category"
@@ -216,7 +216,7 @@
     ]
   },
   "function:wp-includes/taxonomy.php:get_terms": {
-    "rust": "src/admin/nav_menus.rs::terms",
+    "rust": "crates/wprs/src/admin/nav_menus.rs::terms",
     "cases": [
       "admin:nav-menus:create-menu",
       "admin:nav-menus:save-existing-menu"
@@ -303,7 +303,7 @@
     ]
   },
   "function:wp-includes/taxonomy.php:term_exists": {
-    "rust": "wp-includes/wprs-rest/src/object_terms.rs::term_exists",
+    "rust": "crates/wprs-rest/src/object_terms.rs::term_exists",
     "cases": [
       "http:rest-create-draft",
       "http:rest-publish-create",
@@ -378,7 +378,7 @@
     ]
   },
   "function:wp-includes/taxonomy.php:wp_check_term_hierarchy_for_loops": {
-    "rust": "wp-includes/wprs-rest/src/term_writes.rs::check_hierarchy_for_loops",
+    "rust": "crates/wprs-rest/src/term_writes.rs::check_hierarchy_for_loops",
     "cases": [
       "http:rest-term-create-category",
       "http:rest-term-update-category"
@@ -413,14 +413,14 @@
     ]
   },
   "function:wp-includes/taxonomy.php:wp_delete_object_term_relationships": {
-    "rust": "wp-includes/wprs-rest/src/object_terms.rs (wp_delete_object_term_relationships); wprs-rest::media_writes::delete_attachment_rows_and_files and wprs-rest::post_deletes::delete_rows (category and post_tag relationship cleanup and term recount on force deletion)",
+    "rust": "crates/wprs-rest/src/object_terms.rs (wp_delete_object_term_relationships); wprs-rest::media_writes::delete_attachment_rows_and_files and wprs-rest::post_deletes::delete_rows (category and post_tag relationship cleanup and term recount on force deletion)",
     "cases": [
       "media:upload",
       "cli:post-term:manage"
     ]
   },
   "function:wp-includes/taxonomy.php:wp_delete_term": {
-    "rust": "wp-includes/wprs-rest/src/term_writes.rs::wp_delete_term",
+    "rust": "crates/wprs-rest/src/term_writes.rs::wp_delete_term",
     "cases": [
       "http:rest-term-create-category",
       "http:rest-term-update-category"
@@ -453,7 +453,7 @@
     ]
   },
   "function:wp-includes/taxonomy.php:wp_insert_term": {
-    "rust": "src/admin/terms.rs::form_text",
+    "rust": "crates/wprs/src/admin/terms.rs::form_text",
     "cases": [
       "admin:edit-tags",
       "admin:term-writes"
@@ -466,14 +466,14 @@
     ]
   },
   "function:wp-includes/taxonomy.php:wp_remove_object_terms": {
-    "rust": "wp-includes/wprs-rest/src/object_terms.rs (wp_remove_object_terms); wprs-rest::post_save::set_object_terms and wprs-rest::media_writes::delete_attachment_rows_and_files (term relationship deletion and term count update)",
+    "rust": "crates/wprs-rest/src/object_terms.rs (wp_remove_object_terms); wprs-rest::post_save::set_object_terms and wprs-rest::media_writes::delete_attachment_rows_and_files (term relationship deletion and term count update)",
     "cases": [
       "media:upload",
       "cli:post-term:manage"
     ]
   },
   "function:wp-includes/taxonomy.php:wp_set_object_terms": {
-    "rust": "wp-includes/wprs-rest/src/object_terms.rs (wp_set_object_terms_mixed)",
+    "rust": "crates/wprs-rest/src/object_terms.rs (wp_set_object_terms_mixed)",
     "cases": [
       "http:rest-create-draft",
       "http:rest-publish-create",
@@ -493,7 +493,7 @@
     ]
   },
   "function:wp-includes/taxonomy.php:wp_update_term": {
-    "rust": "src/admin/terms.rs::form_text",
+    "rust": "crates/wprs/src/admin/terms.rs::form_text",
     "cases": [
       "admin:edit-tags",
       "admin:term-writes"
@@ -764,7 +764,7 @@
     ]
   },
   "hook:wp-includes/taxonomy.php:post_format_rewrite_base": {
-    "rust": "src/admin/media_ops.rs::post_format_rewrite_slug",
+    "rust": "crates/wprs/src/admin/media_ops.rs::post_format_rewrite_slug",
     "cases": [
       "taxonomy-api:media-more"
     ],
@@ -843,7 +843,7 @@
     ]
   },
   "hook:wp-includes/taxonomy.php:term_link": {
-    "rust": "wp-includes/wprs-rest/src/terms.rs (dispatches term_link)",
+    "rust": "crates/wprs-rest/src/terms.rs (dispatches term_link)",
     "cases": [
       "http:rest-comments",
       "http:rest-index",

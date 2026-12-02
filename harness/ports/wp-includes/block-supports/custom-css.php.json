@@ -1,41 +1,41 @@
 {
   "function:wp-includes/block-supports/custom-css.php:wp_custom_css_force_filtered_html_on_import_filter": {
-    "rust": "src/block_supports_helpers.rs",
+    "rust": "crates/wprs/src/block_supports_helpers.rs",
     "cases": [
       "suite:wp_register_alignment_support"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/block-supports/custom-css.php:wp_custom_css_kses_init": {
-    "rust": "src/block_supports_helpers.rs",
+    "rust": "crates/wprs/src/block_supports_helpers.rs",
     "cases": [
       "suite:wp_register_alignment_support"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/block-supports/custom-css.php:wp_custom_css_kses_init_filters": {
-    "rust": "src/block_supports_helpers.rs",
+    "rust": "crates/wprs/src/block_supports_helpers.rs",
     "cases": [
       "suite:wp_register_alignment_support"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/block-supports/custom-css.php:wp_custom_css_remove_filters": {
-    "rust": "src/block_supports_helpers.rs",
+    "rust": "crates/wprs/src/block_supports_helpers.rs",
     "cases": [
       "suite:wp_register_alignment_support"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/block-supports/custom-css.php:wp_enqueue_block_custom_css": {
-    "rust": "src/core_block_helpers.rs",
+    "rust": "crates/wprs/src/core_block_helpers.rs",
     "cases": [
       "suite:styles_for_block_core_search"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/block-supports/custom-css.php:wp_register_custom_css_support": {
-    "rust": "src/block_supports_helpers.rs",
+    "rust": "crates/wprs/src/block_supports_helpers.rs",
     "cases": [
       "suite:wp_register_alignment_support"
     ],
@@ -54,7 +54,7 @@
     ]
   },
   "function:wp-includes/block-supports/custom-css.php:wp_strip_custom_css_from_blocks": {
-    "rust": "src/block_supports_helpers.rs",
+    "rust": "crates/wprs/src/block_supports_helpers.rs",
     "cases": [
       "suite:wp_register_alignment_support"
     ],

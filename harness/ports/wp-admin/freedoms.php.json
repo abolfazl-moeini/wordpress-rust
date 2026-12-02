@@ -1,6 +1,6 @@
 {
   "admin-entry:wp-admin/freedoms.php:wp-admin/freedoms.php": {
-    "rust": "src/admin/about.rs::serve",
+    "rust": "crates/wprs/src/admin/about.rs::serve",
     "cases": [
       "admin:core"
     ]

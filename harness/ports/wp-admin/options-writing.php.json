@@ -1,6 +1,6 @@
 {
   "admin-entry:wp-admin/options-writing.php:wp-admin/options-writing.php": {
-    "rust": "src/admin/settings.rs (writing_prepare, writing_render), src/admin/screens.rs (serve)",
+    "rust": "crates/wprs/src/admin/settings.rs (writing_prepare, writing_render), crates/wprs/src/admin/screens.rs (serve)",
     "cases": [
       "admin:settings",
       "admin:settings-writes"

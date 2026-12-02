@@ -1,6 +1,6 @@
 {
   "class:wp-includes/php-ai-client/src/Providers/OpenAiCompatibleImplementation/AbstractOpenAiCompatibleImageGenerationModel.php:WordPress\\AiClient\\Providers\\OpenAiCompatibleImplementation\\AbstractOpenAiCompatibleImageGenerationModel": {
-    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs",
+    "rust": "crates/wprs-admin/src/screens/ai_client_providers_api.rs",
     "cases": [
       "suite:WordPress\\AiClient\\Providers\\OpenAiCompatibleImplementation\\AbstractOpenAiCompatibleImageGenerationModel::generateImageResult",
       "taxonomy-api:ai-client-providers"
@@ -8,7 +8,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Providers/OpenAiCompatibleImplementation/AbstractOpenAiCompatibleImageGenerationModel.php:WordPress\\AiClient\\Providers\\OpenAiCompatibleImplementation\\AbstractOpenAiCompatibleImageGenerationModel::createRequest": {
-    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs",
+    "rust": "crates/wprs-admin/src/screens/ai_client_providers_api.rs",
     "cases": [
       "suite:WordPress\\AiClient\\Providers\\OpenAiCompatibleImplementation\\AbstractOpenAiCompatibleImageGenerationModel::generateImageResult",
       "taxonomy-api:ai-client-providers"
@@ -16,7 +16,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Providers/OpenAiCompatibleImplementation/AbstractOpenAiCompatibleImageGenerationModel.php:WordPress\\AiClient\\Providers\\OpenAiCompatibleImplementation\\AbstractOpenAiCompatibleImageGenerationModel::generateImageResult": {
-    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs",
+    "rust": "crates/wprs-admin/src/screens/ai_client_providers_api.rs",
     "cases": [
       "suite:WordPress\\AiClient\\Providers\\OpenAiCompatibleImplementation\\AbstractOpenAiCompatibleImageGenerationModel::generateImageResult",
       "taxonomy-api:ai-client-providers"
@@ -24,7 +24,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Providers/OpenAiCompatibleImplementation/AbstractOpenAiCompatibleImageGenerationModel.php:WordPress\\AiClient\\Providers\\OpenAiCompatibleImplementation\\AbstractOpenAiCompatibleImageGenerationModel::getResultId": {
-    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs",
+    "rust": "crates/wprs-admin/src/screens/ai_client_providers_api.rs",
     "cases": [
       "suite:WordPress\\AiClient\\Providers\\OpenAiCompatibleImplementation\\AbstractOpenAiCompatibleImageGenerationModel::generateImageResult",
       "taxonomy-api:ai-client-providers"
@@ -32,7 +32,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Providers/OpenAiCompatibleImplementation/AbstractOpenAiCompatibleImageGenerationModel.php:WordPress\\AiClient\\Providers\\OpenAiCompatibleImplementation\\AbstractOpenAiCompatibleImageGenerationModel::parseResponseChoiceToCandidate": {
-    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs",
+    "rust": "crates/wprs-admin/src/screens/ai_client_providers_api.rs",
     "cases": [
       "suite:WordPress\\AiClient\\Providers\\OpenAiCompatibleImplementation\\AbstractOpenAiCompatibleImageGenerationModel::generateImageResult",
       "taxonomy-api:ai-client-providers"
@@ -40,7 +40,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Providers/OpenAiCompatibleImplementation/AbstractOpenAiCompatibleImageGenerationModel.php:WordPress\\AiClient\\Providers\\OpenAiCompatibleImplementation\\AbstractOpenAiCompatibleImageGenerationModel::parseResponseToGenerativeAiResult": {
-    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs",
+    "rust": "crates/wprs-admin/src/screens/ai_client_providers_api.rs",
     "cases": [
       "suite:WordPress\\AiClient\\Providers\\OpenAiCompatibleImplementation\\AbstractOpenAiCompatibleImageGenerationModel::generateImageResult",
       "taxonomy-api:ai-client-providers"
@@ -48,7 +48,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Providers/OpenAiCompatibleImplementation/AbstractOpenAiCompatibleImageGenerationModel.php:WordPress\\AiClient\\Providers\\OpenAiCompatibleImplementation\\AbstractOpenAiCompatibleImageGenerationModel::prepareGenerateImageParams": {
-    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs",
+    "rust": "crates/wprs-admin/src/screens/ai_client_providers_api.rs",
     "cases": [
       "suite:WordPress\\AiClient\\Providers\\OpenAiCompatibleImplementation\\AbstractOpenAiCompatibleImageGenerationModel::generateImageResult",
       "taxonomy-api:ai-client-providers"
@@ -56,7 +56,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Providers/OpenAiCompatibleImplementation/AbstractOpenAiCompatibleImageGenerationModel.php:WordPress\\AiClient\\Providers\\OpenAiCompatibleImplementation\\AbstractOpenAiCompatibleImageGenerationModel::preparePromptParam": {
-    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs",
+    "rust": "crates/wprs-admin/src/screens/ai_client_providers_api.rs",
     "cases": [
       "suite:WordPress\\AiClient\\Providers\\OpenAiCompatibleImplementation\\AbstractOpenAiCompatibleImageGenerationModel::generateImageResult",
       "taxonomy-api:ai-client-providers"
@@ -64,7 +64,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Providers/OpenAiCompatibleImplementation/AbstractOpenAiCompatibleImageGenerationModel.php:WordPress\\AiClient\\Providers\\OpenAiCompatibleImplementation\\AbstractOpenAiCompatibleImageGenerationModel::prepareSizeParam": {
-    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs",
+    "rust": "crates/wprs-admin/src/screens/ai_client_providers_api.rs",
     "cases": [
       "suite:WordPress\\AiClient\\Providers\\OpenAiCompatibleImplementation\\AbstractOpenAiCompatibleImageGenerationModel::generateImageResult",
       "taxonomy-api:ai-client-providers"
@@ -72,7 +72,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Providers/OpenAiCompatibleImplementation/AbstractOpenAiCompatibleImageGenerationModel.php:WordPress\\AiClient\\Providers\\OpenAiCompatibleImplementation\\AbstractOpenAiCompatibleImageGenerationModel::throwIfNotSuccessful": {
-    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs",
+    "rust": "crates/wprs-admin/src/screens/ai_client_providers_api.rs",
     "cases": [
       "suite:WordPress\\AiClient\\Providers\\OpenAiCompatibleImplementation\\AbstractOpenAiCompatibleImageGenerationModel::generateImageResult",
       "taxonomy-api:ai-client-providers"

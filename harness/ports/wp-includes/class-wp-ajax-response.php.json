@@ -1,6 +1,6 @@
 {
   "class:wp-includes/class-wp-ajax-response.php:WP_Ajax_Response": {
-    "rust": "src/admin/comment_ajax.rs / src/admin/post_ajax.rs",
+    "rust": "crates/wprs/src/admin/comment_ajax.rs / crates/wprs/src/admin/post_ajax.rs",
     "cases": [
       "admin:core-writes"
     ]
@@ -10,10 +10,10 @@
       "admin:core",
       "admin:core-writes"
     ],
-    "rust": "src/admin/ajax.rs (WP_Ajax_Response XML response)"
+    "rust": "crates/wprs/src/admin/ajax.rs (WP_Ajax_Response XML response)"
   },
   "method:wp-includes/class-wp-ajax-response.php:WP_Ajax_Response::add": {
-    "rust": "src/admin/ajax.rs (WP_Ajax_Response XML response)",
+    "rust": "crates/wprs/src/admin/ajax.rs (WP_Ajax_Response XML response)",
     "cases": [
       "admin:core-writes",
       "admin:core"
@@ -24,6 +24,6 @@
       "admin:core",
       "admin:core-writes"
     ],
-    "rust": "src/admin/ajax.rs (WP_Ajax_Response XML response)"
+    "rust": "crates/wprs/src/admin/ajax.rs (WP_Ajax_Response XML response)"
   }
 }

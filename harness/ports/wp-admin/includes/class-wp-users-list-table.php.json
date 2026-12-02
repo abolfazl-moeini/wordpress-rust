@@ -4,7 +4,7 @@
       "taxonomy-api:core-snoopy-lists-viewcfg-error-health",
       "upgrade-api:comments-users-list-tables"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",
     "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "hook:wp-admin/includes/class-wp-users-list-table.php:get_role_list": {
@@ -60,7 +60,7 @@
       "taxonomy-api:core-snoopy-lists-viewcfg-error-health",
       "upgrade-api:comments-users-list-tables"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",
     "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-users-list-table.php:WP_Users_List_Table::ajax_user_can": {
@@ -68,7 +68,7 @@
       "taxonomy-api:core-snoopy-lists-viewcfg-error-health",
       "upgrade-api:comments-users-list-tables"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",
     "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-users-list-table.php:WP_Users_List_Table::current_action": {
@@ -76,7 +76,7 @@
       "taxonomy-api:core-snoopy-lists-viewcfg-error-health",
       "upgrade-api:comments-users-list-tables"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",
     "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-users-list-table.php:WP_Users_List_Table::display_rows": {
@@ -84,7 +84,7 @@
       "taxonomy-api:core-snoopy-lists-viewcfg-error-health",
       "upgrade-api:comments-users-list-tables"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",
     "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-users-list-table.php:WP_Users_List_Table::extra_tablenav": {
@@ -92,7 +92,7 @@
       "taxonomy-api:core-snoopy-lists-viewcfg-error-health",
       "upgrade-api:comments-users-list-tables"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",
     "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-users-list-table.php:WP_Users_List_Table::get_bulk_actions": {
@@ -100,7 +100,7 @@
       "taxonomy-api:core-snoopy-lists-viewcfg-error-health",
       "upgrade-api:comments-users-list-tables"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",
     "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-users-list-table.php:WP_Users_List_Table::get_columns": {
@@ -108,7 +108,7 @@
       "taxonomy-api:core-snoopy-lists-viewcfg-error-health",
       "upgrade-api:comments-users-list-tables"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",
     "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-users-list-table.php:WP_Users_List_Table::get_default_primary_column_name": {
@@ -116,7 +116,7 @@
       "taxonomy-api:core-snoopy-lists-viewcfg-error-health",
       "upgrade-api:comments-users-list-tables"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",
     "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-users-list-table.php:WP_Users_List_Table::get_role_list": {
@@ -124,7 +124,7 @@
       "taxonomy-api:core-snoopy-lists-viewcfg-error-health",
       "upgrade-api:comments-users-list-tables"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",
     "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-users-list-table.php:WP_Users_List_Table::get_sortable_columns": {
@@ -132,7 +132,7 @@
       "taxonomy-api:core-snoopy-lists-viewcfg-error-health",
       "upgrade-api:comments-users-list-tables"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",
     "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-users-list-table.php:WP_Users_List_Table::get_views": {
@@ -140,7 +140,7 @@
       "taxonomy-api:core-snoopy-lists-viewcfg-error-health",
       "upgrade-api:comments-users-list-tables"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",
     "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-users-list-table.php:WP_Users_List_Table::no_items": {
@@ -148,7 +148,7 @@
       "taxonomy-api:core-snoopy-lists-viewcfg-error-health",
       "upgrade-api:comments-users-list-tables"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",
     "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-users-list-table.php:WP_Users_List_Table::prepare_items": {
@@ -156,7 +156,7 @@
       "taxonomy-api:core-snoopy-lists-viewcfg-error-health",
       "upgrade-api:comments-users-list-tables"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",
     "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-users-list-table.php:WP_Users_List_Table::single_row": {
@@ -164,7 +164,7 @@
       "taxonomy-api:core-snoopy-lists-viewcfg-error-health",
       "upgrade-api:comments-users-list-tables"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",
     "unverified": "The cited PHP probe checks existence or other symbols."
   }
 }

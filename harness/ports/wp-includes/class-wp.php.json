@@ -6,19 +6,19 @@
     ]
   },
   "hook:wp-includes/class-wp.php:do_parse_request": {
-    "rust": "wp-includes/wprs-query/src/wp.rs (dispatches do_parse_request)",
+    "rust": "crates/wprs-query/src/wp.rs (dispatches do_parse_request)",
     "cases": [
       "query:main"
     ]
   },
   "hook:wp-includes/class-wp.php:parse_request": {
-    "rust": "wp-includes/wprs-query/src/wp.rs (dispatches parse_request)",
+    "rust": "crates/wprs-query/src/wp.rs (dispatches parse_request)",
     "cases": [
       "query:main"
     ]
   },
   "hook:wp-includes/class-wp.php:pre_handle_404": {
-    "rust": "wp-includes/wprs-query/src/wp.rs (dispatches pre_handle_404)",
+    "rust": "crates/wprs-query/src/wp.rs (dispatches pre_handle_404)",
     "cases": [
       "query:main"
     ]
@@ -32,13 +32,13 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/class-wp.php:query_vars": {
-    "rust": "wp-includes/wprs-query/src/wp.rs (dispatches query_vars)",
+    "rust": "crates/wprs-query/src/wp.rs (dispatches query_vars)",
     "cases": [
       "query:main"
     ]
   },
   "hook:wp-includes/class-wp.php:request": {
-    "rust": "wp-includes/wprs-query/src/wp.rs (dispatches request)",
+    "rust": "crates/wprs-query/src/wp.rs (dispatches request)",
     "cases": [
       "query:main"
     ]
@@ -87,7 +87,7 @@
     ]
   },
   "method:wp-includes/class-wp.php:WP::init": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs",
     "cases": [
       "taxonomy-api:core-final-remaining-classes-hooks",
       "theme:tags-core-classes-batch7"
@@ -95,7 +95,7 @@
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/class-wp.php:WP::main": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs",
     "cases": [
       "taxonomy-api:core-final-remaining-classes-hooks",
       "theme:tags-core-classes-batch7"
@@ -115,7 +115,7 @@
     ]
   },
   "method:wp-includes/class-wp.php:WP::register_globals": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs",
     "cases": [
       "taxonomy-api:core-final-remaining-classes-hooks",
       "theme:tags-core-classes-batch7"
@@ -130,13 +130,13 @@
     ]
   },
   "method:wp-includes/class-wp.php:WP::send_headers": {
-    "rust": "wp-includes/wprs-feeds/src/rss2.rs::feed_last_modified",
+    "rust": "crates/wprs-feeds/src/rss2.rs::feed_last_modified",
     "cases": [
       "http:feed"
     ]
   },
   "method:wp-includes/class-wp.php:WP::set_query_var": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs",
     "cases": [
       "taxonomy-api:core-final-remaining-classes-hooks",
       "theme:tags-core-classes-batch7"

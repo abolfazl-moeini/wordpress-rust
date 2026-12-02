@@ -130,7 +130,7 @@
     "unverified": "wprs_query::query_tags::is_feed is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/query.php:is_front_page": {
-    "rust": "wp-includes/wprs-theme/src/page.rs::is_front_page",
+    "rust": "crates/wprs-theme/src/page.rs::is_front_page",
     "cases": [
       "http:home"
     ]

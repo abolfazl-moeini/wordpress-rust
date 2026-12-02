@@ -7,21 +7,21 @@
     ]
   },
   "hook:wp-includes/rest-api/endpoints/class-wp-rest-url-details-controller.php:rest_prepare_url_details": {
-    "rust": "wp-includes/wprs-rest/src/url_details_controller.rs",
+    "rust": "crates/wprs-rest/src/url_details_controller.rs",
     "cases": [
       "suite:WP_REST_URL_Details_Controller::parse_url_details"
     ],
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "hook:wp-includes/rest-api/endpoints/class-wp-rest-url-details-controller.php:rest_url_details_cache_expiration": {
-    "rust": "wp-includes/wprs-rest/src/url_details_controller.rs",
+    "rust": "crates/wprs-rest/src/url_details_controller.rs",
     "cases": [
       "suite:WP_REST_URL_Details_Controller::parse_url_details"
     ],
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "hook:wp-includes/rest-api/endpoints/class-wp-rest-url-details-controller.php:rest_url_details_http_request_args": {
-    "rust": "wp-includes/wprs-rest/src/url_details_controller.rs",
+    "rust": "crates/wprs-rest/src/url_details_controller.rs",
     "cases": [
       "suite:WP_REST_URL_Details_Controller::parse_url_details"
     ],
@@ -40,84 +40,84 @@
     ]
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-url-details-controller.php:WP_REST_URL_Details_Controller::build_cache_key_for_url": {
-    "rust": "wp-includes/wprs-rest/src/url_details_controller.rs",
+    "rust": "crates/wprs-rest/src/url_details_controller.rs",
     "cases": [
       "suite:WP_REST_URL_Details_Controller::parse_url_details"
     ],
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-url-details-controller.php:WP_REST_URL_Details_Controller::get_cache": {
-    "rust": "wp-includes/wprs-rest/src/url_details_controller.rs",
+    "rust": "crates/wprs-rest/src/url_details_controller.rs",
     "cases": [
       "suite:WP_REST_URL_Details_Controller::parse_url_details"
     ],
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-url-details-controller.php:WP_REST_URL_Details_Controller::get_description": {
-    "rust": "wp-includes/wprs-rest/src/url_details_controller.rs",
+    "rust": "crates/wprs-rest/src/url_details_controller.rs",
     "cases": [
       "suite:WP_REST_URL_Details_Controller::parse_url_details"
     ],
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-url-details-controller.php:WP_REST_URL_Details_Controller::get_document_head": {
-    "rust": "wp-includes/wprs-rest/src/url_details_controller.rs",
+    "rust": "crates/wprs-rest/src/url_details_controller.rs",
     "cases": [
       "suite:WP_REST_URL_Details_Controller::parse_url_details"
     ],
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-url-details-controller.php:WP_REST_URL_Details_Controller::get_icon": {
-    "rust": "wp-includes/wprs-rest/src/url_details_controller.rs",
+    "rust": "crates/wprs-rest/src/url_details_controller.rs",
     "cases": [
       "suite:WP_REST_URL_Details_Controller::parse_url_details"
     ],
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-url-details-controller.php:WP_REST_URL_Details_Controller::get_image": {
-    "rust": "wp-includes/wprs-rest/src/url_details_controller.rs",
+    "rust": "crates/wprs-rest/src/url_details_controller.rs",
     "cases": [
       "suite:WP_REST_URL_Details_Controller::parse_url_details"
     ],
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-url-details-controller.php:WP_REST_URL_Details_Controller::get_item_schema": {
-    "rust": "wp-includes/wprs-rest/src/url_details_controller.rs",
+    "rust": "crates/wprs-rest/src/url_details_controller.rs",
     "cases": [
       "suite:WP_REST_URL_Details_Controller::parse_url_details"
     ],
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-url-details-controller.php:WP_REST_URL_Details_Controller::get_meta_with_content_elements": {
-    "rust": "wp-includes/wprs-rest/src/url_details_controller.rs",
+    "rust": "crates/wprs-rest/src/url_details_controller.rs",
     "cases": [
       "suite:WP_REST_URL_Details_Controller::parse_url_details"
     ],
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-url-details-controller.php:WP_REST_URL_Details_Controller::get_metadata_from_meta_element": {
-    "rust": "wp-includes/wprs-rest/src/url_details_controller.rs",
+    "rust": "crates/wprs-rest/src/url_details_controller.rs",
     "cases": [
       "suite:WP_REST_URL_Details_Controller::parse_url_details"
     ],
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-url-details-controller.php:WP_REST_URL_Details_Controller::get_remote_url": {
-    "rust": "wp-includes/wprs-rest/src/url_details_controller.rs",
+    "rust": "crates/wprs-rest/src/url_details_controller.rs",
     "cases": [
       "suite:WP_REST_URL_Details_Controller::parse_url_details"
     ],
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-url-details-controller.php:WP_REST_URL_Details_Controller::get_title": {
-    "rust": "wp-includes/wprs-rest/src/url_details_controller.rs",
+    "rust": "crates/wprs-rest/src/url_details_controller.rs",
     "cases": [
       "suite:WP_REST_URL_Details_Controller::parse_url_details"
     ],
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-url-details-controller.php:WP_REST_URL_Details_Controller::parse_url_details": {
-    "rust": "wp-includes/wprs-rest/src/url_details_controller.rs",
+    "rust": "crates/wprs-rest/src/url_details_controller.rs",
     "cases": [
       "suite:WP_REST_URL_Details_Controller::parse_url_details"
     ],
@@ -136,7 +136,7 @@
     ]
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-url-details-controller.php:WP_REST_URL_Details_Controller::prepare_metadata_for_output": {
-    "rust": "wp-includes/wprs-rest/src/url_details_controller.rs",
+    "rust": "crates/wprs-rest/src/url_details_controller.rs",
     "cases": [
       "suite:WP_REST_URL_Details_Controller::parse_url_details"
     ],
@@ -155,7 +155,7 @@
     ]
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-url-details-controller.php:WP_REST_URL_Details_Controller::set_cache": {
-    "rust": "wp-includes/wprs-rest/src/url_details_controller.rs",
+    "rust": "crates/wprs-rest/src/url_details_controller.rs",
     "cases": [
       "suite:WP_REST_URL_Details_Controller::parse_url_details"
     ],

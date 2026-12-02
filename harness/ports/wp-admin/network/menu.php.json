@@ -3,6 +3,6 @@
     "cases": [
       "admin:core"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/pre_admin.rs (guarded direct-access check)"
+    "rust": "crates/wprs-admin/src/screens/pre_admin.rs (guarded direct-access check)"
   }
 }

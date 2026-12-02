@@ -1,6 +1,6 @@
 {
   "class:wp-includes/class-wp-http-streams.php:WP_HTTP_Fsockopen": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs",
     "cases": [
       "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity",
       "theme:tags-core-classes-batch5"
@@ -8,7 +8,7 @@
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "class:wp-includes/class-wp-http-streams.php:WP_Http_Streams": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs",
     "cases": [
       "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity",
       "theme:tags-core-classes-batch5"
@@ -40,7 +40,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-http-streams.php:WP_Http_Streams::request": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs",
     "cases": [
       "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity",
       "theme:tags-core-classes-batch5"
@@ -48,7 +48,7 @@
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/class-wp-http-streams.php:WP_Http_Streams::test": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs",
     "cases": [
       "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity",
       "theme:tags-core-classes-batch5"
@@ -56,7 +56,7 @@
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/class-wp-http-streams.php:WP_Http_Streams::verify_ssl_certificate": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs",
     "cases": [
       "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity",
       "theme:tags-core-classes-batch5"

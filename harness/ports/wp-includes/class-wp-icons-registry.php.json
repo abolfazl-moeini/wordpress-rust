@@ -34,7 +34,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-icons-registry.php:WP_Icons_Registry::get_registered_icons": {
-    "rust": "wp-includes/wprs-rest/src/icons.rs::registered_icons",
+    "rust": "crates/wprs-rest/src/icons.rs::registered_icons",
     "cases": [
       "http:rest-icons-all"
     ]

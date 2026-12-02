@@ -1,6 +1,6 @@
 {
   "class:wp-includes/customize/class-wp-customize-sidebar-section.php:WP_Customize_Sidebar_Section": {
-    "rust": "src/admin/templates/customize_templates.html (tmpl-customize-section-sidebar)",
+    "rust": "crates/wprs/src/admin/templates/customize_templates.html (tmpl-customize-section-sidebar)",
     "cases": [
       "admin:core",
       "admin:core-writes"

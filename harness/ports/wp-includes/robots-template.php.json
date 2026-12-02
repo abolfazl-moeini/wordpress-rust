@@ -11,7 +11,7 @@
     ]
   },
   "function:wp-includes/robots-template.php:wp_robots_max_image_preview_large": {
-    "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::wp_robots_max_image_preview_large",
+    "rust": "crates/wprs-admin/src/screens/final_small_files_functions_api.rs::wp_robots_max_image_preview_large",
     "cases": [
       "taxonomy-api:final-small-files-functions",
       "theme:tags-core-classes-batch16"
@@ -34,7 +34,7 @@
     ]
   },
   "function:wp-includes/robots-template.php:wp_robots_noindex_embeds": {
-    "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::wp_robots_noindex_embeds",
+    "rust": "crates/wprs-admin/src/screens/final_small_files_functions_api.rs::wp_robots_noindex_embeds",
     "cases": [
       "taxonomy-api:final-small-files-functions",
       "theme:tags-core-classes-batch16"
@@ -42,7 +42,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/robots-template.php:wp_robots_noindex_search": {
-    "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::wp_robots_noindex_search",
+    "rust": "crates/wprs-admin/src/screens/final_small_files_functions_api.rs::wp_robots_noindex_search",
     "cases": [
       "taxonomy-api:final-small-files-functions",
       "theme:tags-core-classes-batch16"
@@ -50,7 +50,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/robots-template.php:wp_robots_sensitive_page": {
-    "rust": "src/login.rs Login::robots",
+    "rust": "crates/wprs/src/login.rs Login::robots",
     "cases": [
       "http:login",
       "http:login-lostpassword",

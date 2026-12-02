@@ -1,6 +1,6 @@
 {
   "admin-entry:wp-admin/moderation.php:wp-admin/moderation.php": {
-    "rust": "src/admin/pre_admin.rs / src/admin/misc.rs::moderation",
+    "rust": "crates/wprs/src/admin/pre_admin.rs / crates/wprs/src/admin/misc.rs::moderation",
     "cases": [
       "admin:core"
     ]

@@ -7,7 +7,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/class-wp-block-supports.php:get_block_wrapper_attributes": {
-    "rust": "wp-includes/wprs-theme/src/blocks.rs::wrapper_attributes",
+    "rust": "crates/wprs-theme/src/blocks.rs::wrapper_attributes",
     "cases": [
       "theme:dynamic-blocks",
       "http:home"

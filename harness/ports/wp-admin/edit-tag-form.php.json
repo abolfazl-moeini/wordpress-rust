@@ -1,6 +1,6 @@
 {
   "admin-entry:wp-admin/edit-tag-form.php:wp-admin/edit-tag-form.php": {
-    "rust": "src/admin/pre_admin.rs (guarded direct-access check); the form is rendered by src/admin/terms.rs::edit_form",
+    "rust": "crates/wprs/src/admin/pre_admin.rs (guarded direct-access check); the form is rendered by crates/wprs/src/admin/terms.rs::edit_form",
     "cases": [
       "admin:core",
       "admin:edit-tags",
@@ -8,19 +8,19 @@
     ]
   },
   "hook:wp-admin/edit-tag-form.php:dynamic: \"{$taxonomy}_edit_form\"": {
-    "rust": "src/admin/terms.rs::edit_form",
+    "rust": "crates/wprs/src/admin/terms.rs::edit_form",
     "cases": [
       "taxonomy-api:edit-tags-hooks"
     ]
   },
   "hook:wp-admin/edit-tag-form.php:dynamic: \"{$taxonomy}_edit_form_fields\"": {
-    "rust": "src/admin/terms.rs::edit_form",
+    "rust": "crates/wprs/src/admin/terms.rs::edit_form",
     "cases": [
       "taxonomy-api:edit-tags-hooks"
     ]
   },
   "hook:wp-admin/edit-tag-form.php:dynamic: \"{$taxonomy}_pre_edit_form\"": {
-    "rust": "src/admin/terms.rs::edit_form",
+    "rust": "crates/wprs/src/admin/terms.rs::edit_form",
     "cases": [
       "taxonomy-api:edit-tags-hooks"
     ]
@@ -33,73 +33,73 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/edit-tag-form.php:dynamic: \"{$taxonomy}_term_edit_form_top\"": {
-    "rust": "src/admin/terms.rs::edit_form",
+    "rust": "crates/wprs/src/admin/terms.rs::edit_form",
     "cases": [
       "taxonomy-api:edit-tags-hooks"
     ]
   },
   "hook:wp-admin/edit-tag-form.php:edit_category_form": {
-    "rust": "src/admin/terms.rs::edit_form",
+    "rust": "crates/wprs/src/admin/terms.rs::edit_form",
     "cases": [
       "taxonomy-api:edit-tags-hooks"
     ]
   },
   "hook:wp-admin/edit-tag-form.php:edit_category_form_fields": {
-    "rust": "src/admin/terms.rs::edit_form",
+    "rust": "crates/wprs/src/admin/terms.rs::edit_form",
     "cases": [
       "taxonomy-api:edit-tags-hooks"
     ]
   },
   "hook:wp-admin/edit-tag-form.php:edit_category_form_pre": {
-    "rust": "src/admin/terms.rs::edit_form",
+    "rust": "crates/wprs/src/admin/terms.rs::edit_form",
     "cases": [
       "taxonomy-api:edit-tags-hooks"
     ]
   },
   "hook:wp-admin/edit-tag-form.php:edit_link_category_form": {
-    "rust": "src/admin/terms.rs::edit_form",
+    "rust": "crates/wprs/src/admin/terms.rs::edit_form",
     "cases": [
       "taxonomy-api:edit-tags-hooks"
     ]
   },
   "hook:wp-admin/edit-tag-form.php:edit_link_category_form_fields": {
-    "rust": "src/admin/terms.rs::edit_form",
+    "rust": "crates/wprs/src/admin/terms.rs::edit_form",
     "cases": [
       "taxonomy-api:edit-tags-hooks"
     ]
   },
   "hook:wp-admin/edit-tag-form.php:edit_link_category_form_pre": {
-    "rust": "src/admin/terms.rs::edit_form",
+    "rust": "crates/wprs/src/admin/terms.rs::edit_form",
     "cases": [
       "taxonomy-api:edit-tags-hooks"
     ]
   },
   "hook:wp-admin/edit-tag-form.php:edit_tag_form": {
-    "rust": "src/admin/terms.rs::edit_form",
+    "rust": "crates/wprs/src/admin/terms.rs::edit_form",
     "cases": [
       "taxonomy-api:edit-tags-hooks"
     ]
   },
   "hook:wp-admin/edit-tag-form.php:edit_tag_form_fields": {
-    "rust": "src/admin/terms.rs::edit_form",
+    "rust": "crates/wprs/src/admin/terms.rs::edit_form",
     "cases": [
       "taxonomy-api:edit-tags-hooks"
     ]
   },
   "hook:wp-admin/edit-tag-form.php:edit_tag_form_pre": {
-    "rust": "src/admin/terms.rs::edit_form",
+    "rust": "crates/wprs/src/admin/terms.rs::edit_form",
     "cases": [
       "taxonomy-api:edit-tags-hooks"
     ]
   },
   "hook:wp-admin/edit-tag-form.php:editable_slug": {
-    "rust": "src/admin/terms.rs::edit_form",
+    "rust": "crates/wprs/src/admin/terms.rs::edit_form",
     "cases": [
       "taxonomy-api:edit-tags-hooks"
     ]
   },
   "hook:wp-admin/edit-tag-form.php:taxonomy_parent_dropdown_args": {
-    "rust": "src/admin/terms.rs::edit_form",
+    "rust": "crates/wprs/src/admin/terms.rs::edit_form",
     "cases": [
       "taxonomy-api:edit-tags-hooks"
     ]

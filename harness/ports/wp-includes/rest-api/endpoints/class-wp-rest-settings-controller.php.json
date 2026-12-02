@@ -25,7 +25,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-settings-controller.php:WP_REST_Settings_Controller::__construct": {
-    "rust": "wp-admin/wprs-admin/src/screens/rest_remaining_controllers_api.rs",
+    "rust": "crates/wprs-admin/src/screens/rest_remaining_controllers_api.rs",
     "cases": [
       "taxonomy-api:rest-remaining-controllers"
     ],
@@ -48,7 +48,7 @@
     ]
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-settings-controller.php:WP_REST_Settings_Controller::get_item_schema": {
-    "rust": "wp-admin/wprs-admin/src/screens/rest_remaining_controllers_api.rs",
+    "rust": "crates/wprs-admin/src/screens/rest_remaining_controllers_api.rs",
     "cases": [
       "taxonomy-api:rest-remaining-controllers"
     ],
@@ -67,28 +67,28 @@
     ]
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-settings-controller.php:WP_REST_Settings_Controller::register_routes": {
-    "rust": "wp-admin/wprs-admin/src/screens/rest_remaining_controllers_api.rs",
+    "rust": "crates/wprs-admin/src/screens/rest_remaining_controllers_api.rs",
     "cases": [
       "taxonomy-api:rest-remaining-controllers"
     ],
     "unverified": "The PHP probe checks controller class existence and compares no controller behavior. The cited Rust implementation also has no production caller."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-settings-controller.php:WP_REST_Settings_Controller::sanitize_callback": {
-    "rust": "wp-admin/wprs-admin/src/screens/rest_remaining_controllers_api.rs",
+    "rust": "crates/wprs-admin/src/screens/rest_remaining_controllers_api.rs",
     "cases": [
       "taxonomy-api:rest-remaining-controllers"
     ],
     "unverified": "The PHP probe checks controller class existence and compares no controller behavior. The cited Rust implementation also has no production caller."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-settings-controller.php:WP_REST_Settings_Controller::set_additional_properties_to_false": {
-    "rust": "wp-admin/wprs-admin/src/screens/rest_remaining_controllers_api.rs",
+    "rust": "crates/wprs-admin/src/screens/rest_remaining_controllers_api.rs",
     "cases": [
       "taxonomy-api:rest-remaining-controllers"
     ],
     "unverified": "The PHP probe checks controller class existence and compares no controller behavior. The cited Rust implementation also has no production caller."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-settings-controller.php:WP_REST_Settings_Controller::update_item": {
-    "rust": "wp-includes/wprs-rest/src/settings.rs::update_item",
+    "rust": "crates/wprs-rest/src/settings.rs::update_item",
     "cases": [
       "http:rest-settings-anonymous",
       "http:rest-settings-update-title"

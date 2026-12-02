@@ -1,6 +1,6 @@
 {
   "function:wp-includes/error-protection.php:wp_get_extension_error_description": {
-    "rust": "wp-admin/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::wp_get_extension_error_description",
+    "rust": "crates/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::wp_get_extension_error_description",
     "cases": [
       "taxonomy-api:blocks-view-https-speculative",
       "theme:tags-core-classes-batch16"
@@ -8,7 +8,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/error-protection.php:wp_is_fatal_error_handler_enabled": {
-    "rust": "wp-admin/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::wp_is_fatal_error_handler_enabled",
+    "rust": "crates/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::wp_is_fatal_error_handler_enabled",
     "cases": [
       "taxonomy-api:blocks-view-https-speculative",
       "theme:tags-core-classes-batch16"
@@ -16,7 +16,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/error-protection.php:wp_paused_plugins": {
-    "rust": "wp-admin/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::wp_paused_plugins",
+    "rust": "crates/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::wp_paused_plugins",
     "cases": [
       "taxonomy-api:blocks-view-https-speculative",
       "theme:tags-core-classes-batch16"
@@ -24,7 +24,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/error-protection.php:wp_paused_themes": {
-    "rust": "wp-admin/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::wp_paused_themes",
+    "rust": "crates/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::wp_paused_themes",
     "cases": [
       "taxonomy-api:blocks-view-https-speculative",
       "theme:tags-core-classes-batch16"
@@ -32,7 +32,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/error-protection.php:wp_recovery_mode": {
-    "rust": "wp-admin/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::wp_recovery_mode",
+    "rust": "crates/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::wp_recovery_mode",
     "cases": [
       "taxonomy-api:blocks-view-https-speculative",
       "theme:tags-core-classes-batch16"
@@ -40,7 +40,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/error-protection.php:wp_register_fatal_error_handler": {
-    "rust": "wp-admin/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::wp_register_fatal_error_handler",
+    "rust": "crates/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::wp_register_fatal_error_handler",
     "cases": [
       "taxonomy-api:blocks-view-https-speculative",
       "theme:tags-core-classes-batch16"

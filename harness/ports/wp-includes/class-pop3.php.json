@@ -1,6 +1,6 @@
 {
   "class:wp-includes/class-pop3.php:POP3": {
-    "rust": "wp-admin/wprs-admin/src/screens/rest_posts_rss_pop3_json_api.rs",
+    "rust": "crates/wprs-admin/src/screens/rest_posts_rss_pop3_json_api.rs",
     "cases": [
       "taxonomy-api:rest-posts-rss-pop3-json",
       "theme:tags-core-classes-batch9"
@@ -8,7 +8,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/class-pop3.php:stripos": {
-    "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::stripos",
+    "rust": "crates/wprs-admin/src/screens/final_small_files_functions_api.rs::stripos",
     "cases": [
       "taxonomy-api:final-small-files-functions",
       "theme:tags-core-classes-batch9"
@@ -16,7 +16,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-pop3.php:POP3::POP3": {
-    "rust": "wp-admin/wprs-admin/src/screens/rest_posts_rss_pop3_json_api.rs",
+    "rust": "crates/wprs-admin/src/screens/rest_posts_rss_pop3_json_api.rs",
     "cases": [
       "taxonomy-api:rest-posts-rss-pop3-json",
       "theme:tags-core-classes-batch9"
@@ -24,7 +24,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-pop3.php:POP3::__construct": {
-    "rust": "wp-admin/wprs-admin/src/screens/rest_posts_rss_pop3_json_api.rs",
+    "rust": "crates/wprs-admin/src/screens/rest_posts_rss_pop3_json_api.rs",
     "cases": [
       "taxonomy-api:rest-posts-rss-pop3-json",
       "theme:tags-core-classes-batch9"
@@ -32,7 +32,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-pop3.php:POP3::apop": {
-    "rust": "wp-admin/wprs-admin/src/screens/rest_posts_rss_pop3_json_api.rs",
+    "rust": "crates/wprs-admin/src/screens/rest_posts_rss_pop3_json_api.rs",
     "cases": [
       "taxonomy-api:rest-posts-rss-pop3-json",
       "theme:tags-core-classes-batch9"
@@ -40,7 +40,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-pop3.php:POP3::connect": {
-    "rust": "wp-admin/wprs-admin/src/screens/rest_posts_rss_pop3_json_api.rs",
+    "rust": "crates/wprs-admin/src/screens/rest_posts_rss_pop3_json_api.rs",
     "cases": [
       "taxonomy-api:rest-posts-rss-pop3-json",
       "theme:tags-core-classes-batch9"
@@ -48,7 +48,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-pop3.php:POP3::delete": {
-    "rust": "wp-admin/wprs-admin/src/screens/rest_posts_rss_pop3_json_api.rs",
+    "rust": "crates/wprs-admin/src/screens/rest_posts_rss_pop3_json_api.rs",
     "cases": [
       "taxonomy-api:rest-posts-rss-pop3-json",
       "theme:tags-core-classes-batch9"
@@ -56,7 +56,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-pop3.php:POP3::get": {
-    "rust": "wp-admin/wprs-admin/src/screens/rest_posts_rss_pop3_json_api.rs",
+    "rust": "crates/wprs-admin/src/screens/rest_posts_rss_pop3_json_api.rs",
     "cases": [
       "taxonomy-api:rest-posts-rss-pop3-json",
       "theme:tags-core-classes-batch9"
@@ -64,7 +64,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-pop3.php:POP3::is_ok": {
-    "rust": "wp-admin/wprs-admin/src/screens/rest_posts_rss_pop3_json_api.rs",
+    "rust": "crates/wprs-admin/src/screens/rest_posts_rss_pop3_json_api.rs",
     "cases": [
       "taxonomy-api:rest-posts-rss-pop3-json",
       "theme:tags-core-classes-batch9"
@@ -72,7 +72,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-pop3.php:POP3::last": {
-    "rust": "wp-admin/wprs-admin/src/screens/rest_posts_rss_pop3_json_api.rs",
+    "rust": "crates/wprs-admin/src/screens/rest_posts_rss_pop3_json_api.rs",
     "cases": [
       "taxonomy-api:rest-posts-rss-pop3-json",
       "theme:tags-core-classes-batch9"
@@ -80,7 +80,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-pop3.php:POP3::login": {
-    "rust": "wp-admin/wprs-admin/src/screens/rest_posts_rss_pop3_json_api.rs",
+    "rust": "crates/wprs-admin/src/screens/rest_posts_rss_pop3_json_api.rs",
     "cases": [
       "taxonomy-api:rest-posts-rss-pop3-json",
       "theme:tags-core-classes-batch9"
@@ -88,7 +88,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-pop3.php:POP3::parse_banner": {
-    "rust": "wp-admin/wprs-admin/src/screens/rest_posts_rss_pop3_json_api.rs",
+    "rust": "crates/wprs-admin/src/screens/rest_posts_rss_pop3_json_api.rs",
     "cases": [
       "taxonomy-api:rest-posts-rss-pop3-json",
       "theme:tags-core-classes-batch9"
@@ -96,7 +96,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-pop3.php:POP3::pass": {
-    "rust": "wp-admin/wprs-admin/src/screens/rest_posts_rss_pop3_json_api.rs",
+    "rust": "crates/wprs-admin/src/screens/rest_posts_rss_pop3_json_api.rs",
     "cases": [
       "taxonomy-api:rest-posts-rss-pop3-json",
       "theme:tags-core-classes-batch9"
@@ -104,7 +104,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-pop3.php:POP3::pop_list": {
-    "rust": "wp-admin/wprs-admin/src/screens/rest_posts_rss_pop3_json_api.rs",
+    "rust": "crates/wprs-admin/src/screens/rest_posts_rss_pop3_json_api.rs",
     "cases": [
       "taxonomy-api:rest-posts-rss-pop3-json",
       "theme:tags-core-classes-batch9"
@@ -112,7 +112,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-pop3.php:POP3::popstat": {
-    "rust": "wp-admin/wprs-admin/src/screens/rest_posts_rss_pop3_json_api.rs",
+    "rust": "crates/wprs-admin/src/screens/rest_posts_rss_pop3_json_api.rs",
     "cases": [
       "taxonomy-api:rest-posts-rss-pop3-json",
       "theme:tags-core-classes-batch9"
@@ -120,7 +120,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-pop3.php:POP3::quit": {
-    "rust": "wp-admin/wprs-admin/src/screens/rest_posts_rss_pop3_json_api.rs",
+    "rust": "crates/wprs-admin/src/screens/rest_posts_rss_pop3_json_api.rs",
     "cases": [
       "taxonomy-api:rest-posts-rss-pop3-json",
       "theme:tags-core-classes-batch9"
@@ -128,7 +128,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-pop3.php:POP3::reset": {
-    "rust": "wp-admin/wprs-admin/src/screens/rest_posts_rss_pop3_json_api.rs",
+    "rust": "crates/wprs-admin/src/screens/rest_posts_rss_pop3_json_api.rs",
     "cases": [
       "taxonomy-api:rest-posts-rss-pop3-json",
       "theme:tags-core-classes-batch9"
@@ -136,7 +136,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-pop3.php:POP3::send_cmd": {
-    "rust": "wp-admin/wprs-admin/src/screens/rest_posts_rss_pop3_json_api.rs",
+    "rust": "crates/wprs-admin/src/screens/rest_posts_rss_pop3_json_api.rs",
     "cases": [
       "taxonomy-api:rest-posts-rss-pop3-json",
       "theme:tags-core-classes-batch9"
@@ -144,7 +144,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-pop3.php:POP3::strip_clf": {
-    "rust": "wp-admin/wprs-admin/src/screens/rest_posts_rss_pop3_json_api.rs",
+    "rust": "crates/wprs-admin/src/screens/rest_posts_rss_pop3_json_api.rs",
     "cases": [
       "taxonomy-api:rest-posts-rss-pop3-json",
       "theme:tags-core-classes-batch9"
@@ -152,7 +152,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-pop3.php:POP3::top": {
-    "rust": "wp-admin/wprs-admin/src/screens/rest_posts_rss_pop3_json_api.rs",
+    "rust": "crates/wprs-admin/src/screens/rest_posts_rss_pop3_json_api.rs",
     "cases": [
       "taxonomy-api:rest-posts-rss-pop3-json",
       "theme:tags-core-classes-batch9"
@@ -160,7 +160,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-pop3.php:POP3::uidl": {
-    "rust": "wp-admin/wprs-admin/src/screens/rest_posts_rss_pop3_json_api.rs",
+    "rust": "crates/wprs-admin/src/screens/rest_posts_rss_pop3_json_api.rs",
     "cases": [
       "taxonomy-api:rest-posts-rss-pop3-json",
       "theme:tags-core-classes-batch9"
@@ -168,7 +168,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-pop3.php:POP3::update_timer": {
-    "rust": "wp-admin/wprs-admin/src/screens/rest_posts_rss_pop3_json_api.rs",
+    "rust": "crates/wprs-admin/src/screens/rest_posts_rss_pop3_json_api.rs",
     "cases": [
       "taxonomy-api:rest-posts-rss-pop3-json",
       "theme:tags-core-classes-batch9"
@@ -176,7 +176,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-pop3.php:POP3::user": {
-    "rust": "wp-admin/wprs-admin/src/screens/rest_posts_rss_pop3_json_api.rs",
+    "rust": "crates/wprs-admin/src/screens/rest_posts_rss_pop3_json_api.rs",
     "cases": [
       "taxonomy-api:rest-posts-rss-pop3-json",
       "theme:tags-core-classes-batch9"

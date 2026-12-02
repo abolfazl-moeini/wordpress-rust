@@ -47,7 +47,7 @@
     ]
   },
   "function:wp-includes/post-template.php:get_page_template_slug": {
-    "rust": "wprs-rest::posts::prepare_item template field; src/post_template.rs::get_page_template_slug",
+    "rust": "wprs-rest::posts::prepare_item template field; crates/wprs/src/post_template.rs::get_page_template_slug",
     "cases": [
       "http:rest-post",
       "http:rest-posts",
@@ -62,14 +62,14 @@
     ]
   },
   "function:wp-includes/post-template.php:get_post_parent": {
-    "rust": "src/post_template.rs::get_post_parent",
+    "rust": "crates/wprs/src/post_template.rs::get_post_parent",
     "cases": [
       "theme:tags-post"
     ],
     "unverified": "wprs::post_template::get_post_parent is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/post-template.php:get_the_ID": {
-    "rust": "src/post_template.rs::get_the_id",
+    "rust": "crates/wprs/src/post_template.rs::get_the_id",
     "cases": [
       "theme:tags-post"
     ],
@@ -89,7 +89,7 @@
     ]
   },
   "function:wp-includes/post-template.php:get_the_guid": {
-    "rust": "src/post_template.rs::get_the_guid",
+    "rust": "crates/wprs/src/post_template.rs::get_the_guid",
     "cases": [
       "theme:tags-post"
     ],
@@ -110,21 +110,21 @@
     ]
   },
   "function:wp-includes/post-template.php:has_excerpt": {
-    "rust": "src/post_template.rs::has_excerpt",
+    "rust": "crates/wprs/src/post_template.rs::has_excerpt",
     "cases": [
       "theme:tags-post"
     ],
     "unverified": "wprs::post_template::has_excerpt is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/post-template.php:has_post_parent": {
-    "rust": "src/post_template.rs::has_post_parent",
+    "rust": "crates/wprs/src/post_template.rs::has_post_parent",
     "cases": [
       "theme:tags-post"
     ],
     "unverified": "wprs::post_template::has_post_parent is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/post-template.php:is_page_template": {
-    "rust": "src/post_template.rs::is_page_template",
+    "rust": "crates/wprs/src/post_template.rs::is_page_template",
     "cases": [
       "theme:tags-post"
     ],
@@ -137,7 +137,7 @@
     ]
   },
   "function:wp-includes/post-template.php:post_custom": {
-    "rust": "src/post_template.rs::post_custom",
+    "rust": "crates/wprs/src/post_template.rs::post_custom",
     "cases": [
       "theme:tags-post"
     ],
@@ -157,7 +157,7 @@
     ]
   },
   "function:wp-includes/post-template.php:the_ID": {
-    "rust": "src/post_template.rs::get_the_id (echoed)",
+    "rust": "crates/wprs/src/post_template.rs::get_the_id (echoed)",
     "cases": [
       "theme:tags-post"
     ]
@@ -183,7 +183,7 @@
     ]
   },
   "function:wp-includes/post-template.php:the_guid": {
-    "rust": "wp-includes/wprs-feeds/src/rss2.rs::the_guid",
+    "rust": "crates/wprs-feeds/src/rss2.rs::the_guid",
     "cases": [
       "http:feed"
     ]
@@ -195,14 +195,14 @@
     ]
   },
   "function:wp-includes/post-template.php:the_title": {
-    "rust": "src/post_template.rs::the_title",
+    "rust": "crates/wprs/src/post_template.rs::the_title",
     "cases": [
       "theme:tags-post"
     ],
     "unverified": "wprs::post_template::the_title is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/post-template.php:the_title_attribute": {
-    "rust": "src/post_template.rs::the_title_attribute",
+    "rust": "crates/wprs/src/post_template.rs::the_title_attribute",
     "cases": [
       "theme:tags-post"
     ],
@@ -221,7 +221,7 @@
     ]
   },
   "function:wp-includes/post-template.php:wp_dropdown_pages": {
-    "rust": "src/admin/edit.rs::parent_dropdown",
+    "rust": "crates/wprs/src/admin/edit.rs::parent_dropdown",
     "cases": [
       "admin:screen:administrator:/wp-admin/edit.php"
     ]
@@ -233,7 +233,7 @@
     ]
   },
   "function:wp-includes/post-template.php:wp_link_pages": {
-    "rust": "src/post_template.rs::wp_link_pages (over wprs_feeds::content::wp_link_pages_with)",
+    "rust": "crates/wprs/src/post_template.rs::wp_link_pages (over wprs_feeds::content::wp_link_pages_with)",
     "cases": [
       "theme:tags-post"
     ]
@@ -287,7 +287,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/post-template.php:get_the_guid": {
-    "rust": "wp-includes/wprs-rest/src/revisions.rs (dispatches get_the_guid)",
+    "rust": "crates/wprs-rest/src/revisions.rs (dispatches get_the_guid)",
     "cases": [
       "http:rest-comments",
       "http:rest-index",
@@ -296,7 +296,7 @@
     ]
   },
   "hook:wp-includes/post-template.php:post_class": {
-    "rust": "wp-includes/wprs-rest/src/posts.rs (dispatches post_class)",
+    "rust": "crates/wprs-rest/src/posts.rs (dispatches post_class)",
     "cases": [
       "http:rest-comments",
       "http:rest-index",
@@ -407,7 +407,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/post-template.php:the_title": {
-    "rust": "src/admin/nav_menus.rs, wp-includes/wprs-rest/src/templates.rs (dispatches the_title)",
+    "rust": "crates/wprs/src/admin/nav_menus.rs, crates/wprs-rest/src/templates.rs (dispatches the_title)",
     "cases": [
       "admin:nav-menus:create-menu",
       "admin:nav-menus:save-existing-menu",

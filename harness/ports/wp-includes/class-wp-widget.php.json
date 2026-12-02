@@ -1,6 +1,6 @@
 {
   "class:wp-includes/class-wp-widget.php:WP_Widget": {
-    "rust": "wprs-theme::legacy_widget / src/admin/widgets_menus_ajax.rs",
+    "rust": "wprs-theme::legacy_widget / crates/wprs/src/admin/widgets_menus_ajax.rs",
     "cases": [
       "theme:dynamic-blocks",
       "admin:core-writes"
@@ -147,7 +147,7 @@
     ]
   },
   "method:wp-includes/class-wp-widget.php:WP_Widget::widget": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs",
     "cases": [
       "taxonomy-api:core-final-remaining-classes-hooks",
       "theme:tags-core-classes-batch7"

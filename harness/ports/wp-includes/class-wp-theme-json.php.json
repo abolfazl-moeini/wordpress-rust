@@ -47,7 +47,7 @@
     "unverified": "wprs_theme::stylesheet::compute_preset_vars_list is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wp-theme-json.php:WP_Theme_JSON::compute_spacing_sizes": {
-    "rust": "wp-includes/wprs-theme/src/theme_json.rs::spacing_sizes",
+    "rust": "crates/wprs-theme/src/theme_json.rs::spacing_sizes",
     "cases": [
       "theme:json-data",
       "theme:css-styles"
@@ -343,14 +343,14 @@
     "unverified": "wprs_theme::stylesheet::get_valid_block_style_variations is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wp-theme-json.php:WP_Theme_JSON::get_viewport_breakpoint_value_in_pixels": {
-    "rust": "wp-includes/wprs-theme/src/theme_json.rs::viewport_breakpoint_px",
+    "rust": "crates/wprs-theme/src/theme_json.rs::viewport_breakpoint_px",
     "cases": [
       "theme:json-data",
       "theme:css-styles"
     ]
   },
   "method:wp-includes/class-wp-theme-json.php:WP_Theme_JSON::get_viewport_media_queries": {
-    "rust": "wp-includes/wprs-theme/src/theme_json.rs::viewport_media_queries",
+    "rust": "crates/wprs-theme/src/theme_json.rs::viewport_media_queries",
     "cases": [
       "theme:json-data",
       "theme:css-styles"
@@ -385,7 +385,7 @@
     ]
   },
   "method:wp-includes/class-wp-theme-json.php:WP_Theme_JSON::merge_spacing_sizes": {
-    "rust": "wp-includes/wprs-theme/src/theme_json.rs::merge_spacing_sizes",
+    "rust": "crates/wprs-theme/src/theme_json.rs::merge_spacing_sizes",
     "cases": [
       "theme:json-data",
       "theme:css-styles"
@@ -480,14 +480,14 @@
     "unverified": "wprs_theme::stylesheet::resolve_variables is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wp-theme-json.php:WP_Theme_JSON::sanitize": {
-    "rust": "wp-includes/wprs-theme/src/theme_json.rs::element_schemas",
+    "rust": "crates/wprs-theme/src/theme_json.rs::element_schemas",
     "cases": [
       "theme:json-data",
       "theme:css-styles"
     ]
   },
   "method:wp-includes/class-wp-theme-json.php:WP_Theme_JSON::sanitize_viewport_settings": {
-    "rust": "wp-includes/wprs-theme/src/theme_json.rs::sanitize_viewport_settings",
+    "rust": "crates/wprs-theme/src/theme_json.rs::sanitize_viewport_settings",
     "cases": [
       "theme:json-data",
       "theme:css-styles"

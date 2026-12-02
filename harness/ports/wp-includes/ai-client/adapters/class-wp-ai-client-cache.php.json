@@ -1,6 +1,6 @@
 {
   "class:wp-includes/ai-client/adapters/class-wp-ai-client-cache.php:WP_AI_Client_Cache": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "cases": [
       "taxonomy-api:core-pointers-events-importer-cache-http-nav-phpass-hook",
       "theme:tags-core-classes-batch5"
@@ -16,7 +16,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/ai-client/adapters/class-wp-ai-client-cache.php:WP_AI_Client_Cache::clear": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "cases": [
       "taxonomy-api:core-pointers-events-importer-cache-http-nav-phpass-hook",
       "theme:tags-core-classes-batch5"
@@ -24,7 +24,7 @@
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/ai-client/adapters/class-wp-ai-client-cache.php:WP_AI_Client_Cache::delete": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "cases": [
       "taxonomy-api:core-pointers-events-importer-cache-http-nav-phpass-hook",
       "theme:tags-core-classes-batch5"
@@ -32,7 +32,7 @@
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/ai-client/adapters/class-wp-ai-client-cache.php:WP_AI_Client_Cache::deleteMultiple": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "cases": [
       "taxonomy-api:core-pointers-events-importer-cache-http-nav-phpass-hook",
       "theme:tags-core-classes-batch5"
@@ -40,7 +40,7 @@
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/ai-client/adapters/class-wp-ai-client-cache.php:WP_AI_Client_Cache::get": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "cases": [
       "taxonomy-api:core-pointers-events-importer-cache-http-nav-phpass-hook",
       "theme:tags-core-classes-batch5"
@@ -48,7 +48,7 @@
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/ai-client/adapters/class-wp-ai-client-cache.php:WP_AI_Client_Cache::getMultiple": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "cases": [
       "taxonomy-api:core-pointers-events-importer-cache-http-nav-phpass-hook",
       "theme:tags-core-classes-batch5"
@@ -56,7 +56,7 @@
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/ai-client/adapters/class-wp-ai-client-cache.php:WP_AI_Client_Cache::get_cache_group": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "cases": [
       "taxonomy-api:core-pointers-events-importer-cache-http-nav-phpass-hook",
       "theme:tags-core-classes-batch5"
@@ -64,7 +64,7 @@
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/ai-client/adapters/class-wp-ai-client-cache.php:WP_AI_Client_Cache::has": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "cases": [
       "taxonomy-api:core-pointers-events-importer-cache-http-nav-phpass-hook",
       "theme:tags-core-classes-batch5"
@@ -72,7 +72,7 @@
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/ai-client/adapters/class-wp-ai-client-cache.php:WP_AI_Client_Cache::iterable_to_array": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "cases": [
       "taxonomy-api:core-pointers-events-importer-cache-http-nav-phpass-hook",
       "theme:tags-core-classes-batch5"
@@ -80,7 +80,7 @@
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/ai-client/adapters/class-wp-ai-client-cache.php:WP_AI_Client_Cache::set": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "cases": [
       "taxonomy-api:core-pointers-events-importer-cache-http-nav-phpass-hook",
       "theme:tags-core-classes-batch5"
@@ -88,7 +88,7 @@
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/ai-client/adapters/class-wp-ai-client-cache.php:WP_AI_Client_Cache::setMultiple": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "cases": [
       "taxonomy-api:core-pointers-events-importer-cache-http-nav-phpass-hook",
       "theme:tags-core-classes-batch5"
@@ -96,7 +96,7 @@
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/ai-client/adapters/class-wp-ai-client-cache.php:WP_AI_Client_Cache::ttl_to_seconds": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
+    "rust": "crates/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "cases": [
       "taxonomy-api:core-pointers-events-importer-cache-http-nav-phpass-hook",
       "theme:tags-core-classes-batch5"

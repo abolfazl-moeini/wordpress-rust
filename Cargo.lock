@@ -2209,6 +2209,7 @@ dependencies = [
  "wprs-model",
  "wprs-options",
  "wprs-php",
+ "wprs-plugin-hello-dolly",
  "wprs-query",
  "wprs-rest",
  "wprs-scripts",
@@ -2411,6 +2412,15 @@ dependencies = [
  "serde_json",
  "serde_stacker",
  "stacker",
+]
+
+[[package]]
+name = "wprs-plugin-hello-dolly"
+version = "1.7.2"
+dependencies = [
+ "wprs-formatting",
+ "wprs-hooks",
+ "wprs-sdk",
 ]
 
 [[package]]

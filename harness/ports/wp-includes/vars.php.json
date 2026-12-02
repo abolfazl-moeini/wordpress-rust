@@ -1,6 +1,6 @@
 {
   "function:wp-includes/vars.php:wp_is_mobile": {
-    "rust": "src/vars.rs::wp_is_mobile (with vars.php::detect for the request globals)",
+    "rust": "crates/wprs/src/vars.rs::wp_is_mobile (with vars.php::detect for the request globals)",
     "cases": [
       "theme-api:vars"
     ]

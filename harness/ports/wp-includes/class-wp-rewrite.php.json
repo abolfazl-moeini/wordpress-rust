@@ -25,7 +25,7 @@
     ]
   },
   "hook:wp-includes/class-wp-rewrite.php:dynamic: \"{$permastructname}_rewrite_rules\"": {
-    "rust": "wp-includes/wprs-query/src/rewrite.rs::Rewrite::rewrite_rules_with",
+    "rust": "crates/wprs-query/src/rewrite.rs::Rewrite::rewrite_rules_with",
     "cases": [
       "taxonomy-api:media-more"
     ]
@@ -150,7 +150,7 @@
     ]
   },
   "method:wp-includes/class-wp-rewrite.php:WP_Rewrite::flush_rules": {
-    "rust": "src/admin/permalink.rs::flush_rewrite_rules",
+    "rust": "crates/wprs/src/admin/permalink.rs::flush_rewrite_rules",
     "cases": [
       "admin:permalink:administrator:day-name",
       "admin:permalink:administrator:custom"
@@ -163,7 +163,7 @@
     ]
   },
   "method:wp-includes/class-wp-rewrite.php:WP_Rewrite::generate_rewrite_rules": {
-    "rust": "wp-includes/wprs-query/src/rewrite.rs::generate_rewrite_rules",
+    "rust": "crates/wprs-query/src/rewrite.rs::generate_rewrite_rules",
     "cases": [
       "admin:permalink:administrator:day-name",
       "admin:permalink:administrator:custom",
@@ -249,7 +249,7 @@
     ]
   },
   "method:wp-includes/class-wp-rewrite.php:WP_Rewrite::init": {
-    "rust": "wp-includes/wprs-query/src/rewrite.rs::load",
+    "rust": "crates/wprs-query/src/rewrite.rs::load",
     "cases": [
       "admin:permalink:administrator:day-name",
       "admin:permalink:administrator:custom"
@@ -306,7 +306,7 @@
     "unverified": "wprs_model::rewrite_state::RewriteTags::remove is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wp-rewrite.php:WP_Rewrite::rewrite_rules": {
-    "rust": "wp-includes/wprs-query/src/rewrite.rs::rewrite_rules",
+    "rust": "crates/wprs-query/src/rewrite.rs::rewrite_rules",
     "cases": [
       "admin:permalink:administrator:day-name",
       "admin:permalink:administrator:custom",
@@ -352,7 +352,7 @@
     ]
   },
   "method:wp-includes/class-wp-rewrite.php:WP_Rewrite::wp_rewrite_rules": {
-    "rust": "wp-includes/wprs-query/src/rewrite.rs::wp_rewrite_rules",
+    "rust": "crates/wprs-query/src/rewrite.rs::wp_rewrite_rules",
     "cases": [
       "admin:permalink:administrator:day-name",
       "admin:permalink:administrator:custom"

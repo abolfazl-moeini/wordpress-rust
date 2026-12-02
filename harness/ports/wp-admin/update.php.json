@@ -1,13 +1,13 @@
 {
   "admin-entry:wp-admin/update.php:wp-admin/update.php": {
-    "rust": "src/admin/update.rs::serve",
+    "rust": "crates/wprs/src/admin/update.rs::serve",
     "cases": [
       "admin:core",
       "admin:core-writes"
     ]
   },
   "hook:wp-admin/update.php:dynamic: \"update-custom_{$action}\"": {
-    "rust": "wp-admin/wprs-admin/src/screens/update.rs::serve",
+    "rust": "crates/wprs-admin/src/screens/update.rs::serve",
     "cases": [
       "taxonomy-api:custom-update-action",
       "suite:translate_with_gettext_context"

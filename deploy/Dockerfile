@@ -7,16 +7,15 @@ FROM rust:1.85-bookworm AS builder
 WORKDIR /src
 
 # Copy workspace manifests first to improve layer caching.
-COPY Cargo.toml Cargo.lock build.rs ./
-COPY src ./src
-COPY wp-includes ./wp-includes
-COPY wp-admin ./wp-admin
-COPY wp-content ./wp-content
+COPY Cargo.toml Cargo.lock ./
+COPY crates ./crates
+COPY extensions ./extensions
+COPY assets ./assets
 COPY reference ./reference
 
 # Production binary without development harness-commands.
 ENV CARGO_INCREMENTAL=0
-RUN cargo build --release --no-default-features --locked
+RUN cargo build --release --no-default-features --locked -p wprs --bin wprs
 
 FROM debian:bookworm-slim AS runtime
 
@@ -30,17 +29,8 @@ WORKDIR /srv/wprs
 
 COPY --from=builder /src/target/release/wprs /usr/local/bin/wprs
 
-# Ship core static assets (JS, CSS, images, block.json, bundled themes).
-COPY wp-includes/js /srv/wprs/wp-includes/js
-COPY wp-includes/css /srv/wprs/wp-includes/css
-COPY wp-includes/images /srv/wprs/wp-includes/images
-COPY wp-includes/blocks /srv/wprs/wp-includes/blocks
-COPY wp-includes/build /srv/wprs/wp-includes/build
-COPY wp-includes/fonts /srv/wprs/wp-includes/fonts
-COPY wp-admin/css /srv/wprs/wp-admin/css
-COPY wp-admin/js /srv/wprs/wp-admin/js
-COPY wp-admin/images /srv/wprs/wp-admin/images
-COPY wp-content/themes /srv/wprs/wp-content/themes
+# Ship pure runtime static assets (JS, CSS, images, block.json, bundled themes, stock plugins).
+COPY assets/ /srv/wprs/
 
 # Only uploads, languages, cache and logs need write access (SPEC §9.7).
 RUN mkdir -p /srv/wprs/wp-content/uploads \

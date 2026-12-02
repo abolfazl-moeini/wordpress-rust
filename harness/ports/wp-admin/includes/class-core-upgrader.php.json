@@ -1,6 +1,6 @@
 {
   "class:wp-admin/includes/class-core-upgrader.php:Core_Upgrader": {
-    "rust": "wp-admin/wprs-admin/src/wp_upgrader.rs::CoreUpgrader",
+    "rust": "crates/wprs-admin/src/wp_upgrader.rs::CoreUpgrader",
     "cases": [
       "upgrade-api:upgrader"
     ],
@@ -14,14 +14,14 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/class-core-upgrader.php:allow_major_auto_core_updates": {
-    "rust": "wp-admin/wprs-admin/src/wp_upgrader.rs::CoreUpgrader::should_update_to_version",
+    "rust": "crates/wprs-admin/src/wp_upgrader.rs::CoreUpgrader::should_update_to_version",
     "cases": [
       "upgrade-api:upgrader"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/class-core-upgrader.php:allow_minor_auto_core_updates": {
-    "rust": "wp-admin/wprs-admin/src/wp_upgrader.rs::CoreUpgrader::should_update_to_version",
+    "rust": "crates/wprs-admin/src/wp_upgrader.rs::CoreUpgrader::should_update_to_version",
     "cases": [
       "upgrade-api:upgrader"
     ],
@@ -45,11 +45,11 @@
     "cases": [
       "taxonomy-api:upgrader-core"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/upgrader_core_api.rs",
+    "rust": "crates/wprs-admin/src/screens/upgrader_core_api.rs",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-core-upgrader.php:Core_Upgrader::should_update_to_version": {
-    "rust": "wp-admin/wprs-admin/src/wp_upgrader.rs::CoreUpgrader::should_update_to_version",
+    "rust": "crates/wprs-admin/src/wp_upgrader.rs::CoreUpgrader::should_update_to_version",
     "cases": [
       "upgrade-api:upgrader"
     ],
@@ -59,11 +59,11 @@
     "cases": [
       "taxonomy-api:upgrader-core"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/upgrader_core_api.rs",
+    "rust": "crates/wprs-admin/src/screens/upgrader_core_api.rs",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-core-upgrader.php:Core_Upgrader::upgrade_strings": {
-    "rust": "wp-admin/wprs-admin/src/wp_upgrader.rs::CoreUpgrader::upgrade_strings",
+    "rust": "crates/wprs-admin/src/wp_upgrader.rs::CoreUpgrader::upgrade_strings",
     "cases": [
       "upgrade-api:upgrader"
     ],

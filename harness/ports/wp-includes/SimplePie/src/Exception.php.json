@@ -1,6 +1,6 @@
 {
   "class:wp-includes/SimplePie/src/Exception.php:SimplePie\\Exception": {
-    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs",
+    "rust": "crates/wprs-admin/src/screens/simplepie_extras_api.rs",
     "cases": [
       "suite:SimplePie\\Gzdecode::__set",
       "taxonomy-api:simplepie-extras"

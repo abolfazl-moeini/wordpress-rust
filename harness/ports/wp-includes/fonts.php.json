@@ -1,6 +1,6 @@
 {
   "function:wp-includes/fonts.php:_wp_after_delete_font_family": {
-    "rust": "wp-admin/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::_wp_after_delete_font_family",
+    "rust": "crates/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::_wp_after_delete_font_family",
     "cases": [
       "taxonomy-api:user-fonts-dashboard-misc",
       "theme:tags-core-classes-batch11"
@@ -8,7 +8,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/fonts.php:_wp_before_delete_font_face": {
-    "rust": "wp-admin/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::_wp_before_delete_font_face",
+    "rust": "crates/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::_wp_before_delete_font_face",
     "cases": [
       "taxonomy-api:user-fonts-dashboard-misc",
       "theme:tags-core-classes-batch11"
@@ -16,7 +16,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/fonts.php:_wp_filter_font_directory": {
-    "rust": "wp-admin/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::_wp_filter_font_directory",
+    "rust": "crates/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::_wp_filter_font_directory",
     "cases": [
       "taxonomy-api:user-fonts-dashboard-misc",
       "theme:tags-core-classes-batch11"
@@ -24,7 +24,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/fonts.php:_wp_register_default_font_collections": {
-    "rust": "wp-admin/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::_wp_register_default_font_collections",
+    "rust": "crates/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::_wp_register_default_font_collections",
     "cases": [
       "taxonomy-api:user-fonts-dashboard-misc",
       "theme:tags-core-classes-batch11"
@@ -32,7 +32,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/fonts.php:wp_font_dir": {
-    "rust": "wp-admin/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::wp_font_dir",
+    "rust": "crates/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::wp_font_dir",
     "cases": [
       "taxonomy-api:user-fonts-dashboard-misc",
       "theme:tags-core-classes-batch11"
@@ -40,7 +40,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/fonts.php:wp_get_font_dir": {
-    "rust": "wp-admin/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::wp_get_font_dir",
+    "rust": "crates/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::wp_get_font_dir",
     "cases": [
       "taxonomy-api:user-fonts-dashboard-misc",
       "theme:tags-core-classes-batch11"
@@ -59,7 +59,7 @@
     ]
   },
   "function:wp-includes/fonts.php:wp_print_font_faces_from_style_variations": {
-    "rust": "wp-admin/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::wp_print_font_faces_from_style_variations",
+    "rust": "crates/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::wp_print_font_faces_from_style_variations",
     "cases": [
       "taxonomy-api:user-fonts-dashboard-misc",
       "theme:tags-core-classes-batch11"
@@ -67,7 +67,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/fonts.php:wp_register_font_collection": {
-    "rust": "wp-admin/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::wp_register_font_collection",
+    "rust": "crates/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::wp_register_font_collection",
     "cases": [
       "taxonomy-api:user-fonts-dashboard-misc",
       "theme:tags-core-classes-batch11"
@@ -75,7 +75,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/fonts.php:wp_unregister_font_collection": {
-    "rust": "wp-admin/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::wp_unregister_font_collection",
+    "rust": "crates/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::wp_unregister_font_collection",
     "cases": [
       "taxonomy-api:user-fonts-dashboard-misc",
       "theme:tags-core-classes-batch11"

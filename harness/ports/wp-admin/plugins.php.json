@@ -1,6 +1,6 @@
 {
   "admin-entry:wp-admin/plugins.php:wp-admin/plugins.php": {
-    "rust": "src/admin/plugins.rs::serve",
+    "rust": "crates/wprs/src/admin/plugins.rs::serve",
     "cases": [
       "admin:core",
       "admin:core-writes"

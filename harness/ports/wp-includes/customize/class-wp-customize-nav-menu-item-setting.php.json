@@ -1,6 +1,6 @@
 {
   "class:wp-includes/customize/class-wp-customize-nav-menu-item-setting.php:WP_Customize_Nav_Menu_Item_Setting": {
-    "rust": "wp-admin/wprs-admin/src/screens/customize_nav_menus.rs (WpCustomizeNavMenuItemSetting)",
+    "rust": "crates/wprs-admin/src/screens/customize_nav_menus.rs (WpCustomizeNavMenuItemSetting)",
     "cases": [
       "taxonomy-api:customize-nav-menu-settings",
       "theme:tags-customize"
@@ -8,7 +8,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/customize/class-wp-customize-nav-menu-item-setting.php:content_save_pre": {
-    "rust": "wp-admin/wprs-admin/src/screens/customize_nav_menus.rs (WpCustomizeNavMenuItemSetting)",
+    "rust": "crates/wprs-admin/src/screens/customize_nav_menus.rs (WpCustomizeNavMenuItemSetting)",
     "cases": [
       "taxonomy-api:customize-nav-menu-settings",
       "theme:tags-customize"
@@ -16,14 +16,14 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/customize/class-wp-customize-nav-menu-item-setting.php:dynamic: \"customize_sanitize_{$this->id}\"": {
-    "rust": "wp-admin/wprs-admin/src/screens/customize_nav_menus.rs (WpCustomizeNavMenuItemSetting)",
+    "rust": "crates/wprs-admin/src/screens/customize_nav_menus.rs (WpCustomizeNavMenuItemSetting)",
     "cases": [
       "taxonomy-api:customize-nav-menu-settings"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/customize/class-wp-customize-nav-menu-item-setting.php:excerpt_save_pre": {
-    "rust": "wp-admin/wprs-admin/src/screens/customize_nav_menus.rs (WpCustomizeNavMenuItemSetting)",
+    "rust": "crates/wprs-admin/src/screens/customize_nav_menus.rs (WpCustomizeNavMenuItemSetting)",
     "cases": [
       "taxonomy-api:customize-nav-menu-settings",
       "theme:tags-customize"
@@ -31,7 +31,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/customize/class-wp-customize-nav-menu-item-setting.php:nav_menu_attr_title": {
-    "rust": "wp-admin/wprs-admin/src/screens/customize_nav_menus.rs (WpCustomizeNavMenuItemSetting)",
+    "rust": "crates/wprs-admin/src/screens/customize_nav_menus.rs (WpCustomizeNavMenuItemSetting)",
     "cases": [
       "taxonomy-api:customize-nav-menu-settings",
       "theme:tags-customize"
@@ -39,7 +39,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/customize/class-wp-customize-nav-menu-item-setting.php:nav_menu_description": {
-    "rust": "wp-admin/wprs-admin/src/screens/customize_nav_menus.rs (WpCustomizeNavMenuItemSetting)",
+    "rust": "crates/wprs-admin/src/screens/customize_nav_menus.rs (WpCustomizeNavMenuItemSetting)",
     "cases": [
       "taxonomy-api:customize-nav-menu-settings",
       "theme:tags-customize"
@@ -47,7 +47,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/customize/class-wp-customize-nav-menu-item-setting.php:the_title": {
-    "rust": "src/admin/nav_menus.rs, wp-includes/wprs-rest/src/templates.rs (dispatches the_title)",
+    "rust": "crates/wprs/src/admin/nav_menus.rs, crates/wprs-rest/src/templates.rs (dispatches the_title)",
     "cases": [
       "admin:nav-menus:create-menu",
       "admin:nav-menus:save-existing-menu",
@@ -58,7 +58,7 @@
     ]
   },
   "hook:wp-includes/customize/class-wp-customize-nav-menu-item-setting.php:title_save_pre": {
-    "rust": "wp-admin/wprs-admin/src/screens/customize_nav_menus.rs (WpCustomizeNavMenuItemSetting)",
+    "rust": "crates/wprs-admin/src/screens/customize_nav_menus.rs (WpCustomizeNavMenuItemSetting)",
     "cases": [
       "taxonomy-api:customize-nav-menu-settings",
       "theme:tags-customize"
@@ -66,7 +66,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/customize/class-wp-customize-nav-menu-item-setting.php:wp_setup_nav_menu_item": {
-    "rust": "wp-admin/wprs-admin/src/screens/customize_nav_menus.rs (WpCustomizeNavMenuItemSetting)",
+    "rust": "crates/wprs-admin/src/screens/customize_nav_menus.rs (WpCustomizeNavMenuItemSetting)",
     "cases": [
       "taxonomy-api:customize-nav-menu-settings",
       "theme:tags-customize"
@@ -74,7 +74,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/customize/class-wp-customize-nav-menu-item-setting.php:WP_Customize_Nav_Menu_Item_Setting::__construct": {
-    "rust": "wp-admin/wprs-admin/src/screens/customize_nav_menus.rs (WpCustomizeNavMenuItemSetting)",
+    "rust": "crates/wprs-admin/src/screens/customize_nav_menus.rs (WpCustomizeNavMenuItemSetting)",
     "cases": [
       "taxonomy-api:customize-nav-menu-settings",
       "theme:tags-customize"
@@ -82,7 +82,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/customize/class-wp-customize-nav-menu-item-setting.php:WP_Customize_Nav_Menu_Item_Setting::amend_customize_save_response": {
-    "rust": "wp-admin/wprs-admin/src/screens/customize_nav_menus.rs (WpCustomizeNavMenuItemSetting)",
+    "rust": "crates/wprs-admin/src/screens/customize_nav_menus.rs (WpCustomizeNavMenuItemSetting)",
     "cases": [
       "taxonomy-api:customize-nav-menu-settings",
       "theme:tags-customize"
@@ -90,7 +90,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/customize/class-wp-customize-nav-menu-item-setting.php:WP_Customize_Nav_Menu_Item_Setting::filter_wp_get_nav_menu_items": {
-    "rust": "wp-admin/wprs-admin/src/screens/customize_nav_menus.rs (WpCustomizeNavMenuItemSetting)",
+    "rust": "crates/wprs-admin/src/screens/customize_nav_menus.rs (WpCustomizeNavMenuItemSetting)",
     "cases": [
       "taxonomy-api:customize-nav-menu-settings",
       "theme:tags-customize"
@@ -98,7 +98,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/customize/class-wp-customize-nav-menu-item-setting.php:WP_Customize_Nav_Menu_Item_Setting::flush_cached_value": {
-    "rust": "wp-admin/wprs-admin/src/screens/customize_nav_menus.rs (WpCustomizeNavMenuItemSetting)",
+    "rust": "crates/wprs-admin/src/screens/customize_nav_menus.rs (WpCustomizeNavMenuItemSetting)",
     "cases": [
       "taxonomy-api:customize-nav-menu-settings",
       "theme:tags-customize"
@@ -106,7 +106,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/customize/class-wp-customize-nav-menu-item-setting.php:WP_Customize_Nav_Menu_Item_Setting::get_original_title": {
-    "rust": "wp-admin/wprs-admin/src/screens/customize_nav_menus.rs (WpCustomizeNavMenuItemSetting)",
+    "rust": "crates/wprs-admin/src/screens/customize_nav_menus.rs (WpCustomizeNavMenuItemSetting)",
     "cases": [
       "taxonomy-api:customize-nav-menu-settings",
       "theme:tags-customize"
@@ -114,7 +114,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/customize/class-wp-customize-nav-menu-item-setting.php:WP_Customize_Nav_Menu_Item_Setting::get_type_label": {
-    "rust": "wp-admin/wprs-admin/src/screens/customize_nav_menus.rs (WpCustomizeNavMenuItemSetting)",
+    "rust": "crates/wprs-admin/src/screens/customize_nav_menus.rs (WpCustomizeNavMenuItemSetting)",
     "cases": [
       "taxonomy-api:customize-nav-menu-settings",
       "theme:tags-customize"
@@ -122,7 +122,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/customize/class-wp-customize-nav-menu-item-setting.php:WP_Customize_Nav_Menu_Item_Setting::js_value": {
-    "rust": "wp-admin/wprs-admin/src/screens/customize_nav_menus.rs (WpCustomizeNavMenuItemSetting)",
+    "rust": "crates/wprs-admin/src/screens/customize_nav_menus.rs (WpCustomizeNavMenuItemSetting)",
     "cases": [
       "taxonomy-api:customize-nav-menu-settings",
       "theme:tags-customize"
@@ -130,7 +130,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/customize/class-wp-customize-nav-menu-item-setting.php:WP_Customize_Nav_Menu_Item_Setting::populate_value": {
-    "rust": "wp-admin/wprs-admin/src/screens/customize_nav_menus.rs (WpCustomizeNavMenuItemSetting)",
+    "rust": "crates/wprs-admin/src/screens/customize_nav_menus.rs (WpCustomizeNavMenuItemSetting)",
     "cases": [
       "taxonomy-api:customize-nav-menu-settings",
       "theme:tags-customize"
@@ -138,7 +138,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/customize/class-wp-customize-nav-menu-item-setting.php:WP_Customize_Nav_Menu_Item_Setting::preview": {
-    "rust": "wp-admin/wprs-admin/src/screens/customize_nav_menus.rs (WpCustomizeNavMenuItemSetting)",
+    "rust": "crates/wprs-admin/src/screens/customize_nav_menus.rs (WpCustomizeNavMenuItemSetting)",
     "cases": [
       "taxonomy-api:customize-nav-menu-settings",
       "theme:tags-customize"
@@ -146,7 +146,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/customize/class-wp-customize-nav-menu-item-setting.php:WP_Customize_Nav_Menu_Item_Setting::sanitize": {
-    "rust": "wp-admin/wprs-admin/src/screens/customize_nav_menus.rs (WpCustomizeNavMenuItemSetting)",
+    "rust": "crates/wprs-admin/src/screens/customize_nav_menus.rs (WpCustomizeNavMenuItemSetting)",
     "cases": [
       "taxonomy-api:customize-nav-menu-settings",
       "theme:tags-customize"
@@ -154,7 +154,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/customize/class-wp-customize-nav-menu-item-setting.php:WP_Customize_Nav_Menu_Item_Setting::sort_wp_get_nav_menu_items": {
-    "rust": "wp-admin/wprs-admin/src/screens/customize_nav_menus.rs (WpCustomizeNavMenuItemSetting)",
+    "rust": "crates/wprs-admin/src/screens/customize_nav_menus.rs (WpCustomizeNavMenuItemSetting)",
     "cases": [
       "taxonomy-api:customize-nav-menu-settings",
       "theme:tags-customize"
@@ -162,7 +162,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/customize/class-wp-customize-nav-menu-item-setting.php:WP_Customize_Nav_Menu_Item_Setting::update": {
-    "rust": "wp-admin/wprs-admin/src/screens/customize_nav_menus.rs (WpCustomizeNavMenuItemSetting)",
+    "rust": "crates/wprs-admin/src/screens/customize_nav_menus.rs (WpCustomizeNavMenuItemSetting)",
     "cases": [
       "taxonomy-api:customize-nav-menu-settings",
       "theme:tags-customize"
@@ -170,7 +170,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/customize/class-wp-customize-nav-menu-item-setting.php:WP_Customize_Nav_Menu_Item_Setting::value": {
-    "rust": "wp-admin/wprs-admin/src/screens/customize_nav_menus.rs (WpCustomizeNavMenuItemSetting)",
+    "rust": "crates/wprs-admin/src/screens/customize_nav_menus.rs (WpCustomizeNavMenuItemSetting)",
     "cases": [
       "taxonomy-api:customize-nav-menu-settings",
       "theme:tags-customize"
@@ -178,7 +178,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/customize/class-wp-customize-nav-menu-item-setting.php:WP_Customize_Nav_Menu_Item_Setting::value_as_wp_post_nav_menu_item": {
-    "rust": "wp-admin/wprs-admin/src/screens/customize_nav_menus.rs (WpCustomizeNavMenuItemSetting)",
+    "rust": "crates/wprs-admin/src/screens/customize_nav_menus.rs (WpCustomizeNavMenuItemSetting)",
     "cases": [
       "taxonomy-api:customize-nav-menu-settings",
       "theme:tags-customize"

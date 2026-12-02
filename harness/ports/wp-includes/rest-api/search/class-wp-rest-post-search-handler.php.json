@@ -45,7 +45,7 @@
     ]
   },
   "method:wp-includes/rest-api/search/class-wp-rest-post-search-handler.php:WP_REST_Post_Search_Handler::protected_title_format": {
-    "rust": "wp-includes/wprs-rest/src/search.rs::title_format_override",
+    "rust": "crates/wprs-rest/src/search.rs::title_format_override",
     "cases": [
       "http:rest-search-context-invalid"
     ]

@@ -1,6 +1,6 @@
 {
   "class:wp-includes/pomo/translations.php:Gettext_Translations": {
-    "rust": "wp-admin/wprs-admin/src/screens/pomo_api.rs",
+    "rust": "crates/wprs-admin/src/screens/pomo_api.rs",
     "cases": [
       "suite:Translations::translate",
       "taxonomy-api:pomo"
@@ -8,7 +8,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "class:wp-includes/pomo/translations.php:NOOP_Translations": {
-    "rust": "wp-admin/wprs-admin/src/screens/pomo_api.rs",
+    "rust": "crates/wprs-admin/src/screens/pomo_api.rs",
     "cases": [
       "suite:Translations::translate",
       "taxonomy-api:pomo"
@@ -16,7 +16,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "class:wp-includes/pomo/translations.php:Translations": {
-    "rust": "wp-admin/wprs-admin/src/screens/pomo_api.rs",
+    "rust": "crates/wprs-admin/src/screens/pomo_api.rs",
     "cases": [
       "suite:Translations::translate",
       "taxonomy-api:pomo"
@@ -24,7 +24,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/pomo/translations.php:Gettext_Translations::gettext_select_plural_form": {
-    "rust": "wp-admin/wprs-admin/src/screens/pomo_api.rs",
+    "rust": "crates/wprs-admin/src/screens/pomo_api.rs",
     "cases": [
       "suite:Translations::translate",
       "taxonomy-api:pomo"
@@ -32,7 +32,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/pomo/translations.php:Gettext_Translations::make_headers": {
-    "rust": "wp-admin/wprs-admin/src/screens/pomo_api.rs",
+    "rust": "crates/wprs-admin/src/screens/pomo_api.rs",
     "cases": [
       "suite:Translations::translate",
       "taxonomy-api:pomo"
@@ -40,7 +40,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/pomo/translations.php:Gettext_Translations::make_plural_form_function": {
-    "rust": "wp-admin/wprs-admin/src/screens/pomo_api.rs",
+    "rust": "crates/wprs-admin/src/screens/pomo_api.rs",
     "cases": [
       "suite:Translations::translate",
       "taxonomy-api:pomo"
@@ -48,7 +48,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/pomo/translations.php:Gettext_Translations::nplurals_and_expression_from_header": {
-    "rust": "wp-admin/wprs-admin/src/screens/pomo_api.rs",
+    "rust": "crates/wprs-admin/src/screens/pomo_api.rs",
     "cases": [
       "suite:Translations::translate",
       "taxonomy-api:pomo"
@@ -56,7 +56,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/pomo/translations.php:Gettext_Translations::parenthesize_plural_exression": {
-    "rust": "wp-admin/wprs-admin/src/screens/pomo_api.rs",
+    "rust": "crates/wprs-admin/src/screens/pomo_api.rs",
     "cases": [
       "suite:Translations::translate",
       "taxonomy-api:pomo"
@@ -64,7 +64,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/pomo/translations.php:Gettext_Translations::set_header": {
-    "rust": "wp-admin/wprs-admin/src/screens/pomo_api.rs",
+    "rust": "crates/wprs-admin/src/screens/pomo_api.rs",
     "cases": [
       "suite:Translations::translate",
       "taxonomy-api:pomo"
@@ -72,7 +72,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/pomo/translations.php:NOOP_Translations::add_entry": {
-    "rust": "wp-admin/wprs-admin/src/screens/pomo_api.rs",
+    "rust": "crates/wprs-admin/src/screens/pomo_api.rs",
     "cases": [
       "suite:Translations::translate",
       "taxonomy-api:pomo"
@@ -80,7 +80,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/pomo/translations.php:NOOP_Translations::get_header": {
-    "rust": "wp-admin/wprs-admin/src/screens/pomo_api.rs",
+    "rust": "crates/wprs-admin/src/screens/pomo_api.rs",
     "cases": [
       "suite:Translations::translate",
       "taxonomy-api:pomo"
@@ -88,7 +88,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/pomo/translations.php:NOOP_Translations::get_plural_forms_count": {
-    "rust": "wp-admin/wprs-admin/src/screens/pomo_api.rs",
+    "rust": "crates/wprs-admin/src/screens/pomo_api.rs",
     "cases": [
       "suite:Translations::translate",
       "taxonomy-api:pomo"
@@ -96,7 +96,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/pomo/translations.php:NOOP_Translations::merge_with": {
-    "rust": "wp-admin/wprs-admin/src/screens/pomo_api.rs",
+    "rust": "crates/wprs-admin/src/screens/pomo_api.rs",
     "cases": [
       "suite:Translations::translate",
       "taxonomy-api:pomo"
@@ -104,7 +104,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/pomo/translations.php:NOOP_Translations::select_plural_form": {
-    "rust": "wp-admin/wprs-admin/src/screens/pomo_api.rs",
+    "rust": "crates/wprs-admin/src/screens/pomo_api.rs",
     "cases": [
       "suite:Translations::translate",
       "taxonomy-api:pomo"
@@ -112,7 +112,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/pomo/translations.php:NOOP_Translations::set_header": {
-    "rust": "wp-admin/wprs-admin/src/screens/pomo_api.rs",
+    "rust": "crates/wprs-admin/src/screens/pomo_api.rs",
     "cases": [
       "suite:Translations::translate",
       "taxonomy-api:pomo"
@@ -120,7 +120,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/pomo/translations.php:NOOP_Translations::set_headers": {
-    "rust": "wp-admin/wprs-admin/src/screens/pomo_api.rs",
+    "rust": "crates/wprs-admin/src/screens/pomo_api.rs",
     "cases": [
       "suite:Translations::translate",
       "taxonomy-api:pomo"
@@ -128,7 +128,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/pomo/translations.php:NOOP_Translations::translate": {
-    "rust": "wp-admin/wprs-admin/src/screens/pomo_api.rs",
+    "rust": "crates/wprs-admin/src/screens/pomo_api.rs",
     "cases": [
       "suite:Translations::translate",
       "taxonomy-api:pomo"
@@ -136,7 +136,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/pomo/translations.php:NOOP_Translations::translate_entry": {
-    "rust": "wp-admin/wprs-admin/src/screens/pomo_api.rs",
+    "rust": "crates/wprs-admin/src/screens/pomo_api.rs",
     "cases": [
       "suite:Translations::translate",
       "taxonomy-api:pomo"
@@ -144,7 +144,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/pomo/translations.php:NOOP_Translations::translate_plural": {
-    "rust": "wp-admin/wprs-admin/src/screens/pomo_api.rs",
+    "rust": "crates/wprs-admin/src/screens/pomo_api.rs",
     "cases": [
       "suite:Translations::translate",
       "taxonomy-api:pomo"
@@ -152,7 +152,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/pomo/translations.php:Translations::add_entry": {
-    "rust": "wp-admin/wprs-admin/src/screens/pomo_api.rs",
+    "rust": "crates/wprs-admin/src/screens/pomo_api.rs",
     "cases": [
       "suite:Translations::translate",
       "taxonomy-api:pomo"
@@ -160,7 +160,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/pomo/translations.php:Translations::add_entry_or_merge": {
-    "rust": "wp-admin/wprs-admin/src/screens/pomo_api.rs",
+    "rust": "crates/wprs-admin/src/screens/pomo_api.rs",
     "cases": [
       "suite:Translations::translate",
       "taxonomy-api:pomo"
@@ -168,7 +168,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/pomo/translations.php:Translations::get_header": {
-    "rust": "wp-admin/wprs-admin/src/screens/pomo_api.rs",
+    "rust": "crates/wprs-admin/src/screens/pomo_api.rs",
     "cases": [
       "suite:Translations::translate",
       "taxonomy-api:pomo"
@@ -176,7 +176,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/pomo/translations.php:Translations::get_plural_forms_count": {
-    "rust": "wp-admin/wprs-admin/src/screens/pomo_api.rs",
+    "rust": "crates/wprs-admin/src/screens/pomo_api.rs",
     "cases": [
       "suite:Translations::translate",
       "taxonomy-api:pomo"
@@ -184,7 +184,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/pomo/translations.php:Translations::merge_originals_with": {
-    "rust": "wp-admin/wprs-admin/src/screens/pomo_api.rs",
+    "rust": "crates/wprs-admin/src/screens/pomo_api.rs",
     "cases": [
       "suite:Translations::translate",
       "taxonomy-api:pomo"
@@ -192,7 +192,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/pomo/translations.php:Translations::merge_with": {
-    "rust": "wp-admin/wprs-admin/src/screens/pomo_api.rs",
+    "rust": "crates/wprs-admin/src/screens/pomo_api.rs",
     "cases": [
       "suite:Translations::translate",
       "taxonomy-api:pomo"
@@ -200,7 +200,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/pomo/translations.php:Translations::select_plural_form": {
-    "rust": "wp-admin/wprs-admin/src/screens/pomo_api.rs",
+    "rust": "crates/wprs-admin/src/screens/pomo_api.rs",
     "cases": [
       "suite:Translations::translate",
       "taxonomy-api:pomo"
@@ -208,7 +208,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/pomo/translations.php:Translations::set_header": {
-    "rust": "wp-admin/wprs-admin/src/screens/pomo_api.rs",
+    "rust": "crates/wprs-admin/src/screens/pomo_api.rs",
     "cases": [
       "suite:Translations::translate",
       "taxonomy-api:pomo"
@@ -216,7 +216,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/pomo/translations.php:Translations::set_headers": {
-    "rust": "wp-admin/wprs-admin/src/screens/pomo_api.rs",
+    "rust": "crates/wprs-admin/src/screens/pomo_api.rs",
     "cases": [
       "suite:Translations::translate",
       "taxonomy-api:pomo"
@@ -224,7 +224,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/pomo/translations.php:Translations::translate": {
-    "rust": "wp-admin/wprs-admin/src/screens/pomo_api.rs",
+    "rust": "crates/wprs-admin/src/screens/pomo_api.rs",
     "cases": [
       "suite:Translations::translate",
       "taxonomy-api:pomo"
@@ -232,7 +232,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/pomo/translations.php:Translations::translate_entry": {
-    "rust": "wp-admin/wprs-admin/src/screens/pomo_api.rs",
+    "rust": "crates/wprs-admin/src/screens/pomo_api.rs",
     "cases": [
       "suite:Translations::translate",
       "taxonomy-api:pomo"
@@ -240,7 +240,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/pomo/translations.php:Translations::translate_plural": {
-    "rust": "wp-admin/wprs-admin/src/screens/pomo_api.rs",
+    "rust": "crates/wprs-admin/src/screens/pomo_api.rs",
     "cases": [
       "suite:Translations::translate",
       "taxonomy-api:pomo"

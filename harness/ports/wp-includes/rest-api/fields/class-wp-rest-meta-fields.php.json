@@ -1,6 +1,6 @@
 {
   "class:wp-includes/rest-api/fields/class-wp-rest-meta-fields.php:WP_REST_Meta_Fields": {
-    "rust": "wp-includes/wprs-rest/src/users.rs (WP_REST_Meta_Fields)",
+    "rust": "crates/wprs-rest/src/users.rs (WP_REST_Meta_Fields)",
     "cases": [
       "http:rest-users",
       "http:rest-user",
@@ -120,7 +120,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/rest-api/fields/class-wp-rest-meta-fields.php:WP_REST_Meta_Fields::update_value": {
-    "rust": "wp-includes/wprs-rest/src/users.rs::write_persisted_preferences",
+    "rust": "crates/wprs-rest/src/users.rs::write_persisted_preferences",
     "cases": [
       "http:rest-users",
       "http:rest-user",

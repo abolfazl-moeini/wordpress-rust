@@ -3,7 +3,7 @@
     "cases": [
       "taxonomy-api:upgrader-core"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/upgrader_core_api.rs",
+    "rust": "crates/wprs-admin/src/screens/upgrader_core_api.rs",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/class-language-pack-upgrader.php:async_update_translation": {
@@ -24,49 +24,49 @@
     "cases": [
       "taxonomy-api:upgrader-core"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/upgrader_core_api.rs",
+    "rust": "crates/wprs-admin/src/screens/upgrader_core_api.rs",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-language-pack-upgrader.php:Language_Pack_Upgrader::bulk_upgrade": {
     "cases": [
       "taxonomy-api:upgrader-core"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/upgrader_core_api.rs",
+    "rust": "crates/wprs-admin/src/screens/upgrader_core_api.rs",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-language-pack-upgrader.php:Language_Pack_Upgrader::check_package": {
     "cases": [
       "taxonomy-api:upgrader-core"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/upgrader_core_api.rs",
+    "rust": "crates/wprs-admin/src/screens/upgrader_core_api.rs",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-language-pack-upgrader.php:Language_Pack_Upgrader::clear_destination": {
     "cases": [
       "taxonomy-api:upgrader-core"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/upgrader_core_api.rs",
+    "rust": "crates/wprs-admin/src/screens/upgrader_core_api.rs",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-language-pack-upgrader.php:Language_Pack_Upgrader::get_name_for_update": {
     "cases": [
       "taxonomy-api:upgrader-core"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/upgrader_core_api.rs",
+    "rust": "crates/wprs-admin/src/screens/upgrader_core_api.rs",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-language-pack-upgrader.php:Language_Pack_Upgrader::upgrade": {
     "cases": [
       "taxonomy-api:upgrader-core"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/upgrader_core_api.rs",
+    "rust": "crates/wprs-admin/src/screens/upgrader_core_api.rs",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-language-pack-upgrader.php:Language_Pack_Upgrader::upgrade_strings": {
     "cases": [
       "taxonomy-api:upgrader-core"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/upgrader_core_api.rs",
+    "rust": "crates/wprs-admin/src/screens/upgrader_core_api.rs",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

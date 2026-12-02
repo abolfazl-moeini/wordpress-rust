@@ -64,7 +64,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/feed.php:fetch_feed": {
-    "rust": "wp-includes/wprs-theme/src/blocks.rs::rss_blocked_fetch",
+    "rust": "crates/wprs-theme/src/blocks.rs::rss_blocked_fetch",
     "cases": [
       "theme:dynamic-blocks",
       "http:home"
@@ -133,7 +133,7 @@
     ]
   },
   "function:wp-includes/feed.php:html_type_rss": {
-    "rust": "wp-includes/wprs-feeds/src/formats.rs::html_type_rss",
+    "rust": "crates/wprs-feeds/src/formats.rs::html_type_rss",
     "cases": [
       "http:feed"
     ]
@@ -191,7 +191,7 @@
     ]
   },
   "function:wp-includes/feed.php:the_permalink_rss": {
-    "rust": "wp-includes/wprs-feeds/src/rss2.rs::the_permalink_rss",
+    "rust": "crates/wprs-feeds/src/rss2.rs::the_permalink_rss",
     "cases": [
       "http:feed"
     ]
@@ -205,7 +205,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/feed.php:wp_title_rss": {
-    "rust": "wp-includes/wprs-feeds/src/formats.rs::wp_title_rss",
+    "rust": "crates/wprs-feeds/src/formats.rs::wp_title_rss",
     "cases": [
       "http:feed"
     ]

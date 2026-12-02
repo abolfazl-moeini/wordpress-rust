@@ -45,28 +45,28 @@
     "cases": [
       "taxonomy-api:simplepie-extras"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs",
+    "rust": "crates/wprs-admin/src/screens/simplepie_extras_api.rs",
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/SimplePie/src/Misc.php:SimplePie\\Misc::change_encoding_iconv": {
     "cases": [
       "taxonomy-api:simplepie-extras"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs",
+    "rust": "crates/wprs-admin/src/screens/simplepie_extras_api.rs",
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/SimplePie/src/Misc.php:SimplePie\\Misc::change_encoding_mbstring": {
     "cases": [
       "taxonomy-api:simplepie-extras"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs",
+    "rust": "crates/wprs-admin/src/screens/simplepie_extras_api.rs",
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/SimplePie/src/Misc.php:SimplePie\\Misc::change_encoding_uconverter": {
     "cases": [
       "taxonomy-api:simplepie-extras"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs",
+    "rust": "crates/wprs-admin/src/screens/simplepie_extras_api.rs",
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/SimplePie/src/Misc.php:SimplePie\\Misc::codepoint_to_utf8": {
@@ -87,7 +87,7 @@
     "cases": [
       "taxonomy-api:simplepie-extras"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs",
+    "rust": "crates/wprs-admin/src/screens/simplepie_extras_api.rs",
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/SimplePie/src/Misc.php:SimplePie\\Misc::element_implode": {
@@ -115,7 +115,7 @@
     "cases": [
       "taxonomy-api:simplepie-extras"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs",
+    "rust": "crates/wprs-admin/src/screens/simplepie_extras_api.rs",
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/SimplePie/src/Misc.php:SimplePie\\Misc::fix_protocol": {
@@ -129,21 +129,21 @@
     "cases": [
       "taxonomy-api:simplepie-extras"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs",
+    "rust": "crates/wprs-admin/src/screens/simplepie_extras_api.rs",
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/SimplePie/src/Misc.php:SimplePie\\Misc::get_curl_version": {
     "cases": [
       "taxonomy-api:simplepie-extras"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs",
+    "rust": "crates/wprs-admin/src/screens/simplepie_extras_api.rs",
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/SimplePie/src/Misc.php:SimplePie\\Misc::get_default_useragent": {
     "cases": [
       "taxonomy-api:simplepie-extras"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs",
+    "rust": "crates/wprs-admin/src/screens/simplepie_extras_api.rs",
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/SimplePie/src/Misc.php:SimplePie\\Misc::get_element": {
@@ -178,7 +178,7 @@
     "cases": [
       "taxonomy-api:simplepie-extras"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs",
+    "rust": "crates/wprs-admin/src/screens/simplepie_extras_api.rs",
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/SimplePie/src/Misc.php:SimplePie\\Misc::parse_date": {
@@ -266,7 +266,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/SimplePie/src/Misc.php:SimplePie\\Misc::xml_encoding": {
-    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs",
+    "rust": "crates/wprs-admin/src/screens/simplepie_extras_api.rs",
     "cases": [
       "suite:SimplePie\\Misc::xml_encoding",
       "taxonomy-api:simplepie-extras"

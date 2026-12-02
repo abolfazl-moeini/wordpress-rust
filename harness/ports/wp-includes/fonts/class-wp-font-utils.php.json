@@ -1,6 +1,6 @@
 {
   "class:wp-includes/fonts/class-wp-font-utils.php:WP_Font_Utils": {
-    "rust": "src/fonts.rs (FontUtils)",
+    "rust": "crates/wprs/src/fonts.rs (FontUtils)",
     "cases": [
       "suite:WP_Font_Utils::maybe_add_quotes",
       "suite:WP_Font_Utils::sanitize_font_family",
@@ -10,39 +10,39 @@
     ]
   },
   "method:wp-includes/fonts/class-wp-font-utils.php:WP_Font_Utils::apply_sanitizer": {
-    "rust": "src/fonts.rs::FontUtils::apply_sanitizer",
+    "rust": "crates/wprs/src/fonts.rs::FontUtils::apply_sanitizer",
     "cases": [
       "suite:WP_Font_Utils::sanitize_from_schema"
     ]
   },
   "method:wp-includes/fonts/class-wp-font-utils.php:WP_Font_Utils::get_allowed_font_mime_types": {
-    "rust": "src/fonts.rs::FontUtils::get_allowed_font_mime_types",
+    "rust": "crates/wprs/src/fonts.rs::FontUtils::get_allowed_font_mime_types",
     "cases": [
       "suite:WP_Font_Utils::get_allowed_font_mime_types"
     ],
     "unverified": "wprs::fonts::FontUtils::get_allowed_font_mime_types is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/fonts/class-wp-font-utils.php:WP_Font_Utils::get_font_face_slug": {
-    "rust": "src/fonts.rs::FontUtils::get_font_face_slug",
+    "rust": "crates/wprs/src/fonts.rs::FontUtils::get_font_face_slug",
     "cases": [
       "suite:WP_Font_Utils::get_font_face_slug"
     ]
   },
   "method:wp-includes/fonts/class-wp-font-utils.php:WP_Font_Utils::maybe_add_quotes": {
-    "rust": "src/fonts.rs::FontUtils::maybe_add_quotes",
+    "rust": "crates/wprs/src/fonts.rs::FontUtils::maybe_add_quotes",
     "cases": [
       "suite:WP_Font_Utils::maybe_add_quotes"
     ],
     "unverified": "wprs::fonts::FontUtils::maybe_add_quotes is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/fonts/class-wp-font-utils.php:WP_Font_Utils::sanitize_font_family": {
-    "rust": "src/fonts.rs::FontUtils::sanitize_font_family",
+    "rust": "crates/wprs/src/fonts.rs::FontUtils::sanitize_font_family",
     "cases": [
       "suite:WP_Font_Utils::sanitize_font_family"
     ]
   },
   "method:wp-includes/fonts/class-wp-font-utils.php:WP_Font_Utils::sanitize_from_schema": {
-    "rust": "src/fonts.rs::FontUtils::sanitize_from_schema",
+    "rust": "crates/wprs/src/fonts.rs::FontUtils::sanitize_from_schema",
     "cases": [
       "suite:WP_Font_Utils::sanitize_from_schema"
     ]

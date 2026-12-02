@@ -8,7 +8,7 @@
     ]
   },
   "function:wp-includes/blocks/footnotes.php:register_block_core_footnotes_post_meta": {
-    "rust": "src/core_block_helpers.rs",
+    "rust": "crates/wprs/src/core_block_helpers.rs",
     "cases": [
       "suite:styles_for_block_core_search"
     ],
@@ -21,14 +21,14 @@
     ]
   },
   "function:wp-includes/blocks/footnotes.php:wp_add_footnotes_to_revision": {
-    "rust": "src/core_block_helpers.rs",
+    "rust": "crates/wprs/src/core_block_helpers.rs",
     "cases": [
       "suite:styles_for_block_core_search"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/blocks/footnotes.php:wp_get_footnotes_from_revision": {
-    "rust": "src/core_block_helpers.rs",
+    "rust": "crates/wprs/src/core_block_helpers.rs",
     "cases": [
       "suite:styles_for_block_core_search"
     ],

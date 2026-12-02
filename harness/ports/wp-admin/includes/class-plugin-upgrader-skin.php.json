@@ -1,6 +1,6 @@
 {
   "class:wp-admin/includes/class-plugin-upgrader-skin.php:Plugin_Upgrader_Skin": {
-    "rust": "src/admin/upgrader_skins_api.rs::PluginUpgraderSkin",
+    "rust": "crates/wprs/src/admin/upgrader_skins_api.rs::PluginUpgraderSkin",
     "cases": [
       "golden:Language_Pack_Upgrader_Skin::__construct:0000"
     ],
@@ -14,14 +14,14 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-plugin-upgrader-skin.php:Plugin_Upgrader_Skin::__construct": {
-    "rust": "src/admin/upgrader_skins_api.rs::PluginUpgraderSkin::construct",
+    "rust": "crates/wprs/src/admin/upgrader_skins_api.rs::PluginUpgraderSkin::construct",
     "cases": [
       "golden:Language_Pack_Upgrader_Skin::__construct:0000"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-plugin-upgrader-skin.php:Plugin_Upgrader_Skin::after": {
-    "rust": "src/admin/upgrader_skins_api.rs::PluginUpgraderSkin::after",
+    "rust": "crates/wprs/src/admin/upgrader_skins_api.rs::PluginUpgraderSkin::after",
     "cases": [
       "golden:Language_Pack_Upgrader_Skin::__construct:0000"
     ],

@@ -1,6 +1,6 @@
 {
   "function:wp-includes/blocks/query.php:block_core_query_disable_enhanced_pagination": {
-    "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::block_core_query_disable_enhanced_pagination",
+    "rust": "crates/wprs-admin/src/screens/final_small_files_functions_api.rs::block_core_query_disable_enhanced_pagination",
     "cases": [
       "taxonomy-api:final-small-files-functions"
     ],

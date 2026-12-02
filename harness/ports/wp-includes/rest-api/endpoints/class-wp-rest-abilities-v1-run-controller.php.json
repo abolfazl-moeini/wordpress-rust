@@ -1,83 +1,83 @@
 {
   "class:wp-includes/rest-api/endpoints/class-wp-rest-abilities-v1-run-controller.php:WP_REST_Abilities_V1_Run_Controller": {
-    "rust": "wp-includes/wprs-rest/src/abilities_controllers.rs",
+    "rust": "crates/wprs-rest/src/abilities_controllers.rs",
     "cases": [
       "suite:WP_REST_Abilities_V1_Run_Controller::execute_ability"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-abilities-v1-run-controller.php:WP_REST_Abilities_V1_Run_Controller::check_ability_permissions": {
-    "rust": "wp-includes/wprs-rest/src/abilities_controllers.rs",
+    "rust": "crates/wprs-rest/src/abilities_controllers.rs",
     "cases": [
       "suite:WP_REST_Abilities_V1_Run_Controller::execute_ability"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-abilities-v1-run-controller.php:WP_REST_Abilities_V1_Run_Controller::coerce_input_to_schema": {
-    "rust": "wp-includes/wprs-rest/src/abilities_controllers.rs",
+    "rust": "crates/wprs-rest/src/abilities_controllers.rs",
     "cases": [
       "suite:WP_REST_Abilities_V1_Run_Controller::execute_ability"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-abilities-v1-run-controller.php:WP_REST_Abilities_V1_Run_Controller::ensure_error_status": {
-    "rust": "wp-includes/wprs-rest/src/abilities_controllers.rs",
+    "rust": "crates/wprs-rest/src/abilities_controllers.rs",
     "cases": [
       "suite:WP_REST_Abilities_V1_Run_Controller::execute_ability"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-abilities-v1-run-controller.php:WP_REST_Abilities_V1_Run_Controller::execute_ability": {
-    "rust": "wp-includes/wprs-rest/src/abilities_controllers.rs",
+    "rust": "crates/wprs-rest/src/abilities_controllers.rs",
     "cases": [
       "suite:WP_REST_Abilities_V1_Run_Controller::execute_ability"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-abilities-v1-run-controller.php:WP_REST_Abilities_V1_Run_Controller::get_input_from_request": {
-    "rust": "wp-includes/wprs-rest/src/abilities_controllers.rs",
+    "rust": "crates/wprs-rest/src/abilities_controllers.rs",
     "cases": [
       "suite:WP_REST_Abilities_V1_Run_Controller::execute_ability"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-abilities-v1-run-controller.php:WP_REST_Abilities_V1_Run_Controller::get_run_args": {
-    "rust": "wp-includes/wprs-rest/src/abilities_controllers.rs",
+    "rust": "crates/wprs-rest/src/abilities_controllers.rs",
     "cases": [
       "suite:WP_REST_Abilities_V1_Run_Controller::execute_ability"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-abilities-v1-run-controller.php:WP_REST_Abilities_V1_Run_Controller::get_run_schema": {
-    "rust": "wp-includes/wprs-rest/src/abilities_controllers.rs",
+    "rust": "crates/wprs-rest/src/abilities_controllers.rs",
     "cases": [
       "suite:WP_REST_Abilities_V1_Run_Controller::execute_ability"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-abilities-v1-run-controller.php:WP_REST_Abilities_V1_Run_Controller::input_contains_error": {
-    "rust": "wp-includes/wprs-rest/src/abilities_controllers.rs",
+    "rust": "crates/wprs-rest/src/abilities_controllers.rs",
     "cases": [
       "suite:WP_REST_Abilities_V1_Run_Controller::execute_ability"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-abilities-v1-run-controller.php:WP_REST_Abilities_V1_Run_Controller::register_routes": {
-    "rust": "wp-includes/wprs-rest/src/abilities_controllers.rs",
+    "rust": "crates/wprs-rest/src/abilities_controllers.rs",
     "cases": [
       "suite:WP_REST_Abilities_V1_Run_Controller::execute_ability"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-abilities-v1-run-controller.php:WP_REST_Abilities_V1_Run_Controller::sanitize_input_for_ability": {
-    "rust": "wp-includes/wprs-rest/src/abilities_controllers.rs",
+    "rust": "crates/wprs-rest/src/abilities_controllers.rs",
     "cases": [
       "suite:WP_REST_Abilities_V1_Run_Controller::execute_ability"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-abilities-v1-run-controller.php:WP_REST_Abilities_V1_Run_Controller::validate_request_method": {
-    "rust": "wp-includes/wprs-rest/src/abilities_controllers.rs",
+    "rust": "crates/wprs-rest/src/abilities_controllers.rs",
     "cases": [
       "suite:WP_REST_Abilities_V1_Run_Controller::execute_ability"
     ],

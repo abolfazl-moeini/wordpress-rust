@@ -82,7 +82,7 @@
     "rust": "wprs_http_client::wp_remote_request"
   },
   "method:wp-includes/class-wp-http.php:WP_Http::_dispatch_request": {
-    "rust": "wp-includes/wprs-http-client/src/class_wp_http_compat.rs",
+    "rust": "crates/wprs-http-client/src/class_wp_http_compat.rs",
     "cases": [
       "theme:tags-core-classes-batch6"
     ],
@@ -99,10 +99,10 @@
       "http:rest-url-details-missing",
       "http:rest-url-details-private-ip"
     ],
-    "rust": "wp-includes/wprs-rest/src/url_details.rs::block_request"
+    "rust": "crates/wprs-rest/src/url_details.rs::block_request"
   },
   "method:wp-includes/class-wp-http.php:WP_Http::browser_redirect_compatibility": {
-    "rust": "wp-includes/wprs-http-client/src/class_wp_http_compat.rs",
+    "rust": "crates/wprs-http-client/src/class_wp_http_compat.rs",
     "cases": [
       "theme:tags-core-classes-batch6"
     ],
@@ -115,7 +115,7 @@
     "rust": "wprs-http-client::wp_remote_request"
   },
   "method:wp-includes/class-wp-http.php:WP_Http::chunkTransferDecode": {
-    "rust": "wp-includes/wprs-http-client/src/class_wp_http_compat.rs",
+    "rust": "crates/wprs-http-client/src/class_wp_http_compat.rs",
     "cases": [
       "theme:tags-core-classes-batch6"
     ],
@@ -166,7 +166,7 @@
     "rust": "wprs-http-client::WpHttpCookie"
   },
   "method:wp-includes/class-wp-http.php:WP_Http::parse_url": {
-    "rust": "wp-includes/wprs-http-client/src/class_wp_http_compat.rs",
+    "rust": "crates/wprs-http-client/src/class_wp_http_compat.rs",
     "cases": [
       "theme:tags-core-classes-batch6"
     ],
@@ -179,14 +179,14 @@
     "rust": "wprs-http-client::wp_remote_post"
   },
   "method:wp-includes/class-wp-http.php:WP_Http::processHeaders": {
-    "rust": "wp-includes/wprs-http-client/src/class_wp_http_compat.rs",
+    "rust": "crates/wprs-http-client/src/class_wp_http_compat.rs",
     "cases": [
       "theme:tags-core-classes-batch6"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-http.php:WP_Http::processResponse": {
-    "rust": "wp-includes/wprs-http-client/src/class_wp_http_compat.rs",
+    "rust": "crates/wprs-http-client/src/class_wp_http_compat.rs",
     "cases": [
       "theme:tags-core-classes-batch6"
     ],

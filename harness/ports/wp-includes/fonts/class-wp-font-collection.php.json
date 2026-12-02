@@ -1,49 +1,49 @@
 {
   "class:wp-includes/fonts/class-wp-font-collection.php:WP_Font_Collection": {
-    "rust": "src/fonts.rs (FontCollection)",
+    "rust": "crates/wprs/src/fonts.rs (FontCollection)",
     "cases": [
       "suite:WP_Font_Collection::__construct"
     ]
   },
   "method:wp-includes/fonts/class-wp-font-collection.php:WP_Font_Collection::__construct": {
-    "rust": "src/fonts.rs::FontCollection::new",
+    "rust": "crates/wprs/src/fonts.rs::FontCollection::new",
     "cases": [
       "suite:WP_Font_Collection::__construct"
     ]
   },
   "method:wp-includes/fonts/class-wp-font-collection.php:WP_Font_Collection::get_data": {
-    "rust": "src/fonts.rs::FontCollection::get_data",
+    "rust": "crates/wprs/src/fonts.rs::FontCollection::get_data",
     "cases": [
       "suite:WP_Font_Collection::__construct"
     ]
   },
   "method:wp-includes/fonts/class-wp-font-collection.php:WP_Font_Collection::get_sanitization_schema": {
-    "rust": "src/fonts.rs::FontCollection::get_sanitization_schema",
+    "rust": "crates/wprs/src/fonts.rs::FontCollection::get_sanitization_schema",
     "cases": [
       "suite:WP_Font_Collection::__construct"
     ],
     "unverified": "wprs::fonts::FontCollection::get_sanitization_schema is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/fonts/class-wp-font-collection.php:WP_Font_Collection::load_from_file": {
-    "rust": "src/fonts.rs::FontCollection::load_from_file",
+    "rust": "crates/wprs/src/fonts.rs::FontCollection::load_from_file",
     "cases": [
       "suite:WP_Font_Collection::__construct"
     ]
   },
   "method:wp-includes/fonts/class-wp-font-collection.php:WP_Font_Collection::load_from_json": {
-    "rust": "src/fonts.rs::FontCollection::load_from_json",
+    "rust": "crates/wprs/src/fonts.rs::FontCollection::load_from_json",
     "cases": [
       "suite:WP_Font_Collection::__construct"
     ]
   },
   "method:wp-includes/fonts/class-wp-font-collection.php:WP_Font_Collection::load_from_url": {
-    "rust": "src/fonts.rs::FontCollection::load_from_url",
+    "rust": "crates/wprs/src/fonts.rs::FontCollection::load_from_url",
     "cases": [
       "suite:WP_Font_Collection::__construct"
     ]
   },
   "method:wp-includes/fonts/class-wp-font-collection.php:WP_Font_Collection::sanitize_and_validate_data": {
-    "rust": "src/fonts.rs::FontCollection::sanitize_and_validate_data",
+    "rust": "crates/wprs/src/fonts.rs::FontCollection::sanitize_and_validate_data",
     "cases": [
       "suite:WP_Font_Collection::__construct"
     ]

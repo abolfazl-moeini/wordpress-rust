@@ -1,13 +1,13 @@
 {
   "function:wp-includes/blocks/home-link.php:block_core_home_link_build_css_colors": {
-    "rust": "src/block_helpers.rs::block_core_home_link_build_css_colors",
+    "rust": "crates/wprs/src/block_helpers.rs::block_core_home_link_build_css_colors",
     "cases": [
       "suite:block_core_home_link_build_css_colors"
     ],
     "unverified": "wprs::block_helpers::block_core_home_link_build_css_colors is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/blocks/home-link.php:block_core_home_link_build_li_wrapper_attributes": {
-    "rust": "src/core_block_helpers.rs",
+    "rust": "crates/wprs/src/core_block_helpers.rs",
     "cases": [
       "suite:styles_for_block_core_search"
     ],

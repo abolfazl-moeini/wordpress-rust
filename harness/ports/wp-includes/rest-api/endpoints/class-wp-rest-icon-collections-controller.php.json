@@ -1,73 +1,73 @@
 {
   "class:wp-includes/rest-api/endpoints/class-wp-rest-icon-collections-controller.php:WP_REST_Icon_Collections_Controller": {
-    "rust": "wp-includes/wprs-rest/src/icons.rs (WP_REST_Icon_Collections_Controller)",
+    "rust": "crates/wprs-rest/src/icons.rs (WP_REST_Icon_Collections_Controller)",
     "cases": [
       "http:rest-icons-all"
     ]
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-icon-collections-controller.php:WP_REST_Icon_Collections_Controller::__construct": {
-    "rust": "wp-includes/wprs-rest/src/icons_controllers.rs",
+    "rust": "crates/wprs-rest/src/icons_controllers.rs",
     "cases": [
       "suite:WP_REST_Icon_Collections_Controller::get_items"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-icon-collections-controller.php:WP_REST_Icon_Collections_Controller::get_collection_params": {
-    "rust": "wp-includes/wprs-rest/src/icons_controllers.rs",
+    "rust": "crates/wprs-rest/src/icons_controllers.rs",
     "cases": [
       "suite:WP_REST_Icon_Collections_Controller::get_items"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-icon-collections-controller.php:WP_REST_Icon_Collections_Controller::get_icon_collection": {
-    "rust": "wp-includes/wprs-rest/src/icons_controllers.rs",
+    "rust": "crates/wprs-rest/src/icons_controllers.rs",
     "cases": [
       "suite:WP_REST_Icon_Collections_Controller::get_items"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-icon-collections-controller.php:WP_REST_Icon_Collections_Controller::get_item": {
-    "rust": "wp-includes/wprs-rest/src/icons.rs::get_collection",
+    "rust": "crates/wprs-rest/src/icons.rs::get_collection",
     "cases": [
       "http:rest-icons-all"
     ]
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-icon-collections-controller.php:WP_REST_Icon_Collections_Controller::get_item_permissions_check": {
-    "rust": "wp-includes/wprs-rest/src/icons_controllers.rs",
+    "rust": "crates/wprs-rest/src/icons_controllers.rs",
     "cases": [
       "suite:WP_REST_Icon_Collections_Controller::get_items"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-icon-collections-controller.php:WP_REST_Icon_Collections_Controller::get_item_schema": {
-    "rust": "wp-includes/wprs-rest/src/icons_controllers.rs",
+    "rust": "crates/wprs-rest/src/icons_controllers.rs",
     "cases": [
       "suite:WP_REST_Icon_Collections_Controller::get_items"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-icon-collections-controller.php:WP_REST_Icon_Collections_Controller::get_items": {
-    "rust": "wp-includes/wprs-rest/src/icons_controllers.rs",
+    "rust": "crates/wprs-rest/src/icons_controllers.rs",
     "cases": [
       "suite:WP_REST_Icon_Collections_Controller::get_items"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-icon-collections-controller.php:WP_REST_Icon_Collections_Controller::get_items_permissions_check": {
-    "rust": "wp-includes/wprs-rest/src/icons_controllers.rs",
+    "rust": "crates/wprs-rest/src/icons_controllers.rs",
     "cases": [
       "suite:WP_REST_Icon_Collections_Controller::get_items"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-icon-collections-controller.php:WP_REST_Icon_Collections_Controller::prepare_item_for_response": {
-    "rust": "wp-includes/wprs-rest/src/icons.rs::collection_data",
+    "rust": "crates/wprs-rest/src/icons.rs::collection_data",
     "cases": [
       "http:rest-icons-all"
     ]
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-icon-collections-controller.php:WP_REST_Icon_Collections_Controller::register_routes": {
-    "rust": "wp-includes/wprs-rest/src/icons_controllers.rs",
+    "rust": "crates/wprs-rest/src/icons_controllers.rs",
     "cases": [
       "suite:WP_REST_Icon_Collections_Controller::get_items"
     ],

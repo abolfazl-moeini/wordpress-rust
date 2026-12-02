@@ -3,12 +3,12 @@
     "cases": [
       "suite:WpOrg\\Requests\\Auth::register"
     ],
-    "rust": "wp-includes/wprs-http-client/src/requests/core.rs"
+    "rust": "crates/wprs-http-client/src/requests/core.rs"
   },
   "method:wp-includes/Requests/src/Auth.php:WpOrg\\Requests\\Auth::register": {
     "cases": [
       "suite:WpOrg\\Requests\\Auth::register"
     ],
-    "rust": "wp-includes/wprs-http-client/src/requests/core.rs"
+    "rust": "crates/wprs-http-client/src/requests/core.rs"
   }
 }

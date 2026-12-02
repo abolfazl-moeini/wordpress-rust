@@ -1,6 +1,6 @@
 {
   "class:wp-includes/atomlib.php:AtomEntry": {
-    "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
+    "rust": "crates/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
     "cases": [
       "taxonomy-api:list-tables-diff-atom",
       "theme:tags-core-classes-batch3"
@@ -8,7 +8,7 @@
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "class:wp-includes/atomlib.php:AtomFeed": {
-    "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
+    "rust": "crates/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
     "cases": [
       "taxonomy-api:list-tables-diff-atom",
       "theme:tags-core-classes-batch3"
@@ -16,7 +16,7 @@
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "class:wp-includes/atomlib.php:AtomParser": {
-    "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
+    "rust": "crates/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
     "cases": [
       "taxonomy-api:list-tables-diff-atom",
       "theme:tags-core-classes-batch3"
@@ -24,7 +24,7 @@
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/atomlib.php:AtomParser::AtomParser": {
-    "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
+    "rust": "crates/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
     "cases": [
       "taxonomy-api:list-tables-diff-atom",
       "theme:tags-core-classes-batch3"
@@ -32,7 +32,7 @@
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/atomlib.php:AtomParser::__construct": {
-    "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
+    "rust": "crates/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
     "cases": [
       "taxonomy-api:list-tables-diff-atom",
       "theme:tags-core-classes-batch3"
@@ -40,7 +40,7 @@
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/atomlib.php:AtomParser::_default": {
-    "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
+    "rust": "crates/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
     "cases": [
       "taxonomy-api:list-tables-diff-atom",
       "theme:tags-core-classes-batch3"
@@ -48,7 +48,7 @@
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/atomlib.php:AtomParser::_p": {
-    "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
+    "rust": "crates/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
     "cases": [
       "taxonomy-api:list-tables-diff-atom",
       "theme:tags-core-classes-batch3"
@@ -56,7 +56,7 @@
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/atomlib.php:AtomParser::cdata": {
-    "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
+    "rust": "crates/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
     "cases": [
       "taxonomy-api:list-tables-diff-atom",
       "theme:tags-core-classes-batch3"
@@ -64,7 +64,7 @@
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/atomlib.php:AtomParser::end_element": {
-    "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
+    "rust": "crates/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
     "cases": [
       "taxonomy-api:list-tables-diff-atom",
       "theme:tags-core-classes-batch3"
@@ -72,7 +72,7 @@
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/atomlib.php:AtomParser::end_ns": {
-    "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
+    "rust": "crates/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
     "cases": [
       "taxonomy-api:list-tables-diff-atom",
       "theme:tags-core-classes-batch3"
@@ -80,7 +80,7 @@
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/atomlib.php:AtomParser::error_handler": {
-    "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
+    "rust": "crates/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
     "cases": [
       "taxonomy-api:list-tables-diff-atom",
       "theme:tags-core-classes-batch3"
@@ -88,7 +88,7 @@
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/atomlib.php:AtomParser::is_declared_content_ns": {
-    "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
+    "rust": "crates/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
     "cases": [
       "taxonomy-api:list-tables-diff-atom",
       "theme:tags-core-classes-batch3"
@@ -96,7 +96,7 @@
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/atomlib.php:AtomParser::map_attrs": {
-    "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
+    "rust": "crates/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
     "cases": [
       "taxonomy-api:list-tables-diff-atom",
       "theme:tags-core-classes-batch3"
@@ -104,7 +104,7 @@
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/atomlib.php:AtomParser::map_xmlns": {
-    "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
+    "rust": "crates/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
     "cases": [
       "taxonomy-api:list-tables-diff-atom",
       "theme:tags-core-classes-batch3"
@@ -112,7 +112,7 @@
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/atomlib.php:AtomParser::ns_to_prefix": {
-    "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
+    "rust": "crates/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
     "cases": [
       "taxonomy-api:list-tables-diff-atom",
       "theme:tags-core-classes-batch3"
@@ -120,7 +120,7 @@
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/atomlib.php:AtomParser::parse": {
-    "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
+    "rust": "crates/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
     "cases": [
       "taxonomy-api:list-tables-diff-atom",
       "theme:tags-core-classes-batch3"
@@ -128,7 +128,7 @@
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/atomlib.php:AtomParser::start_element": {
-    "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
+    "rust": "crates/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
     "cases": [
       "taxonomy-api:list-tables-diff-atom",
       "theme:tags-core-classes-batch3"
@@ -136,7 +136,7 @@
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/atomlib.php:AtomParser::start_ns": {
-    "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
+    "rust": "crates/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
     "cases": [
       "taxonomy-api:list-tables-diff-atom",
       "theme:tags-core-classes-batch3"
@@ -144,7 +144,7 @@
     "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/atomlib.php:AtomParser::xml_escape": {
-    "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
+    "rust": "crates/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
     "cases": [
       "taxonomy-api:list-tables-diff-atom",
       "theme:tags-core-classes-batch3"

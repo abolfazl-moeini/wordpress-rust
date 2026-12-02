@@ -1,6 +1,6 @@
 {
   "admin-entry:wp-admin/user-new.php:wp-admin/user-new.php": {
-    "rust": "wp-admin/wprs-admin/src/screens/user_edit.rs::user_new",
+    "rust": "crates/wprs-admin/src/screens/user_edit.rs::user_new",
     "cases": [
       "admin:users",
       "admin:user-writes"
@@ -28,7 +28,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/user-new.php:pre_user_login": {
-    "rust": "wp-includes/wprs-model/src/user.rs (dispatches pre_user_login)",
+    "rust": "crates/wprs-model/src/user.rs (dispatches pre_user_login)",
     "cases": [
       "admin:user-writes",
       "rest:user-create:preferences"

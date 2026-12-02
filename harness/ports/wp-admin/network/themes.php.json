@@ -3,10 +3,10 @@
     "cases": [
       "admin:core"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/multisite_entries.rs (wp-admin/network/themes.php single-site handler)"
+    "rust": "crates/wprs-admin/src/screens/multisite_entries.rs (wp-admin/network/themes.php single-site handler)"
   },
   "hook:wp-admin/network/themes.php:dynamic: 'handle_network_bulk_actions-' . get_current_screen()->id": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs::wp_handle_network_bulk_actions",
+    "rust": "crates/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs::wp_handle_network_bulk_actions",
     "cases": [
       "suite:get_blog_option"
     ],

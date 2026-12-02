@@ -136,35 +136,39 @@ def baseline_ids(text):
 def inspect(base):
     blocked, review = [], []
     for status, path in changed_files(base):
-        old = at_base(base, path)
         if matches(path, PROTECTED):
+            old = at_base(base, path)
             if old is None and matches(path, ADDITIONS_ALLOWED):
                 continue
             blocked.append(f'{path}: protected file {"deleted" if status == "D" else "added" if old is None else "changed"}')
         elif fnmatch.fnmatchcase(path, GOLDEN):
+            old = at_base(base, path)
             if status == 'D':
                 blocked.append(f'{path}: golden file deleted')
             elif old is not None:
                 with open(path) as handle:
                     blocked.extend(golden_violations(path, old, handle.read()))
-        elif path in APPEND_ONLY_LISTS and old is not None:
-            if status == 'D':
-                blocked.append(f'{path}: corpus list deleted')
-            else:
-                with open(path) as handle:
-                    current = json.load(handle)
-                missing = [item for item in json.loads(old) if item not in current]
-                if missing:
-                    blocked.append(f'{path}: {len(missing)} existing entr(ies) removed (first: {missing[0]})')
+        elif path in APPEND_ONLY_LISTS:
+            old = at_base(base, path)
+            if old is not None:
+                if status == 'D':
+                    blocked.append(f'{path}: corpus list deleted')
+                else:
+                    with open(path) as handle:
+                        current = json.load(handle)
+                    missing = [item for item in json.loads(old) if item not in current]
+                    if missing:
+                        blocked.append(f'{path}: {len(missing)} existing entr(ies) removed (first: {missing[0]})')
         elif fnmatch.fnmatchcase(path, BASELINES):
             if status == 'D':
                 continue
+            old = at_base(base, path)
             with open(path) as handle:
                 added = sorted(baseline_ids(handle.read()) - (baseline_ids(old) if old else set()))
             if added:
                 blocked.append(f'{path}: {len(added)} case(s) added to the known-failure baseline '
                                f'(first: {added[0]})')
-        elif old is not None and matches(path, REVIEW):
+        elif matches(path, REVIEW) and at_base(base, path) is not None:
             review.append(f'{path}: existing oracle script {"deleted" if status == "D" else "changed"}')
     return blocked, review
 

@@ -113,7 +113,7 @@
     ]
   },
   "hook:wp-includes/rest-api/class-wp-rest-server.php:rest_jsonp_enabled": {
-    "rust": "wp-includes/wprs-rest/src/lib.rs (dispatches rest_jsonp_enabled)",
+    "rust": "crates/wprs-rest/src/lib.rs (dispatches rest_jsonp_enabled)",
     "cases": [
       "http:rest-comments",
       "http:rest-index",
@@ -184,7 +184,7 @@
     ]
   },
   "hook:wp-includes/rest-api/class-wp-rest-server.php:rest_send_nocache_headers": {
-    "rust": "wp-includes/wprs-rest/src/lib.rs (dispatches rest_send_nocache_headers)",
+    "rust": "crates/wprs-rest/src/lib.rs (dispatches rest_send_nocache_headers)",
     "cases": [
       "http:rest-comments",
       "http:rest-index",

@@ -1,0 +1,21 @@
+[package]
+name = "wprs-plugin-hello-dolly"
+version = "1.7.2"
+edition.workspace = true
+license.workspace = true
+description = "This is not just a plugin, it symbolizes the hope and enthusiasm of an entire generation summed up in two words sung most famously by Louis Armstrong: Hello, Dolly. When activated you will randomly see a lyric from <cite>Hello, Dolly</cite> in the upper right of your admin screen on every page."
+
+[package.metadata.wprs]
+name = "Hello Dolly"
+version = "1.7.2"
+description = "This is not just a plugin, it symbolizes the hope and enthusiasm of an entire generation summed up in two words sung most famously by Louis Armstrong: Hello, Dolly. When activated you will randomly see a lyric from <cite>Hello, Dolly</cite> in the upper right of your admin screen on every page."
+author = "Matt Mullenweg"
+author_uri = "http://ma.tt/"
+plugin_uri = "http://wordpress.org/plugins/hello-dolly/"
+text_domain = "hello-dolly"
+sdk_version = "0.1.0"
+
+[dependencies]
+wprs-formatting = { path = "../../../crates/wprs-formatting" }
+wprs-hooks = { path = "../../../crates/wprs-hooks" }
+wprs-sdk = { path = "../../../crates/wprs-sdk" }

@@ -12,35 +12,35 @@
     "rust": "wprs-cache::ObjectCache::new (valid-key default backend suite)"
   },
   "method:wp-includes/class-wp-object-cache.php:WP_Object_Cache::__get": {
-    "rust": "wp-includes/wprs-hooks/src/class_wp_object_cache_compat.rs",
+    "rust": "crates/wprs-hooks/src/class_wp_object_cache_compat.rs",
     "cases": [
       "theme:tags-core-classes-batch6"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-object-cache.php:WP_Object_Cache::__isset": {
-    "rust": "wp-includes/wprs-hooks/src/class_wp_object_cache_compat.rs",
+    "rust": "crates/wprs-hooks/src/class_wp_object_cache_compat.rs",
     "cases": [
       "theme:tags-core-classes-batch6"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-object-cache.php:WP_Object_Cache::__set": {
-    "rust": "wp-includes/wprs-hooks/src/class_wp_object_cache_compat.rs",
+    "rust": "crates/wprs-hooks/src/class_wp_object_cache_compat.rs",
     "cases": [
       "theme:tags-core-classes-batch6"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-object-cache.php:WP_Object_Cache::__unset": {
-    "rust": "wp-includes/wprs-hooks/src/class_wp_object_cache_compat.rs",
+    "rust": "crates/wprs-hooks/src/class_wp_object_cache_compat.rs",
     "cases": [
       "theme:tags-core-classes-batch6"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-object-cache.php:WP_Object_Cache::_exists": {
-    "rust": "wp-includes/wprs-hooks/src/class_wp_object_cache_compat.rs",
+    "rust": "crates/wprs-hooks/src/class_wp_object_cache_compat.rs",
     "cases": [
       "theme:tags-core-classes-batch6"
     ],
@@ -113,7 +113,7 @@
     "rust": "wprs-cache::ObjectCache::adjust (valid-key default backend suite)"
   },
   "method:wp-includes/class-wp-object-cache.php:WP_Object_Cache::is_valid_key": {
-    "rust": "wp-includes/wprs-hooks/src/class_wp_object_cache_compat.rs",
+    "rust": "crates/wprs-hooks/src/class_wp_object_cache_compat.rs",
     "cases": [
       "theme:tags-core-classes-batch6"
     ],
@@ -126,7 +126,7 @@
     "rust": "wprs-cache::ObjectCache::replace (valid-key default backend suite)"
   },
   "method:wp-includes/class-wp-object-cache.php:WP_Object_Cache::reset": {
-    "rust": "wp-includes/wprs-hooks/src/class_wp_object_cache_compat.rs",
+    "rust": "crates/wprs-hooks/src/class_wp_object_cache_compat.rs",
     "cases": [
       "theme:tags-core-classes-batch6"
     ],
@@ -145,7 +145,7 @@
     "rust": "wprs-cache::ObjectCache::write_multiple (valid-key default backend suite)"
   },
   "method:wp-includes/class-wp-object-cache.php:WP_Object_Cache::stats": {
-    "rust": "wp-includes/wprs-hooks/src/class_wp_object_cache_compat.rs",
+    "rust": "crates/wprs-hooks/src/class_wp_object_cache_compat.rs",
     "cases": [
       "theme:tags-core-classes-batch6"
     ],

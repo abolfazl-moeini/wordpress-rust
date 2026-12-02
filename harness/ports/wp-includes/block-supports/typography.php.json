@@ -24,7 +24,7 @@
     ]
   },
   "function:wp-includes/block-supports/typography.php:wp_register_typography_support": {
-    "rust": "src/block_supports_helpers.rs",
+    "rust": "crates/wprs/src/block_supports_helpers.rs",
     "cases": [
       "suite:wp_register_alignment_support"
     ],

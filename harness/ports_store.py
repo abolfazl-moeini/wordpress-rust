@@ -214,25 +214,39 @@ HARNESS_ONLY_SERVER_FILES = {
     'src/post_api_check.rs',
     'src/tinymce_scripts.rs',
     'wp-admin/wprs-admin/src/screens/includes/file/operations.rs',
+    'crates/wprs-admin/src/screens/includes/file/operations.rs',
     'wp-admin/wprs-admin/src/screens/includes/wp_filesystem_direct.rs',
+    'crates/wprs-admin/src/screens/includes/wp_filesystem_direct.rs',
     'wp-admin/wprs-admin/src/screens/includes/wp_terms_list_table.rs',
+    'crates/wprs-admin/src/screens/includes/wp_terms_list_table.rs',
     'wp-includes/wprs-blocks/src/server/block_supports_helpers.rs',
+    'crates/wprs-blocks/src/server/block_supports_helpers.rs',
     'wp-includes/wprs-blocks/src/server/core_block_helpers.rs',
+    'crates/wprs-blocks/src/server/core_block_helpers.rs',
     'wp-includes/wprs-blocks/src/server/interactivity_api/router_assets.rs',
+    'crates/wprs-blocks/src/server/interactivity_api/router_assets.rs',
     'wp-includes/wprs-blocks/src/server/interactivity_api/wp_interactivity_api.rs',
+    'crates/wprs-blocks/src/server/interactivity_api/wp_interactivity_api.rs',
     'wp-includes/wprs-blocks/src/server/interactivity_api/wp_interactivity_api_directives_processor.rs',
+    'crates/wprs-blocks/src/server/interactivity_api/wp_interactivity_api_directives_processor.rs',
     'wp-includes/wprs-html/src/wp_html_doctype_info.rs',
+    'crates/wprs-html/src/wp_html_doctype_info.rs',
     'wp-includes/wprs-html/src/wp_html_processor/mod.rs',
+    'crates/wprs-html/src/wp_html_processor/mod.rs',
     'wp-includes/wprs-model/src/server/media_widget_helpers.rs',
+    'crates/wprs-model/src/server/media_widget_helpers.rs',
     'wp-includes/wprs-model/src/server/media_widget_templates.rs',
+    'crates/wprs-model/src/server/media_widget_templates.rs',
     'wp-includes/wprs-scripts/src/server/tinymce_scripts.rs',
+    'crates/wprs-scripts/src/server/tinymce_scripts.rs',
     'wp-includes/wprs-theme/src/server/category_template.rs',
+    'crates/wprs-theme/src/server/category_template.rs',
 }
 RUST_MODULE = re.compile(
     r'\b(?P<crate>wprs[-_][\w-]+|(?:crate::)?admin|wp_admin::screens)::(?P<module>\w+)\b'
 )
-ADMIN_SCREEN_PATH = re.compile(r'(?:src/admin/|wp-admin/wprs-admin/src/screens/)(?:includes/)?(\w+)\.rs')
-CRATE_PATH = re.compile(r'(?:wp-includes|wp-admin)/(wprs-[\w-]+)/src/(\w+)(?:/|\.rs$)')
+ADMIN_SCREEN_PATH = re.compile(r'(?:(?:crates/wprs/)?src/admin/|(?:crates|wp-admin)/wprs-admin/src/screens/)(?:includes/)?(\w+)\.rs')
+CRATE_PATH = re.compile(r'(?:crates|wp-includes|wp-admin)/(wprs-[\w-]+)/src/(\w+)(?:/|\.rs$)')
 
 
 def harness_only_module(crate, module):
@@ -243,8 +257,8 @@ def harness_only_module(crate, module):
 
 def harness_only_path(path):
     if (Path(path).stem in HARNESS_ONLY_MODULES
-            or path.startswith(('src/checks/', 'src/vectors/'))
-            or path == 'src/vectors.rs'
+            or path.startswith(('src/checks/', 'src/vectors/', 'crates/wprs/src/checks/', 'crates/wprs/src/vectors/'))
+            or path in ('src/vectors.rs', 'crates/wprs/src/vectors.rs')
             or path in HARNESS_ONLY_SERVER_FILES):
         return True
     if match := ADMIN_SCREEN_PATH.fullmatch(path):

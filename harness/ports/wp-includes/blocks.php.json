@@ -19,7 +19,7 @@
     ]
   },
   "function:wp-includes/blocks.php:_wp_apply_block_content_filters": {
-    "rust": "wp-admin/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::_wp_apply_block_content_filters",
+    "rust": "crates/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::_wp_apply_block_content_filters",
     "cases": [
       "taxonomy-api:blocks-view-https-speculative",
       "theme:tags-core-classes-batch11"
@@ -27,7 +27,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/blocks.php:_wp_enqueue_auto_register_blocks": {
-    "rust": "wp-admin/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::_wp_enqueue_auto_register_blocks",
+    "rust": "crates/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::_wp_enqueue_auto_register_blocks",
     "cases": [
       "taxonomy-api:blocks-view-https-speculative",
       "theme:tags-core-classes-batch11"
@@ -71,7 +71,7 @@
     ]
   },
   "function:wp-includes/blocks.php:apply_block_hooks_to_content_from_post_object": {
-    "rust": "wp-admin/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::apply_block_hooks_to_content_from_post_object",
+    "rust": "crates/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::apply_block_hooks_to_content_from_post_object",
     "cases": [
       "taxonomy-api:blocks-view-https-speculative",
       "theme:tags-core-classes-batch11"
@@ -162,7 +162,7 @@
     "unverified": "wprs_blocks::block_functions::generate_block_asset_handle is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/blocks.php:get_block_asset_url": {
-    "rust": "wp-admin/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::get_block_asset_url",
+    "rust": "crates/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::get_block_asset_url",
     "cases": [
       "taxonomy-api:blocks-view-https-speculative",
       "theme:tags-core-classes-batch11"
@@ -230,7 +230,7 @@
     ]
   },
   "function:wp-includes/blocks.php:insert_hooked_blocks_into_rest_response": {
-    "rust": "wp-admin/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::insert_hooked_blocks_into_rest_response",
+    "rust": "crates/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::insert_hooked_blocks_into_rest_response",
     "cases": [
       "taxonomy-api:blocks-view-https-speculative",
       "theme:tags-core-classes-batch11"
@@ -256,7 +256,7 @@
     ]
   },
   "function:wp-includes/blocks.php:register_block_script_handle": {
-    "rust": "wp-admin/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::register_block_script_handle",
+    "rust": "crates/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::register_block_script_handle",
     "cases": [
       "taxonomy-api:blocks-view-https-speculative",
       "theme:tags-core-classes-batch11"
@@ -264,7 +264,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/blocks.php:register_block_script_module_id": {
-    "rust": "wp-admin/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::register_block_script_module_id",
+    "rust": "crates/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::register_block_script_module_id",
     "cases": [
       "taxonomy-api:blocks-view-https-speculative",
       "theme:tags-core-classes-batch11"
@@ -279,7 +279,7 @@
     "unverified": "wprs_blocks::registries::register_block_style is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/blocks.php:register_block_style_handle": {
-    "rust": "wp-admin/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::register_block_style_handle",
+    "rust": "crates/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::register_block_style_handle",
     "cases": [
       "taxonomy-api:blocks-view-https-speculative",
       "theme:tags-core-classes-batch11"
@@ -387,7 +387,7 @@
     "unverified": "wprs_blocks::registries::unregister_block_type is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/blocks.php:update_ignored_hooked_blocks_postmeta": {
-    "rust": "wp-admin/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::update_ignored_hooked_blocks_postmeta",
+    "rust": "crates/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::update_ignored_hooked_blocks_postmeta",
     "cases": [
       "taxonomy-api:blocks-view-https-speculative",
       "theme:tags-core-classes-batch11"
@@ -409,7 +409,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/blocks.php:wp_register_block_types_from_metadata_collection": {
-    "rust": "wp-admin/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::wp_register_block_types_from_metadata_collection",
+    "rust": "crates/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::wp_register_block_types_from_metadata_collection",
     "cases": [
       "taxonomy-api:blocks-view-https-speculative",
       "theme:tags-core-classes-batch11"

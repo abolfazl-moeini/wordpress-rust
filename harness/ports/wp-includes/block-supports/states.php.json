@@ -1,13 +1,13 @@
 {
   "function:wp-includes/block-supports/states.php:wp_add_block_state_style_rule": {
-    "rust": "src/core_block_helpers.rs",
+    "rust": "crates/wprs/src/core_block_helpers.rs",
     "cases": [
       "suite:styles_for_block_core_search"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/block-supports/states.php:wp_add_state_style_group": {
-    "rust": "src/block_states_editor.rs",
+    "rust": "crates/wprs/src/block_states_editor.rs",
     "cases": [
       "suite:wp_normalize_state_preset_vars"
     ]
@@ -19,7 +19,7 @@
     ]
   },
   "function:wp-includes/block-supports/states.php:wp_get_block_state_element_selectors": {
-    "rust": "src/block_states_editor.rs",
+    "rust": "crates/wprs/src/block_states_editor.rs",
     "cases": [
       "suite:wp_normalize_state_preset_vars"
     ]
@@ -37,43 +37,43 @@
     ]
   },
   "function:wp-includes/block-supports/states.php:wp_get_root_state_style": {
-    "rust": "src/block_states_editor.rs",
+    "rust": "crates/wprs/src/block_states_editor.rs",
     "cases": [
       "suite:wp_normalize_state_preset_vars"
     ]
   },
   "function:wp-includes/block-supports/states.php:wp_get_state_declarations_with_background_resets": {
-    "rust": "src/block_states_editor.rs",
+    "rust": "crates/wprs/src/block_states_editor.rs",
     "cases": [
       "suite:wp_normalize_state_preset_vars"
     ]
   },
   "function:wp-includes/block-supports/states.php:wp_get_state_declarations_with_fallback_border_styles": {
-    "rust": "src/block_states_editor.rs",
+    "rust": "crates/wprs/src/block_states_editor.rs",
     "cases": [
       "suite:wp_normalize_state_preset_vars"
     ]
   },
   "function:wp-includes/block-supports/states.php:wp_get_state_style_groups": {
-    "rust": "src/block_states_editor.rs",
+    "rust": "crates/wprs/src/block_states_editor.rs",
     "cases": [
       "suite:wp_normalize_state_preset_vars"
     ]
   },
   "function:wp-includes/block-supports/states.php:wp_get_state_style_with_fallback_dimension_styles": {
-    "rust": "src/block_states_editor.rs",
+    "rust": "crates/wprs/src/block_states_editor.rs",
     "cases": [
       "suite:wp_normalize_state_preset_vars"
     ]
   },
   "function:wp-includes/block-supports/states.php:wp_normalize_state_preset_vars": {
-    "rust": "src/block_states_editor.rs",
+    "rust": "crates/wprs/src/block_states_editor.rs",
     "cases": [
       "suite:wp_normalize_state_preset_vars"
     ]
   },
   "function:wp-includes/block-supports/states.php:wp_normalize_state_style_for_css_output": {
-    "rust": "src/block_states_editor.rs",
+    "rust": "crates/wprs/src/block_states_editor.rs",
     "cases": [
       "suite:wp_normalize_state_preset_vars"
     ]

@@ -3,6 +3,6 @@
     "cases": [
       "admin:privacy-requests"
     ],
-    "rust": "src/admin/privacy_requests.rs (export_screen)"
+    "rust": "crates/wprs/src/admin/privacy_requests.rs (export_screen)"
   }
 }

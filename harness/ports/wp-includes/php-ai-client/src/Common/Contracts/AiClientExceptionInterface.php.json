@@ -1,6 +1,6 @@
 {
   "class:wp-includes/php-ai-client/src/Common/Contracts/AiClientExceptionInterface.php:WordPress\\AiClient\\Common\\Contracts\\AiClientExceptionInterface": {
-    "rust": "wp-admin/wprs-admin/src/screens/ai_client_core_api.rs",
+    "rust": "crates/wprs-admin/src/screens/ai_client_core_api.rs",
     "cases": [
       "suite:WordPress\\AiClient\\Common\\Contracts\\WithArrayTransformationInterface::toArray",
       "taxonomy-api:ai-client-core"

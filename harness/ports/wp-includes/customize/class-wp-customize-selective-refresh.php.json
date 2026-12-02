@@ -1,6 +1,6 @@
 {
   "class:wp-includes/customize/class-wp-customize-selective-refresh.php:WP_Customize_Selective_Refresh": {
-    "rust": "src/front.rs (handle_render_partials_request), wp-includes/wprs-theme/src/customize_preview.rs",
+    "rust": "crates/wprs/src/front.rs (handle_render_partials_request), crates/wprs-theme/src/customize_preview.rs",
     "cases": [
       "admin:core-writes"
     ]
@@ -22,19 +22,19 @@
     "unverified": "wprs::admin::customize_selective_refresh::WpCustomizeSelectiveRefresh::add_dynamic_partials is linked with the harness commands and absent from the app-only build."
   },
   "hook:wp-includes/customize/class-wp-customize-selective-refresh.php:customize_render_partials_after": {
-    "rust": "src/front.rs (handle_customize_render_partials)",
+    "rust": "crates/wprs/src/front.rs (handle_customize_render_partials)",
     "cases": [
       "admin:core-writes"
     ]
   },
   "hook:wp-includes/customize/class-wp-customize-selective-refresh.php:customize_render_partials_before": {
-    "rust": "src/front.rs (handle_customize_render_partials)",
+    "rust": "crates/wprs/src/front.rs (handle_customize_render_partials)",
     "cases": [
       "admin:core-writes"
     ]
   },
   "hook:wp-includes/customize/class-wp-customize-selective-refresh.php:customize_render_partials_response": {
-    "rust": "src/front.rs (handle_customize_render_partials)",
+    "rust": "crates/wprs/src/front.rs (handle_customize_render_partials)",
     "cases": [
       "admin:core-writes"
     ]
@@ -71,7 +71,7 @@
     "unverified": "wprs::admin::customize_selective_refresh::WpCustomizeSelectiveRefresh::enqueue_preview_scripts is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/customize/class-wp-customize-selective-refresh.php:WP_Customize_Selective_Refresh::export_preview_data": {
-    "rust": "wp-includes/wprs-theme/src/customize_preview.rs (preview_settings_script)",
+    "rust": "crates/wprs-theme/src/customize_preview.rs (preview_settings_script)",
     "cases": [
       "admin:core-writes"
     ]
@@ -93,7 +93,7 @@
     "unverified": "wprs::admin::customize_selective_refresh::WpCustomizeSelectiveRefresh::handle_error is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/customize/class-wp-customize-selective-refresh.php:WP_Customize_Selective_Refresh::handle_render_partials_request": {
-    "rust": "src/front.rs (handle_render_partials_request)",
+    "rust": "crates/wprs/src/front.rs (handle_render_partials_request)",
     "cases": [
       "admin:core-writes"
     ]
@@ -107,7 +107,7 @@
     "unverified": "wprs::admin::customize_selective_refresh::WpCustomizeSelectiveRefresh::init_preview is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/customize/class-wp-customize-selective-refresh.php:WP_Customize_Selective_Refresh::is_render_partials_request": {
-    "rust": "src/front.rs (setup_customize_preview)",
+    "rust": "crates/wprs/src/front.rs (setup_customize_preview)",
     "cases": [
       "admin:core-writes"
     ]

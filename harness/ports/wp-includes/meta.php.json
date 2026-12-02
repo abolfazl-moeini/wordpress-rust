@@ -145,14 +145,14 @@
     ]
   },
   "hook:wp-includes/meta.php:delete_postmeta": {
-    "rust": "wp-includes/wprs-model/src/meta.rs (dispatches delete_postmeta)",
+    "rust": "crates/wprs-model/src/meta.rs (dispatches delete_postmeta)",
     "cases": [
       "http:rest-create-draft",
       "http:rest-update-draft-post"
     ]
   },
   "hook:wp-includes/meta.php:deleted_postmeta": {
-    "rust": "wp-includes/wprs-model/src/meta.rs (dispatches deleted_postmeta)",
+    "rust": "crates/wprs-model/src/meta.rs (dispatches deleted_postmeta)",
     "cases": [
       "http:rest-create-draft",
       "http:rest-update-draft-post"
@@ -299,7 +299,7 @@
     "unverified": "The cited PHP fixture dispatches hooks itself and does not compare the WordPress call site. The cited Rust implementation also has no production caller."
   },
   "hook:wp-includes/meta.php:is_protected_meta": {
-    "rust": "wp-includes/wprs-auth/src/capabilities.rs (dispatches is_protected_meta)",
+    "rust": "crates/wprs-auth/src/capabilities.rs (dispatches is_protected_meta)",
     "cases": [
       "suite:caps"
     ]
