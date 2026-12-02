@@ -92,7 +92,10 @@ fn registered_sidebars(ctx: &mut Ctx) -> Result<PhpArray> {
         .is_some()
         && wprs_theme::classic::loaded(ctx).is_none()
     {
-        return unsupported("registered sidebars before the classic theme loaded");
+        wprs_theme::classic::load_theme(ctx).map_err(|e| e.to_string())?;
+        if wprs_theme::classic::loaded(ctx).is_some() {
+            wprs_theme::classic::widgets::wp_widgets_init(ctx).map_err(|e| e.to_string())?;
+        }
     }
     let mut out = PhpArray::new();
     for (id, sidebar) in wprs_rest::registered_sidebars(ctx).map_err(|e| e.to_string())? {

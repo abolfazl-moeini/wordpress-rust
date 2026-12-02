@@ -50,12 +50,9 @@ fn option_bytes<C: FeedContext>(ctx: &mut C, name: &str) -> Result<Vec<u8>, Feed
     })
 }
 
-/// link-template.php::home_url($path) with the default scheme on an http request.
+/// link-template.php::home_url($path) with the default scheme.
 pub fn home_url<C: FeedContext>(ctx: &mut C, path: &[u8]) -> Result<Vec<u8>, FeedError> {
     let mut url = option_bytes(ctx, "home")?;
-    if url.starts_with(b"https://") {
-        return unsupported("https home URLs");
-    }
     if !path.is_empty() {
         let start = path.iter().position(|c| *c != b'/').unwrap_or(path.len());
         url.push(b'/');

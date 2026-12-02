@@ -344,12 +344,13 @@ impl AssetCache {
             } else {
                 root.join("assets")
             };
-        let static_root =
-            if !root.join("wp-includes").is_dir() && root.join("assets/wp-includes").is_dir() {
-                root.join("assets")
-            } else {
-                root.to_path_buf()
-            };
+        let static_root = if !root.join("wp-includes/js").is_dir()
+            && root.join("assets/wp-includes/js").is_dir()
+        {
+            root.join("assets")
+        } else {
+            root.to_path_buf()
+        };
         Self {
             content_root,
             static_root,
@@ -884,7 +885,7 @@ fn resolve_asset_root(root: &Path, path: &str) -> PathBuf {
         }
         return root.join("assets");
     }
-    if !root.join("wp-includes").is_dir() && root.join("assets/wp-includes").is_dir() {
+    if !root.join("wp-includes/js").is_dir() && root.join("assets/wp-includes/js").is_dir() {
         return root.join("assets");
     }
     root.to_path_buf()

@@ -1255,7 +1255,16 @@ pub(crate) fn pagination_html(
     require_unhooked(ctx, "removable_query_args")?;
     let host = lossy(&ctx.request_host.clone());
     let uri = lossy(&ctx.request_uri.clone());
-    let current_url = format!("http://{host}{uri}");
+    let scheme = if ctx.is_ssl()
+        || matches!(
+            wprs_options::get(ctx, "siteurl", None),
+            Ok(Value::String(ref u)) if u.starts_with(b"https://")
+        ) {
+        "https"
+    } else {
+        "http"
+    };
+    let current_url = format!("{scheme}://{host}{uri}");
     let removable: Vec<(Vec<u8>, Value)> = super::page::REMOVABLE_QUERY_ARGS
         .iter()
         .map(|a| (a.as_bytes().to_vec(), Value::Bool(false)))
@@ -1454,7 +1463,16 @@ pub(crate) fn column_headers_html(
     let with_id = cb_id == 1;
     let host = lossy(&ctx.request_host.clone());
     let uri = lossy(&ctx.request_uri.clone());
-    let current_url = format!("http://{host}{uri}");
+    let scheme = if ctx.is_ssl()
+        || matches!(
+            wprs_options::get(ctx, "siteurl", None),
+            Ok(Value::String(ref u)) if u.starts_with(b"https://")
+        ) {
+        "https"
+    } else {
+        "http"
+    };
+    let current_url = format!("{scheme}://{host}{uri}");
     let current_url = wprs_formatting::query_arg::add_query_arg(
         ctx,
         &[(b"paged".to_vec(), Value::Bool(false))],

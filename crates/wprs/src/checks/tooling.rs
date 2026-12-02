@@ -666,10 +666,28 @@ pub fn doctor(config_path: &Path, root: &Path) -> Result<()> {
         }
     }
 
-    // 3. Filesystem & permissions check
-    let wp_includes = root.join("wp-includes");
-    let wp_admin = root.join("wp-admin");
-    let wp_content = root.join("wp-content");
+    // 3. Filesystem & permissions check (supports both release layout and repo checkout layout).
+    let wp_includes = if root.join("wp-includes/js").is_dir() {
+        root.join("wp-includes")
+    } else if root.join("assets/wp-includes/js").is_dir() {
+        root.join("assets/wp-includes")
+    } else {
+        root.join("wp-includes")
+    };
+    let wp_admin = if root.join("wp-admin/css").is_dir() {
+        root.join("wp-admin")
+    } else if root.join("assets/wp-admin/css").is_dir() {
+        root.join("assets/wp-admin")
+    } else {
+        root.join("wp-admin")
+    };
+    let wp_content = if root.join("wp-content").is_dir() {
+        root.join("wp-content")
+    } else if root.join("assets/wp-content").is_dir() {
+        root.join("assets/wp-content")
+    } else {
+        root.join("wp-content")
+    };
     let uploads = wp_content.join("uploads");
     let languages = wp_content.join("languages");
     let uploads_ok = !uploads.exists() || dir_writable(&uploads);
@@ -782,6 +800,7 @@ fn attribute_build_failure(stderr: &str) -> Option<(String, String)> {
 /// or theme without touching any running server process.
 pub fn build_site(release: bool) -> Result<()> {
     let root = std::env::current_dir()?;
+    let compiled_plugins = crate::compiled_plugins().list();
     for (kind, subdir) in [("plugin", "plugins"), ("theme", "themes")] {
         let dir = root.join("wp-content").join(subdir);
         let entries = match std::fs::read_dir(dir) {
@@ -802,8 +821,15 @@ pub fn build_site(release: bool) -> Result<()> {
             {
                 continue;
             }
+            if kind == "plugin"
+                && compiled_plugins
+                    .iter()
+                    .any(|plugin| slug == std::ffi::OsStr::new(plugin.slug.as_str()))
+            {
+                continue;
+            }
             return Err(format!(
-                "wprs build cannot link the discovered Rust {kind} {:?}",
+                "wprs build cannot link the discovered Rust {kind} {:?} — add it to Cargo.toml and register it in crates/wprs/src/main.rs (see docs/EXTENSIONS.md)",
                 slug
             )
             .into());
@@ -823,7 +849,7 @@ pub fn build_site(release: bool) -> Result<()> {
                 "ok": true,
                 "profile": profile,
                 "binary": format!("target/{profile}/wprs"),
-                "plugins": 0,
+                "plugins": compiled_plugins.len(),
                 "themes": crate::CLASSIC_THEMES.len(),
             })
         );

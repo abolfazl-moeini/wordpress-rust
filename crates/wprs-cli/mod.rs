@@ -260,11 +260,19 @@ pub fn main(argv: Vec<String>) -> i32 {
 fn parse_args(argv: Vec<String>) -> (Vec<String>, Assoc) {
     let mut positional = Vec::new();
     let mut assoc = Assoc::default();
-    for arg in argv {
+    let mut iter = argv.into_iter().peekable();
+    while let Some(arg) = iter.next() {
         let Some(rest) = arg.strip_prefix("--").filter(|r| !r.is_empty()) else {
             positional.push(arg);
             continue;
         };
+        if rest == "config"
+            && let Some(next) = iter.peek()
+            && !next.starts_with("--")
+        {
+            assoc.set("config", Arg::Str(iter.next().unwrap()));
+            continue;
+        }
         match rest.split_once('=') {
             Some((key, value)) => assoc.set(key, Arg::Str(value.to_string())),
             None => match rest.strip_prefix("no-") {
