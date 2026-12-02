@@ -3204,12 +3204,7 @@ pub fn get_queried_object<C: QueryContext>(
             }
             return Ok((None, 0));
         }
-        let prefix = ctx.table_prefix();
-        let exists = !ctx
-            .query_column(&format!(
-                "SELECT ID FROM {prefix}users WHERE ID = {author} LIMIT 1"
-            ))?
-            .is_empty();
+        let exists = crate::cache::get_user(ctx, author)?.is_some();
         return Ok((exists.then_some(QueriedObject::User(author)), author));
     }
     Ok((None, 0))

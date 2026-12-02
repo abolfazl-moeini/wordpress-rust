@@ -16,14 +16,18 @@ pub use shared::{
     SharedCacheConfig, SharedCacheStats, SharedGroup, SharedObjectCache, SqlDepMask,
 };
 
+use foldhash::fast::RandomState as FastHasher;
 use std::{
     any::Any,
-    collections::{HashMap, HashSet},
+    collections::{HashMap as StdHashMap, HashSet as StdHashSet},
     error::Error,
     fmt,
     sync::{Arc, LazyLock},
 };
 use wprs_php::{Key, PhpArray, Value};
+
+type HashMap<K, V> = StdHashMap<K, V, FastHasher>;
+type HashSet<K> = StdHashSet<K, FastHasher>;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct InvalidKey;

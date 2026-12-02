@@ -8,7 +8,7 @@ use sha2::{Digest, Sha256};
 use std::{
     error::Error,
     fs,
-    io::{BufRead, BufReader, Read, Write},
+    io::{BufRead, BufReader, Write},
     net::{SocketAddr, TcpListener, TcpStream},
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
@@ -70,6 +70,71 @@ fn free_loopback_addr() -> Result<SocketAddr> {
     Ok(listener.local_addr()?)
 }
 
+/// Minimal persistent HTTP/1.1 client over loopback/TCP with zero external
+/// dependencies, reusing a single keep-alive socket across benchmark requests
+/// so high-throughput benchmarks do not exhaust ephemeral TCP ports.
+struct KeepAliveClient {
+    addr: SocketAddr,
+    timeout: Duration,
+    reader: Option<BufReader<TcpStream>>,
+}
+
+impl KeepAliveClient {
+    fn new(addr: SocketAddr, timeout: Duration) -> Self {
+        Self {
+            addr,
+            timeout,
+            reader: None,
+        }
+    }
+
+    fn connect(&mut self) -> Result<&mut BufReader<TcpStream>> {
+        if self.reader.is_none() {
+            let stream = TcpStream::connect_timeout(&self.addr, self.timeout)?;
+            let _ = stream.set_nodelay(true);
+            stream.set_read_timeout(Some(self.timeout))?;
+            stream.set_write_timeout(Some(self.timeout))?;
+            self.reader = Some(BufReader::new(stream));
+        }
+        Ok(self.reader.as_mut().expect("reader initialized"))
+    }
+
+    fn get(&mut self, request_bytes: &[u8]) -> Result<(u16, Vec<u8>, f64)> {
+        let start = Instant::now();
+        for attempt in 0..2 {
+            let reader = self.connect()?;
+            if let Err(err) = reader
+                .get_mut()
+                .write_all(request_bytes)
+                .and_then(|()| reader.get_mut().flush())
+            {
+                self.reader = None;
+                if attempt == 0 {
+                    continue;
+                }
+                return Err(err.into());
+            }
+            match read_http_response_buf(reader) {
+                Ok((status, body, keep_alive)) => {
+                    if !keep_alive {
+                        self.reader = None;
+                    }
+                    let elapsed_ms = start.elapsed().as_secs_f64() * 1000.0;
+                    return Ok((status, body, elapsed_ms));
+                }
+                Err(err) => {
+                    self.reader = None;
+                    if attempt == 0 {
+                        continue;
+                    }
+                    return Err(err);
+                }
+            }
+        }
+        Err("Keep-alive request failed after reconnect".into())
+    }
+}
+
 /// Minimal HTTP/1.1 GET over loopback/TCP with zero external dependencies.
 /// Returns `(status_code, body_bytes, elapsed_ms)`.
 pub(crate) fn http_get(
@@ -80,6 +145,7 @@ pub(crate) fn http_get(
 ) -> Result<(u16, Vec<u8>, f64)> {
     let start = Instant::now();
     let mut stream = TcpStream::connect_timeout(&addr, timeout)?;
+    let _ = stream.set_nodelay(true);
     stream.set_read_timeout(Some(timeout))?;
     stream.set_write_timeout(Some(timeout))?;
     let request = format!(
@@ -88,13 +154,13 @@ pub(crate) fn http_get(
     stream.write_all(request.as_bytes())?;
     stream.flush()?;
 
-    let (status, body) = read_http_response(stream)?;
+    let mut buf = BufReader::new(stream);
+    let (status, body, _) = read_http_response_buf(&mut buf)?;
     let elapsed_ms = start.elapsed().as_secs_f64() * 1000.0;
     Ok((status, body, elapsed_ms))
 }
 
-fn read_http_response<R: Read>(reader: R) -> Result<(u16, Vec<u8>)> {
-    let mut buf = BufReader::new(reader);
+fn read_http_response_buf<R: BufRead>(buf: &mut R) -> Result<(u16, Vec<u8>, bool)> {
     let mut status_line = String::new();
     if buf.read_line(&mut status_line)? == 0 {
         return Err("Empty HTTP response".into());
@@ -108,6 +174,7 @@ fn read_http_response<R: Read>(reader: R) -> Result<(u16, Vec<u8>)> {
 
     let mut content_length: Option<usize> = None;
     let mut chunked = false;
+    let mut keep_alive = true;
     loop {
         let mut line = String::new();
         let n = buf.read_line(&mut line)?;
@@ -123,22 +190,26 @@ fn read_http_response<R: Read>(reader: R) -> Result<(u16, Vec<u8>)> {
                 && value.to_ascii_lowercase().contains("chunked")
             {
                 chunked = true;
+            } else if name.eq_ignore_ascii_case("connection") && value.eq_ignore_ascii_case("close")
+            {
+                keep_alive = false;
             }
         }
     }
 
     let body = if chunked {
-        read_chunked_body(&mut buf)?
+        read_chunked_body(buf)?
     } else if let Some(len) = content_length {
         let mut body = vec![0u8; len];
         buf.read_exact(&mut body)?;
         body
     } else {
+        keep_alive = false;
         let mut body = Vec::new();
         buf.read_to_end(&mut body)?;
         body
     };
-    Ok((status, body))
+    Ok((status, body, keep_alive))
 }
 
 fn read_chunked_body<R: BufRead>(buf: &mut R) -> Result<Vec<u8>> {
@@ -363,17 +434,22 @@ pub(crate) fn run_bench_against(
 
     for _ in 0..runs.max(1) {
         let remaining = Arc::new(AtomicUsize::new(requests));
-        let host_owned = host_header.to_owned();
         let path_owned = path.to_owned();
+        let request_bytes: Arc<[u8]> = format!(
+            "GET {path} HTTP/1.1\r\nHost: {host_header}\r\nConnection: keep-alive\r\nUser-Agent: wprs-ops/0.1\r\n\r\n"
+        )
+        .into_bytes()
+        .into();
         let start = Instant::now();
         let mut handles = Vec::with_capacity(threads);
         for _ in 0..threads {
             let remaining = Arc::clone(&remaining);
-            let host = host_owned.clone();
+            let req = Arc::clone(&request_bytes);
             let path = path_owned.clone();
             handles.push(thread::spawn(
                 move || -> std::result::Result<Vec<f64>, String> {
                     let mut local = Vec::new();
+                    let mut client = KeepAliveClient::new(addr, timeout);
                     loop {
                         let prev =
                             remaining.try_update(Ordering::Relaxed, Ordering::Relaxed, |v| {
@@ -382,8 +458,7 @@ pub(crate) fn run_bench_against(
                         if prev.is_err() {
                             break;
                         }
-                        let (status, _, ms) =
-                            http_get(addr, &host, &path, timeout).map_err(|e| e.to_string())?;
+                        let (status, _, ms) = client.get(&req).map_err(|e| e.to_string())?;
                         if status != 200 {
                             return Err(format!("GET {path} returned HTTP {status}"));
                         }
@@ -681,7 +756,7 @@ pub(crate) fn restart(opts: RestartOptions) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::io::Cursor;
+    use std::io::{Cursor, Read};
 
     #[test]
     fn percentile_and_median_calculations() {
@@ -696,12 +771,12 @@ mod tests {
     #[test]
     fn http_response_parser_handles_content_length_and_chunked() {
         let plain = b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello";
-        let (status, body) = read_http_response(Cursor::new(plain)).unwrap();
+        let (status, body, _) = read_http_response_buf(&mut Cursor::new(plain)).unwrap();
         assert_eq!(status, 200);
         assert_eq!(body, b"hello");
 
         let chunked = b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhello\r\n6\r\n world\r\n0\r\n\r\n";
-        let (status, body) = read_http_response(Cursor::new(chunked)).unwrap();
+        let (status, body, _) = read_http_response_buf(&mut Cursor::new(chunked)).unwrap();
         assert_eq!(status, 200);
         assert_eq!(body, b"hello world");
     }

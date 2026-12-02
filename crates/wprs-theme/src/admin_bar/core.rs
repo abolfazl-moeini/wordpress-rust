@@ -55,11 +55,13 @@ pub fn get_admin_bar_pref<C: ThemeContext>(
     if id == 0 {
         return Ok(true);
     }
-    let p = ctx.table_prefix();
-    let key = format!("show_admin_bar_{context}").replace('\'', "''");
-    let pref = ctx.query_column(&format!(
-        "SELECT meta_value FROM {p}usermeta WHERE user_id = {id} AND meta_key = '{key}' ORDER BY umeta_id LIMIT 1"
-    ))?;
+    let key = format!("show_admin_bar_{context}");
+    let pref = wprs_query::cache::get_meta_values(
+        ctx,
+        wprs_query::cache::MetaGroup::User,
+        id as i64,
+        key.as_bytes(),
+    )?;
     Ok(pref.first().is_none_or(|v| v == b"true"))
 }
 
@@ -178,11 +180,8 @@ fn url<C: ThemeContext>(ctx: &mut C, s: &str) -> Result<String, ThemeError> {
     Ok(String::from_utf8_lossy(&content::esc_url(ctx, s.as_bytes())?).into_owned())
 }
 pub(crate) fn user<C: ThemeContext>(ctx: &mut C) -> Result<Row, ThemeError> {
-    let p = ctx.table_prefix();
-    let id = ctx.current_user_id();
-    ctx.query_rows(&format!("SELECT * FROM {p}users WHERE ID = {id} LIMIT 1"))?
-        .into_iter()
-        .next()
+    let id = ctx.current_user_id() as i64;
+    wprs_query::cache::get_user(ctx, id)?
         .ok_or_else(|| ThemeError::Unsupported("missing current user".into()))
 }
 pub fn showing<C: ThemeContext>(ctx: &mut C) -> Result<bool, ThemeError> {
@@ -591,12 +590,11 @@ pub fn render<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, T
     }
     if ctx.theme_can("edit_posts", &[])? {
         let p = ctx.table_prefix();
-        let count = ctx
-            .query_column(&format!(
-                "SELECT COUNT(*) FROM {p}comments WHERE comment_approved = '0' AND comment_type != 'note'"
-            ))?
-            .first()
-            .map_or(0, |s| Value::String(s.clone()).to_int());
+        let sql = format!(
+            "SELECT COUNT(*) FROM {p}comments WHERE comment_approved = '0' AND comment_type != 'note'"
+        );
+        let count =
+            wprs_query::cache::cached_comment_count(ctx, "pending_comments_non_note", &sql)?;
         let shown = crate::comments::number_format_i18n(count);
         top.push(Item::new("comments", &format!("<span class=\"ab-icon\" aria-hidden=\"true\"></span><span class=\"ab-label awaiting-mod pending-count count-{count}\" aria-hidden=\"true\">{shown}</span><span class=\"screen-reader-text comments-in-moderation-text\">{shown} {} in moderation</span>", if count == 1 { "Comment" } else { "Comments" }), &format!("{admin}edit-comments.php")));
     }
@@ -877,12 +875,11 @@ pub fn render_admin<C: ThemeContext>(
     }
     if ctx.theme_can("edit_posts", &[])? {
         let p = ctx.table_prefix();
-        let count = ctx
-            .query_column(&format!(
-                "SELECT COUNT(*) FROM {p}comments WHERE comment_approved = '0' AND comment_type != 'note'"
-            ))?
-            .first()
-            .map_or(0, |s| Value::String(s.clone()).to_int());
+        let sql = format!(
+            "SELECT COUNT(*) FROM {p}comments WHERE comment_approved = '0' AND comment_type != 'note'"
+        );
+        let count =
+            wprs_query::cache::cached_comment_count(ctx, "pending_comments_non_note", &sql)?;
         let shown = crate::comments::number_format_i18n(count);
         top.push(Item::new("comments", &format!("<span class=\"ab-icon\" aria-hidden=\"true\"></span><span class=\"ab-label awaiting-mod pending-count count-{count}\" aria-hidden=\"true\">{shown}</span><span class=\"screen-reader-text comments-in-moderation-text\">{shown} {} in moderation</span>", if count == 1 { "Comment" } else { "Comments" }), &format!("{admin}edit-comments.php")));
     }

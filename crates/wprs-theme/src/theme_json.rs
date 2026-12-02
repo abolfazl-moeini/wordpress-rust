@@ -1437,22 +1437,42 @@ pub(crate) fn bundled_template_part_area(
 /// WP_Theme_JSON_Resolver::get_theme_data( array(), array( 'with_supports' => false ) )
 /// raw data for a bundled theme (theme.json normalized without classic theme supports).
 pub fn theme_raw_data(theme: &'static Bundled) -> Result<Value, ThemeError> {
+    static CACHE: OnceLock<RwLock<std::collections::HashMap<&'static str, Value>>> =
+        OnceLock::new();
+    let cache = CACHE.get_or_init(Default::default);
+    if let Some(hit) = cache.read().expect("theme_raw_data").get(theme.stylesheet) {
+        return Ok(hit.clone());
+    }
     let c = constants();
     let partials = partials(theme);
     let raw: Value = serde_json::from_str(theme.theme_json).expect("pinned theme.json");
-    normalize(raw, "theme", c, &partials)
+    let normalized = normalize(raw, "theme", c, &partials)?;
+    let mut guard = cache.write().expect("theme_raw_data");
+    Ok(guard.entry(theme.stylesheet).or_insert(normalized).clone())
 }
 
 /// `WP_Theme_JSON_Resolver::get_theme_data( array(), array( 'with_supports' => false ) )`
 /// including migrated schema and injected block style variation files, without
 /// classic theme supports.
 pub fn theme_data_without_supports(theme: &'static Bundled) -> Result<Value, ThemeError> {
+    static CACHE: OnceLock<RwLock<std::collections::HashMap<&'static str, Value>>> =
+        OnceLock::new();
+    let cache = CACHE.get_or_init(Default::default);
+    if let Some(hit) = cache
+        .read()
+        .expect("theme_data_without_supports")
+        .get(theme.stylesheet)
+    {
+        return Ok(hit.clone());
+    }
     let c = constants();
     let partials = partials(theme);
     let mut raw: Value = serde_json::from_str(theme.theme_json).expect("pinned theme.json");
     raw = migrate(raw, "theme")?;
     raw = inject_variations_from_block_style_variation_files(raw, &partials)?;
-    normalize(raw, "theme", c, &partials)
+    let normalized = normalize(raw, "theme", c, &partials)?;
+    let mut guard = cache.write().expect("theme_data_without_supports");
+    Ok(guard.entry(theme.stylesheet).or_insert(normalized).clone())
 }
 
 /// Normalize an arbitrary theme.json document for the given origin.
@@ -2384,12 +2404,7 @@ pub fn get_theme_data(theme: &'static Bundled, with_supports: bool) -> Result<Va
     if with_supports {
         return Ok(bundled_data(theme)["theme"].clone());
     }
-    let c = constants();
-    let partials = partials(theme);
-    let mut raw: Value = serde_json::from_str(theme.theme_json).expect("pinned theme.json");
-    raw = migrate(raw, "theme")?;
-    raw = inject_variations_from_block_style_variation_files(raw, &partials)?;
-    normalize(raw, "theme", c, &partials)
+    theme_data_without_supports(theme)
 }
 
 /// `WP_Theme_JSON_Resolver::get_merged_data( $origin )->get_raw_data()`.

@@ -255,11 +255,13 @@ fn update_user_option(ctx: &mut Ctx, user_id: u64, name: &str, value: &str) -> R
             "INSERT INTO {p}usermeta (user_id, meta_key, meta_value) VALUES ({user_id}, '{key}', '{value}')"
         ))
         .map_err(|e| e.to_string())?;
+        wprs_query::cache::clean_meta_cache(ctx, wprs_cache::MetaGroup::User, user_id as i64);
     } else if !(rows.len() == 1 && rows[0] == value.as_bytes()) {
         ctx.query_rows(&format!(
             "UPDATE {p}usermeta SET meta_value = '{value}' WHERE user_id = {user_id} AND meta_key = '{key}'"
         ))
         .map_err(|e| e.to_string())?;
+        wprs_query::cache::clean_meta_cache(ctx, wprs_cache::MetaGroup::User, user_id as i64);
     }
     Ok(())
 }

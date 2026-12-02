@@ -1031,34 +1031,46 @@ pub(crate) fn font_faces<C: ThemeContext>(
 /// wp_print_font_faces() (the theme.json families) followed by
 /// wp_print_font_faces_from_style_variations().
 pub fn admin_font_faces<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, ThemeError> {
+    use std::collections::HashMap;
+    use std::sync::{Arc, OnceLock, RwLock};
+    type VariationFontCache = RwLock<HashMap<&'static str, Arc<Vec<Json>>>>;
+    static VARIATION_FONTS: OnceLock<VariationFontCache> = OnceLock::new();
+
     let resolved = crate::global_styles::merged_resolved(ctx)?;
     let mut out = font_faces_cached(ctx, &resolved)?;
-    // WP_Font_Face_Resolver::get_fonts_from_style_variations: every theme
-    // style variation (no blockTypes) in ksort()ed path order contributes its
-    // settings.typography.fontFamilies.theme list.
-    let mut families = Vec::new();
     // A classic theme (no theme.json) has no style variations.
-    let variations: &[(&str, &str)] = if crate::classic::loaded(ctx).is_some() {
-        &[]
-    } else {
-        crate::bundled::active(ctx)?.style_variations
-    };
-    for (_, source) in variations.iter().copied() {
-        let variation: Json = serde_json::from_str(source)
-            .map_err(|_| ThemeError::Unsupported("invalid style variation JSON".into()))?;
-        if variation.get("blockTypes").is_some() {
-            continue;
-        }
-        // new WP_Theme_JSON( $variation ) keys the file's preset list by
-        // the 'theme' origin.
-        let list = &variation["settings"]["typography"]["fontFamilies"];
-        if list.is_object() {
-            return Err(ThemeError::Unsupported(
-                "origin-keyed variation presets".into(),
-            ));
-        }
-        families.extend(list.as_array().into_iter().flatten().cloned());
+    if crate::classic::loaded(ctx).is_some() {
+        return Ok(out);
     }
+    let theme = crate::bundled::active(ctx)?;
+    let cache = VARIATION_FONTS.get_or_init(Default::default);
+    let families = if let Some(hit) = cache.read().expect("variation fonts").get(theme.stylesheet) {
+        Arc::clone(hit)
+    } else {
+        // WP_Font_Face_Resolver::get_fonts_from_style_variations: every theme
+        // style variation (no blockTypes) in ksort()ed path order contributes its
+        // settings.typography.fontFamilies.theme list.
+        let mut parsed = Vec::new();
+        for (_, source) in theme.style_variations.iter().copied() {
+            let variation: Json = serde_json::from_str(source)
+                .map_err(|_| ThemeError::Unsupported("invalid style variation JSON".into()))?;
+            if variation.get("blockTypes").is_some() {
+                continue;
+            }
+            // new WP_Theme_JSON( $variation ) keys the file's preset list by
+            // the 'theme' origin.
+            let list = &variation["settings"]["typography"]["fontFamilies"];
+            if list.is_object() {
+                return Err(ThemeError::Unsupported(
+                    "origin-keyed variation presets".into(),
+                ));
+            }
+            parsed.extend(list.as_array().into_iter().flatten().cloned());
+        }
+        let arc = Arc::new(parsed);
+        let mut guard = cache.write().expect("variation fonts");
+        Arc::clone(guard.entry(theme.stylesheet).or_insert(arc))
+    };
     out.extend(print_font_faces(ctx, &families)?);
     Ok(out)
 }

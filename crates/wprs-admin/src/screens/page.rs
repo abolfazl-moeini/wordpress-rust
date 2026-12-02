@@ -111,12 +111,12 @@ pub(crate) fn user_option(ctx: &mut Ctx, user_id: u64, name: &str) -> Result<Val
         return unsupported("user option names outside the safe subset");
     }
     let p = ctx.table_prefix();
-    for meta_key in [format!("{p}{name}"), name.to_string()] {
-        let rows = ctx
-            .query_column(&format!(
-                "SELECT meta_value FROM {p}usermeta WHERE user_id = {user_id} AND meta_key = '{meta_key}' ORDER BY umeta_id LIMIT 1"
-            ))
-            .map_err(|e| e.to_string())?;
+    let uid = user_id as i64;
+    let prefixed = format!("{p}{name}");
+    for meta_key in [prefixed.as_bytes(), name.as_bytes()] {
+        let rows =
+            wprs_query::cache::get_meta_values(ctx, wprs_cache::MetaGroup::User, uid, meta_key)
+                .map_err(|e| e.to_string())?;
         if let Some(value) = rows.first() {
             return Ok(wprs_php::storage::decode_stored(value));
         }
@@ -165,6 +165,7 @@ pub(crate) fn update_user_option(
                 "INSERT INTO {p}usermeta (user_id, meta_key, meta_value) VALUES ({user_id}, '{key}', '{value}')"
             ))
             .map_err(|e| e.to_string())?;
+            wprs_query::cache::clean_meta_cache(ctx, wprs_cache::MetaGroup::User, user_id as i64);
         }
         [old] if old.as_slice() == value.as_bytes() => {}
         [_] => {
@@ -172,6 +173,7 @@ pub(crate) fn update_user_option(
                 "UPDATE {p}usermeta SET meta_value = '{value}' WHERE user_id = {user_id} AND meta_key = '{key}'"
             ))
             .map_err(|e| e.to_string())?;
+            wprs_query::cache::clean_meta_cache(ctx, wprs_cache::MetaGroup::User, user_id as i64);
         }
         _ => return unsupported("user options stored more than once"),
     }
@@ -927,24 +929,24 @@ pub(crate) fn user_meta(ctx: &mut Ctx, user_id: u64, meta_key: &str) -> Result<O
     {
         return unsupported("user meta keys outside the safe subset");
     }
-    let p = ctx.table_prefix();
-    let rows = ctx
-        .query_column(&format!(
-            "SELECT meta_value FROM {p}usermeta WHERE user_id = {user_id} AND meta_key = '{meta_key}' ORDER BY umeta_id LIMIT 1"
-        ))
-        .map_err(|e| e.to_string())?;
+    let rows = wprs_query::cache::get_meta_values(
+        ctx,
+        wprs_cache::MetaGroup::User,
+        user_id as i64,
+        meta_key.as_bytes(),
+    )
+    .map_err(|e| e.to_string())?;
     Ok(rows.first().map(|v| wprs_php::storage::decode_stored(v)))
 }
 
 /// wp_count_comments()->moderated.
 pub(crate) fn count_moderated(ctx: &mut Ctx, prefix: &str) -> Result<i64> {
     require_unhooked(ctx, "wp_count_comments")?;
-    let rows = ctx
-        .query_column(&format!(
-            "SELECT COUNT(*) FROM {prefix}comments WHERE comment_approved = '0' AND comment_type != 'note'"
-        ))
-        .map_err(|e| e.to_string())?;
-    Ok(rows.first().map_or(0, |n| text(n).to_int()))
+    let sql = format!(
+        "SELECT COUNT(*) FROM {prefix}comments WHERE comment_approved = '0' AND comment_type != 'note'"
+    );
+    wprs_query::cache::cached_comment_count(ctx, "pending_comments_non_note", &sql)
+        .map_err(|e| e.to_string())
 }
 
 /// sanitize_url( get_rest_url() ): the rest_route query under plain

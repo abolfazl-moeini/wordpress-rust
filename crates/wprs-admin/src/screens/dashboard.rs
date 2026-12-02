@@ -780,6 +780,7 @@ fn recent_posts(
     if rows.is_empty() {
         return Ok(None);
     }
+    wprs_query::cache::update_post_cache(ctx, &rows);
     let now = local_now(ctx)?;
     let today = now.format("%Y-%m-%d").to_string();
     let tomorrow = (now + Duration::days(1)).format("%Y-%m-%d").to_string();
@@ -888,6 +889,13 @@ fn recent_comments(ctx: &mut Ctx, admin: &mut Admin) -> Result<Option<String>> {
         if rows.is_empty() {
             break;
         }
+        let comment_post_ids: Vec<i64> = rows
+            .iter()
+            .map(|c| int(&field(c, "comment_post_ID")))
+            .filter(|&pid| pid > 0)
+            .collect();
+        wprs_query::cache::prime_post_caches(ctx, &comment_post_ids, false)
+            .map_err(|e| e.to_string())?;
         for comment in rows {
             let post_id = int(&field(&comment, "comment_post_ID"));
             let can_edit = wprs_auth::capabilities::current_user_can(
@@ -1460,6 +1468,7 @@ fn create_quick_draft(ctx: &mut Ctx, admin: &mut Admin) -> Result<i64> {
         ))
         .map_err(|e| e.to_string())?;
     }
+    wprs_query::cache::clean_meta_cache(ctx, wprs_cache::MetaGroup::User, uid as i64);
     Ok(id)
 }
 

@@ -8,9 +8,9 @@ use std::sync::{Arc, OnceLock};
 const FX_K: u64 = 0x517c_c1b7_2722_0a95;
 
 #[derive(Clone, Copy, Debug, Default)]
-struct FastBuildHasher;
+pub struct FastBuildHasher;
 
-struct FastHasher(u64);
+pub struct FastHasher(u64);
 
 impl FastHasher {
     #[inline]

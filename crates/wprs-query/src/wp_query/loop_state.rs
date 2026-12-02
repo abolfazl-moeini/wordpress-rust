@@ -142,14 +142,7 @@ pub fn generate_postdata<C: QueryContext>(
     let int = |name: &str| post_field(post, name).map_or(0, |v| Value::String(v.to_vec()).to_int());
     let id = int("ID");
     let author = int("post_author");
-    let prefix = ctx.table_prefix();
-    let authordata = if author > 0
-        && !ctx
-            .query_column(&format!(
-                "SELECT ID FROM {prefix}users WHERE ID = {author} LIMIT 1"
-            ))?
-            .is_empty()
-    {
+    let authordata = if author > 0 && crate::cache::get_user(ctx, author)?.is_some() {
         Some(author)
     } else {
         None
