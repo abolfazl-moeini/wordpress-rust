@@ -3165,7 +3165,7 @@ impl wprs_rest::RestContext for Ctx {
         login::get_available_languages(self)
     }
     fn has_compiled_plugins(&self) -> bool {
-        !self.plugins.is_empty()
+        !self.installed_plugins().is_empty()
     }
     fn insert_rest_comment(
         &mut self,

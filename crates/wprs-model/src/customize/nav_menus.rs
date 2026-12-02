@@ -1563,7 +1563,7 @@ pub struct NavMenuQueryTerm {
 /// `WP_Customize_Nav_Menus` (`wp-includes/class-wp-customize-nav-menus.php`).
 #[derive(Debug, Clone, Default)]
 pub struct CustomizeNavMenus {
-    pub preview_nav_menu_instance_args: BTreeMap<String, PhpArray>,
+    pub preview_nav_menu_instance_args: PhpArray,
     pub preview_hooks_registered: Vec<(&'static str, &'static str, i64)>,
     pub preview_scripts_enqueued: Vec<String>,
     pub auto_draft_protected: bool,
@@ -1716,7 +1716,7 @@ impl CustomizeNavMenus {
             Value::Array(exported_args.clone()),
         );
         self.preview_nav_menu_instance_args
-            .insert(hmac, exported_args);
+            .insert(key(&hmac), Value::Array(exported_args));
         args
     }
 
@@ -1801,12 +1801,11 @@ impl CustomizeNavMenus {
 
     /// `WP_Customize_Nav_Menus::export_preview_data()`.
     pub fn export_preview_data(&self) -> String {
-        let mut map = PhpArray::new();
-        for (hmac, args) in &self.preview_nav_menu_instance_args {
-            map.insert(key(hmac), Value::Array(args.clone()));
-        }
         let mut exports = PhpArray::new();
-        exports.insert(key("navMenuInstanceArgs"), Value::Array(map));
+        exports.insert(
+            key("navMenuInstanceArgs"),
+            Value::Array(self.preview_nav_menu_instance_args.clone()),
+        );
         // JSON_HEX_TAG (1) | JSON_UNESCAPED_SLASHES (64) = 65
         let encoded = wp_json_encode(&Value::Array(exports), 1 | 64, 512).unwrap_or_default();
         let json_str = String::from_utf8_lossy(&encoded);
@@ -1817,11 +1816,10 @@ impl CustomizeNavMenus {
 
     /// `WP_Customize_Nav_Menus::export_partial_rendered_nav_menu_instances()`.
     pub fn export_partial_rendered_nav_menu_instances(&self, mut response: PhpArray) -> PhpArray {
-        let mut map = PhpArray::new();
-        for (hmac, args) in &self.preview_nav_menu_instance_args {
-            map.insert(key(hmac), Value::Array(args.clone()));
-        }
-        response.insert(key("nav_menu_instance_args"), Value::Array(map));
+        response.insert(
+            key("nav_menu_instance_args"),
+            Value::Array(self.preview_nav_menu_instance_args.clone()),
+        );
         response
     }
 
