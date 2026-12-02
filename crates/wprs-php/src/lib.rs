@@ -18,7 +18,7 @@ pub use storage::{
     StorageError, decode_stored, encode_stored, is_serialized, maybe_unserialize_php,
     php_serialize, php_unserialize,
 };
-pub use value::{Key, PhpArray, Value};
+pub use value::{FastBuildHasher, Key, PhpArray, Value};
 
 const SWAR_LO: u64 = 0x0101_0101_0101_0101;
 const SWAR_HI: u64 = 0x8080_8080_8080_8080;

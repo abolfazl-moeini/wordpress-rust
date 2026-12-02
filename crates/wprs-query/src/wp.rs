@@ -556,12 +556,7 @@ impl Wp {
 
 /// user.php::is_user_member_of_blog on a single site: the user exists.
 fn user_exists<C: QueryContext>(ctx: &mut C, id: i64) -> Result<bool, QueryError> {
-    let prefix = ctx.table_prefix();
-    Ok(!ctx
-        .query_column(&format!(
-            "SELECT ID FROM {prefix}users WHERE ID = {id} LIMIT 1"
-        ))?
-        .is_empty())
+    Ok(crate::cache::get_user(ctx, id)?.is_some())
 }
 
 /// PHP rawurlencode.

@@ -7,14 +7,24 @@ const I18N_SCHEMA: &str = include_str!("../block-i18n.json");
 
 /// get_block_metadata_i18n_schema(): the decoded object.
 pub fn get_block_metadata_i18n_schema() -> Value {
-    Value::from_json(serde_json::from_str(I18N_SCHEMA).expect("block-i18n.json is valid"))
+    static SCHEMA: std::sync::OnceLock<Value> = std::sync::OnceLock::new();
+    SCHEMA
+        .get_or_init(|| {
+            Value::from_json(serde_json::from_str(I18N_SCHEMA).expect("block-i18n.json is valid"))
+        })
+        .clone()
 }
 
 /// The schema as compact JSON, in document order.
 pub fn get_block_metadata_i18n_schema_json() -> String {
-    let parsed: serde_json::Value =
-        serde_json::from_str(I18N_SCHEMA).expect("block-i18n.json is valid");
-    parsed.to_string()
+    static SCHEMA_JSON: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    SCHEMA_JSON
+        .get_or_init(|| {
+            let parsed: serde_json::Value =
+                serde_json::from_str(I18N_SCHEMA).expect("block-i18n.json is valid");
+            parsed.to_string()
+        })
+        .clone()
 }
 
 /// remove_block_asset_path_prefix( $asset_handle_or_path )

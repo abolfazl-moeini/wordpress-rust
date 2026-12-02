@@ -203,10 +203,8 @@ pub fn get_post_output<C: QueryContext>(
         list.insert(Key::Int(i as i64), Value::Int(a));
     }
     put(&mut vars, "ancestors", Value::Array(list));
-    let prefix = ctx.table_prefix();
-    let template = ctx.query_column(&format!(
-        "SELECT meta_value FROM {prefix}postmeta WHERE post_id = {post_id} AND meta_key = '_wp_page_template' ORDER BY meta_id ASC LIMIT 1"
-    ))?;
+    let template =
+        cache::get_meta_values(ctx, cache::MetaGroup::Post, post_id, b"_wp_page_template")?;
     put(
         &mut vars,
         "page_template",

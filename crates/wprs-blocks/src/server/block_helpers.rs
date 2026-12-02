@@ -263,14 +263,17 @@ pub fn block_core_social_link_get_color_styles(context: &Value) -> Vec<u8> {
     join(&styles, b"")
 }
 
-fn services_table() -> PhpArray {
-    let parsed: serde_json::Value =
-        serde_json::from_str(include_str!("../../../wprs-theme/src/social_services.json"))
-            .expect("pinned social services");
-    match Value::from_json(parsed) {
-        Value::Array(a) => a,
-        _ => PhpArray::new(),
-    }
+fn services_table() -> &'static PhpArray {
+    static TABLE: std::sync::OnceLock<PhpArray> = std::sync::OnceLock::new();
+    TABLE.get_or_init(|| {
+        let parsed: serde_json::Value =
+            serde_json::from_str(include_str!("../../../wprs-theme/src/social_services.json"))
+                .expect("pinned social services");
+        match Value::from_json(parsed) {
+            Value::Array(a) => a,
+            _ => PhpArray::new(),
+        }
+    })
 }
 
 /// `block_core_social_link_services( $service = '', $field = '' )`
@@ -279,10 +282,29 @@ pub fn block_core_social_link_services<C: HookContext>(
     service: &[u8],
     field_name: &[u8],
 ) -> Value {
+    let field_ok = !field_name.is_empty() && field_name != b"0";
+    if !ctx
+        .hooks()
+        .has("block_core_social_link_get_services", None, None)
+        .to_bool()
+        && !ctx.hooks().has("all", None, None).to_bool()
+    {
+        let table = services_table();
+        if !service.is_empty() && service != b"0" {
+            let service_key = Key::from_bytes(service.to_vec());
+            if let Some(entry) = table.get(&service_key) {
+                if field_ok && (field_name == b"icon" || field_name == b"name") {
+                    return field(entry, &String::from_utf8_lossy(field_name));
+                }
+                return entry.clone();
+            }
+        }
+        return Value::Array(table.clone());
+    }
     let data = apply_filters(
         ctx,
         "block_core_social_link_get_services",
-        Value::Array(services_table()),
+        Value::Array(services_table().clone()),
         &[],
     );
     let service_key = Key::from_bytes(service.to_vec());
@@ -290,7 +312,6 @@ pub fn block_core_social_link_services<C: HookContext>(
         Value::Array(a) if !service.is_empty() && service != b"0" => a.get(&service_key).cloned(),
         _ => None,
     };
-    let field_ok = !field_name.is_empty() && field_name != b"0";
     if let Some(entry) = entry {
         if field_ok && (field_name == b"icon" || field_name == b"name") {
             return field(&entry, &String::from_utf8_lossy(field_name));

@@ -133,8 +133,8 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
         return Err(format!("admin-ajax.php with {constant}"));
     }
     match option(ctx, "siteurl")? {
-        Value::String(url) if url.starts_with(b"http://") => (),
-        _ => return unsupported("admin-ajax.php for HTTPS or non-string site URLs"),
+        Value::String(url) if url.starts_with(b"http://") || url.starts_with(b"https://") => (),
+        _ => return unsupported("admin-ajax.php for non-HTTP(S) site URLs"),
     }
     for hook in [
         "determine_current_user",

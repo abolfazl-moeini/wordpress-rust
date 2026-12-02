@@ -98,16 +98,17 @@ pub fn authenticate(
     credentials.insert(k("user_login"), s(&field(raw, "log")?));
     credentials.insert(k("user_password"), s(&field(post, "pwd")?));
     credentials.insert(k("remember"), Value::Bool(remember));
-    if apply_filters(
+    let site_is_https = bytes(option(ctx, "siteurl")?)
+        .map(|u| u.starts_with(b"https://"))
+        .unwrap_or(false);
+    let default_secure = ctx.is_ssl() || site_is_https;
+    let _secure_signon = apply_filters(
         ctx,
         "secure_signon_cookie",
-        Value::Bool(false),
+        Value::Bool(default_secure),
         &[Value::Array(credentials)],
     )
-    .to_bool()
-    {
-        return Err("HTTPS sign-on cookies".into());
-    }
+    .to_bool();
     let mut failures = Vec::new();
     wprs_hooks::do_action(ctx, "wp_authenticate", &[s(&username), s(password)]);
     if username.is_empty() || username == b"0" {
@@ -461,23 +462,25 @@ pub fn issue(
     } else {
         0
     };
+    let site = bytes(option(ctx, "siteurl")?)?;
+    let home = bytes(option(ctx, "home")?)?;
+    let default_secure = ctx.is_ssl() || site.starts_with(b"https://");
     let secure = apply_filters(
         ctx,
         "secure_auth_cookie",
-        Value::Bool(false),
+        Value::Bool(default_secure),
         &[Value::Int(user.id as i64)],
     )
     .to_bool();
+    let default_logged_secure = secure && home.starts_with(b"https://");
     let logged_secure = apply_filters(
         ctx,
         "secure_logged_in_cookie",
-        Value::Bool(false),
+        Value::Bool(default_logged_secure),
         &[Value::Int(user.id as i64), Value::Bool(secure)],
     )
     .to_bool();
-    if secure || logged_secure {
-        return Err("filtered secure login cookies".into());
-    }
+    let auth_scheme = if secure { "secure_auth" } else { "auth" };
     let ip = ctx.request_ip.clone();
     let ua = ctx.user_agent.clone();
     ctx.query_rows("START TRANSACTION")
@@ -491,12 +494,12 @@ pub fn issue(
             ua.as_deref(),
         )
         .map_err(|e| e.to_string())?;
-        let auth = cookie::wp_generate_auth_cookie(ctx, user, expiration, "auth", &token)
+        let auth = cookie::wp_generate_auth_cookie(ctx, user, expiration, auth_scheme, &token)
             .map_err(|e| e.to_string())?;
         let logged = cookie::wp_generate_auth_cookie(ctx, user, expiration, "logged_in", &token)
             .map_err(|e| e.to_string())?;
         for (hook, value, scheme) in [
-            ("set_auth_cookie", &auth, "auth"),
+            ("set_auth_cookie", &auth, auth_scheme),
             ("set_logged_in_cookie", &logged, "logged_in"),
         ] {
             do_action(
@@ -520,7 +523,7 @@ pub fn issue(
                 Value::Int(expire),
                 Value::Int(expiration),
                 Value::Int(user.id as i64),
-                s(b"auth"),
+                s(auth_scheme.as_bytes()),
                 s(&token),
             ],
         )
@@ -534,13 +537,18 @@ pub fn issue(
         if !send {
             return Ok(Vec::new());
         }
-        let site = bytes(option(ctx, "siteurl")?)?;
-        let home = bytes(option(ctx, "home")?)?;
         let path = |url: &[u8]| {
-            let pos = url[7..]
+            let off = if url.starts_with(b"https://") {
+                8
+            } else if url.starts_with(b"http://") {
+                7
+            } else {
+                0
+            };
+            let pos = url[off..]
                 .iter()
                 .position(|b| *b == b'/')
-                .map_or(url.len(), |i| i + 7);
+                .map_or(url.len(), |i| i + off);
             let tail = &url[pos..];
             if tail.ends_with(b"/") {
                 tail.to_vec()
@@ -577,16 +585,21 @@ pub fn issue(
             let plugins = [site_path.as_slice(), b"wp-content/plugins"].concat();
             (names, site_path, home_path, admin, plugins)
         };
+        let auth_cookie_name = if secure {
+            &names.secure_auth
+        } else {
+            &names.auth
+        };
         let mut pairs = vec![
-            (&names.auth, &auth, plugins),
-            (&names.auth, &auth, admin),
-            (&names.logged_in, &logged, home_path.clone()),
+            (auth_cookie_name, &auth, plugins, secure),
+            (auth_cookie_name, &auth, admin, secure),
+            (&names.logged_in, &logged, home_path.clone(), logged_secure),
         ];
         if home_path != site_path {
-            pairs.push((&names.logged_in, &logged, site_path));
+            pairs.push((&names.logged_in, &logged, site_path, logged_secure));
         }
         let mut out = Vec::new();
-        for (name, value, path) in pairs {
+        for (name, value, path, is_secure) in pairs {
             let value = std::str::from_utf8(value).map_err(|_| "non-UTF8 auth cookie")?;
             let mut header = format!("{name}={}", wprs_scripts::rawurlencode(value));
             if expire != 0 {
@@ -599,8 +612,9 @@ pub fn issue(
                     (expire - ctx.now()).max(0)
                 ));
             }
+            let secure_attr = if is_secure { "; Secure" } else { "" };
             header.push_str(&format!(
-                "; path={}; HttpOnly",
+                "; path={}{secure_attr}; HttpOnly",
                 String::from_utf8_lossy(&path)
             ));
             out.push(("Set-Cookie".into(), header));

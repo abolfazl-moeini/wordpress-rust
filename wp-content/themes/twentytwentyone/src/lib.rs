@@ -31,7 +31,7 @@ impl<C: ThemeContext + 'static> Theme<C> for TwentyTwentyOne {
     }
 
     fn style_css(&self) -> &'static str {
-        include_str!("../../../../assets/wp-content/themes/twentytwentyone/style.css")
+        include_str!("../style.css")
     }
 
     fn templates(&self, templates: &mut Templates<C>) {
@@ -48,9 +48,7 @@ impl<C: ThemeContext + 'static> Theme<C> for TwentyTwentyOne {
 
     fn file_contents(&self, path: &str) -> Option<&'static str> {
         match path {
-            "assets/css/style-editor.css" => Some(include_str!(
-                "../../../../assets/wp-content/themes/twentytwentyone/assets/css/style-editor.css"
-            )),
+            "assets/css/style-editor.css" => Some(include_str!("../assets/css/style-editor.css")),
             _ => None,
         }
     }

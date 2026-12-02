@@ -425,6 +425,15 @@ struct Ctx {
 }
 
 impl Ctx {
+    /// Whether the incoming request arrived over HTTPS (`is_ssl()`), including
+    /// reverse-proxy termination via `X-Forwarded-Proto: https`.
+    pub(crate) fn is_ssl(&self) -> bool {
+        self.request_headers
+            .iter()
+            .find(|(n, _)| n == "x-forwarded-proto")
+            .is_some_and(|(_, v)| v.eq_ignore_ascii_case(b"https"))
+    }
+
     /// A logged-out context with no client input, no hooks and no configured
     /// constants. Every context starts here (or at [`Ctx::booted`]), so a new
     /// field is added in one place.
@@ -551,16 +560,54 @@ impl Ctx {
             Arc::clone(&state.database)
         };
         Ctx {
+            method: method.into(),
+            utf8_charset: None,
+            installing: false,
+            roles: Default::default(),
+            protocols: Default::default(),
+            kses: Default::default(),
             entities: Arc::clone(&state.entities),
+            connection,
+            database: db,
             hooks: wprs_hooks::Hooks::new(Arc::clone(&state.hooks)),
             plugins: Arc::clone(&state.plugins),
+            loaded_plugin_files: Vec::new(),
+            plugin_extensions: wprs_sdk::ExtensionRegistry::new(),
+            admin_plugin_head: String::new(),
+            admin_plugin_notices: String::new(),
             cache,
+            rewrite_cache: Default::default(),
+            deferred: None,
+            texturize: Default::default(),
+            smilies: Default::default(),
+            render: Default::default(),
+            feed: Default::default(),
+            theme: Default::default(),
+            request_uri: Vec::new(),
+            request_host: Vec::new(),
+            request_ip: None,
+            user_agent: None,
+            http_referer: None,
+            http_accept_encoding: None,
+            http_origin: None,
+            method_override: None,
+            cookies: Vec::new(),
+            wp_nonce: None,
+            authorization: false,
+            rest_body: Default::default(),
+            request_headers: Vec::new(),
             secrets: Arc::clone(&state.secrets),
+            current_user: 0,
+            caps: Default::default(),
+            accept: None,
             unported_login_constant: state.unported_login_constant,
             unported_write_constant: state.unported_write_constant,
             disable_wp_cron: state.disable_wp_cron,
             wp_constants: Arc::clone(&state.wp_constants),
             block_external_http: state.block_external_http,
+            show_post_preview: false,
+            preview_meta_active: false,
+            comment_status_notify: false,
             mail: Arc::clone(&state.mail),
             is_multisite: is_ms,
             subdomain_install: state.multisite.subdomain_install,
@@ -579,7 +626,6 @@ impl Ctx {
                 .unwrap_or_default(),
             current_site_path: state.multisite.path_current_site.clone(),
             switched_blogs: Vec::new(),
-            ..Ctx::new(method, db, connection)
         }
     }
 
@@ -1938,15 +1984,9 @@ impl wprs_plugin_cf::WprsCfContext for Ctx {
         if post_id <= 0 {
             return None;
         }
-        let p = wprs_query::QueryContext::table_prefix(self);
-        let rows = wprs_query::QueryContext::query_column(
-            self,
-            &format!("SELECT post_type FROM {p}posts WHERE ID = {post_id} LIMIT 1"),
-        )
-        .ok()?;
-        rows.into_iter()
-            .next()
-            .map(|b| String::from_utf8_lossy(&b).into_owned())
+        let row = wprs_query::cache::get_post(self, post_id).ok()??;
+        let pt = wprs_query::wp_query::post_field(&row, "post_type")?;
+        Some(String::from_utf8_lossy(pt).into_owned())
     }
 
     fn cf_page_template(&mut self, post_id: i64) -> String {
@@ -1958,16 +1998,15 @@ impl wprs_plugin_cf::WprsCfContext for Ctx {
         if post_id <= 0 {
             return None;
         }
-        let p = wprs_query::QueryContext::table_prefix(self);
-        let esc_key = String::from_utf8_lossy(&wprs_db::esc_sql(key.as_bytes())).into_owned();
-        let rows = wprs_query::QueryContext::query_column(
+        let values = wprs_query::cache::get_meta_values(
             self,
-            &format!(
-                "SELECT meta_value FROM {p}postmeta WHERE post_id = {post_id} AND meta_key = '{esc_key}' ORDER BY meta_id ASC LIMIT 1"
-            ),
+            wprs_cache::MetaGroup::Post,
+            post_id,
+            key.as_bytes(),
         )
         .ok()?;
-        rows.into_iter()
+        values
+            .into_iter()
             .next()
             .map(|b| String::from_utf8_lossy(&b).into_owned())
     }
@@ -2008,16 +2047,10 @@ impl wprs_plugin_cf::WprsCfContext for Ctx {
         if attachment_id <= 0 {
             return None;
         }
-        let p = wprs_query::QueryContext::table_prefix(self);
-        let row = wprs_query::QueryContext::query_rows(
-            self,
-            &format!(
-                "SELECT * FROM {p}posts WHERE ID = {attachment_id} AND post_type = 'attachment' LIMIT 1"
-            ),
-        )
-        .ok()?
-        .into_iter()
-        .next()?;
+        let row = wprs_query::cache::get_post(self, attachment_id).ok()??;
+        if wprs_query::wp_query::post_field(&row, "post_type") != Some(b"attachment") {
+            return None;
+        }
         let url = wprs_feeds::FeedContext::attachment_url(self, attachment_id)
             .ok()
             .flatten()

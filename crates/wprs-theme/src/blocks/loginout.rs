@@ -319,15 +319,14 @@ pub(crate) fn render<C: ThemeContext>(
     let Value::String(siteurl) = wprs_options::get(ctx, "siteurl", None)? else {
         return unsupported("non-string siteurl");
     };
-    if !siteurl.starts_with(b"http://") {
-        return unsupported("non-HTTP siteurl for the login link");
-    }
-    let current_url = [
-        b"http://".as_slice(),
-        &ctx.request_host(),
-        &ctx.request_uri(),
-    ]
-    .concat();
+    let scheme: &[u8] = if siteurl.starts_with(b"https://") {
+        b"https://"
+    } else if siteurl.starts_with(b"http://") {
+        b"http://"
+    } else {
+        return unsupported("non-HTTP(S) siteurl for the login link");
+    };
+    let current_url = [scheme, &ctx.request_host(), &ctx.request_uri()].concat();
     let logged_in = ctx.current_user_id() != 0;
     let redirect: &[u8] = if bool_attr(block, "redirectToCurrent", true) {
         &current_url

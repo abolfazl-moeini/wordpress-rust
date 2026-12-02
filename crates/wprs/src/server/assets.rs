@@ -131,8 +131,57 @@ pub fn is_asset_candidate(raw_path: &str) -> bool {
         || raw_path == "/wp-admin/load-styles.php"
 }
 
+/// Allow public web assets for any theme or plugin under
+/// `/wp-content/themes/<slug>/...` or `/wp-content/plugins/<slug>/...`, while
+/// keeping Rust source code, manifests, PHP descriptors, theme/block JSON
+/// configs, and local ACF/WPRS-CF JSON sync directories strictly private.
+fn is_public_extension_asset(rest: &str) -> bool {
+    let Some((slug, rel)) = rest.split_once('/') else {
+        return false;
+    };
+    if slug.is_empty() || rel.is_empty() {
+        return false;
+    }
+    let segments: Vec<&str> = rel.split('/').collect();
+    if segments.iter().any(|seg| {
+        seg.is_empty()
+            || seg.starts_with('.')
+            || matches!(
+                *seg,
+                "src"
+                    | "target"
+                    | "tests"
+                    | "benches"
+                    | "examples"
+                    | "wprs-cf-json"
+                    | "acf-json"
+                    | "templates"
+                    | "parts"
+                    | "patterns"
+                    | "styles"
+            )
+    }) {
+        return false;
+    }
+    let filename = segments.last().copied().unwrap_or_default();
+    let lower = filename.to_ascii_lowercase();
+    // Never expose package/theme metadata or documentation files at the extension root.
+    !(segments.len() == 1
+        && matches!(
+            lower.as_str(),
+            "theme.json"
+                | "block.json"
+                | "package.json"
+                | "package-lock.json"
+                | "composer.json"
+                | "composer.lock"
+                | "readme.txt"
+                | "license.txt"
+        ))
+}
+
 fn public(path: &str) -> bool {
-    [
+    if [
         "/wp-includes/js/",
         "/wp-includes/css/",
         "/wp-includes/images/",
@@ -144,25 +193,19 @@ fn public(path: &str) -> bool {
         "/wp-admin/css/",
         "/wp-admin/images/",
         "/wp-content/uploads/",
-        "/wp-content/themes/twentytwentyfive/assets/",
-        "/wp-content/themes/twentytwentythree/assets/",
-        "/wp-content/themes/twentytwentyfour/assets/",
-        "/wp-content/themes/twentytwentyone/assets/",
     ]
     .iter()
     .any(|prefix| path.starts_with(prefix))
-        || matches!(
-            path,
-            "/wp-content/themes/twentytwentyfive/style.css"
-                | "/wp-content/themes/twentytwentyfive/screenshot.png"
-                | "/wp-content/themes/twentytwentythree/style.css"
-                | "/wp-content/themes/twentytwentythree/screenshot.png"
-                | "/wp-content/themes/twentytwentyfour/style.css"
-                | "/wp-content/themes/twentytwentyfour/screenshot.png"
-                | "/wp-content/themes/twentytwentyone/style.css"
-                | "/wp-content/themes/twentytwentyone/style-rtl.css"
-                | "/wp-content/themes/twentytwentyone/screenshot.png"
-        )
+    {
+        return true;
+    }
+    if let Some(rest) = path.strip_prefix("/wp-content/themes/") {
+        return is_public_extension_asset(rest);
+    }
+    if let Some(rest) = path.strip_prefix("/wp-content/plugins/") {
+        return is_public_extension_asset(rest);
+    }
+    false
 }
 
 fn empty(status: StatusCode) -> Response {
@@ -248,7 +291,7 @@ type CombinedKey = (PathBuf, bool, String);
 /// Bounded, concurrent in-memory cache for public static files and combined
 /// `load-scripts.php` / `load-styles.php` bundles.
 pub struct AssetCache {
-    uploads_root: PathBuf,
+    content_root: PathBuf,
     static_root: PathBuf,
     file_shards: [FileShard; ASSET_SHARDS],
     combined: RwLock<HashMap<CombinedKey, CachedCombinedEntry>>,
@@ -295,15 +338,21 @@ impl AssetCache {
     /// static file hits within `revalidation_ttl`. Pass `Duration::ZERO` in
     /// differential/parity harnesses where tests mutate files on disk directly.
     pub fn with_revalidation(root: &Path, revalidation_ttl: Duration) -> Self {
-        let uploads_root = root.to_path_buf();
-        let static_root =
-            if !root.join("wp-includes").is_dir() && root.join("assets/wp-includes").is_dir() {
-                root.join("assets")
-            } else {
+        let content_root =
+            if root.join("wp-content").is_dir() || !root.join("assets/wp-content").is_dir() {
                 root.to_path_buf()
+            } else {
+                root.join("assets")
             };
+        let static_root = if !root.join("wp-includes/js").is_dir()
+            && root.join("assets/wp-includes/js").is_dir()
+        {
+            root.join("assets")
+        } else {
+            root.to_path_buf()
+        };
         Self {
-            uploads_root,
+            content_root,
             static_root,
             file_shards: std::array::from_fn(|_| FileShard::default()),
             combined: RwLock::new(HashMap::new()),
@@ -321,8 +370,8 @@ impl AssetCache {
 
     #[inline]
     fn resolve_root_for(&self, path: &str) -> &Path {
-        if path.starts_with("/wp-content/uploads/") {
-            &self.uploads_root
+        if path.starts_with("/wp-content/") {
+            &self.content_root
         } else {
             &self.static_root
         }
@@ -830,10 +879,13 @@ fn parse_byte_range(header: &[u8], total: usize) -> ParsedRange {
 }
 
 fn resolve_asset_root(root: &Path, path: &str) -> PathBuf {
-    if path.starts_with("/wp-content/uploads/") {
-        return root.to_path_buf();
+    if path.starts_with("/wp-content/") {
+        if root.join("wp-content").is_dir() || !root.join("assets/wp-content").is_dir() {
+            return root.to_path_buf();
+        }
+        return root.join("assets");
     }
-    if !root.join("wp-includes").is_dir() && root.join("assets/wp-includes").is_dir() {
+    if !root.join("wp-includes/js").is_dir() && root.join("assets/wp-includes/js").is_dir() {
         return root.join("assets");
     }
     root.to_path_buf()
@@ -1722,5 +1774,24 @@ mod tests {
                 .as_ref(),
             b"/* updated content with different length */\n"
         );
+    }
+
+    #[test]
+    fn custom_theme_and_plugin_assets_are_public_while_sources_stay_private() {
+        assert!(public("/wp-content/themes/my-brand/style.css"));
+        assert!(public("/wp-content/themes/my-brand/screenshot.png"));
+        assert!(public("/wp-content/themes/my-brand/assets/css/app.css"));
+        assert!(public("/wp-content/themes/my-brand/assets/js/site.js"));
+        assert!(public("/wp-content/plugins/my-plugin/assets/widget.js"));
+        assert!(!public("/wp-content/themes/my-brand/theme.json"));
+        assert!(!public("/wp-content/themes/my-brand/readme.txt"));
+        assert!(!public("/wp-content/themes/my-brand/src/lib.rs"));
+        assert!(!public("/wp-content/themes/my-brand/templates/index.html"));
+        assert!(!public(
+            "/wp-content/themes/my-brand/wprs-cf-json/group.json"
+        ));
+        assert!(!public("/wp-content/themes/my-brand/acf-json/group.json"));
+        assert!(!public("/wp-content/plugins/my-plugin/src/lib.rs"));
+        assert!(!public("/wp-content/plugins/my-plugin/target/debug/out.js"));
     }
 }

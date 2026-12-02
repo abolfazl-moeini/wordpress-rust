@@ -232,6 +232,7 @@ fn object_terms<C: RestContext>(
 struct PostData {
     meta: Vec<(Vec<u8>, Vec<u8>)>,
     terms: Vec<Term>,
+    latest_revision: Option<(i64, i64)>,
 }
 impl PostData {
     fn meta(&self, key: &[u8]) -> Option<&[u8]> {
@@ -252,7 +253,11 @@ fn post_data<C: RestContext>(
 ) -> Result<PostData, RestError> {
     require_unhooked(ctx, "get_post_metadata")?;
     let meta = wprs_query::cache::get_meta_all(ctx, wprs_query::cache::MetaGroup::Post, id)?;
-    Ok(PostData { meta, terms })
+    Ok(PostData {
+        meta,
+        terms,
+        latest_revision: None,
+    })
 }
 
 pub(crate) fn get_post<C: RestContext>(ctx: &mut C, id: i64) -> Result<Option<Row>, RestError> {
@@ -1057,7 +1062,7 @@ fn prepare_item<C: RestContext + 'static>(
         }
     }
     let mut response = RestResponse::new(body);
-    response.links = prepare_links(ctx, ty, post, featured)?;
+    response.links = prepare_links_with_revision(ctx, ty, post, featured, data.latest_revision)?;
     if edit {
         let self_href = response.links["self"][0].0.clone();
         for rel in available_actions(ctx, ty)? {
@@ -1211,12 +1216,90 @@ pub(crate) fn latest_revision<C: RestContext>(
     Ok((latest_id, count))
 }
 
+/// Batch-fetch `(latest_revision_id, revision_count)` for a slice of post IDs
+/// in a single SQL query (and populate L2 shared cache when enabled).
+fn batch_latest_revisions<C: RestContext>(
+    ctx: &mut C,
+    ids: &[i64],
+) -> Result<std::collections::HashMap<i64, (i64, i64)>, RestError> {
+    let mut out = std::collections::HashMap::with_capacity(ids.len());
+    if ids.is_empty() {
+        return Ok(out);
+    }
+    let mask = wprs_cache::SqlDepMask::single(wprs_cache::SharedGroup::Posts);
+    let shared = ctx.cache().shared_active();
+    let mut missing = Vec::new();
+    for &id in ids {
+        if id <= 0 || out.contains_key(&id) {
+            continue;
+        }
+        if shared {
+            let key = format!("rest:latest_revision:{id}");
+            if let Some(wprs_cache::WpQueryCacheEntry::Ids {
+                ids: rev_ids,
+                found_posts,
+            }) = ctx.cache().get_wp_query(&key, mask)
+            {
+                out.insert(id, (rev_ids.first().copied().unwrap_or(0), found_posts));
+                continue;
+            }
+        }
+        missing.push(id);
+    }
+    if missing.is_empty() {
+        return Ok(out);
+    }
+    let stamp = shared.then(|| ctx.cache().dep_stamp(mask)).flatten();
+    let prefix = ctx.table_prefix();
+    let in_list = missing
+        .iter()
+        .map(i64::to_string)
+        .collect::<Vec<_>>()
+        .join(",");
+    let rows = ctx.query_rows(&format!(
+        "SELECT post_parent, ID FROM {prefix}posts WHERE post_parent IN ({in_list}) AND post_type = 'revision' AND post_status = 'inherit' ORDER BY post_date DESC, ID DESC"
+    ))?;
+    for &id in &missing {
+        out.insert(id, (0, 0));
+    }
+    for row in rows {
+        let parent = int(&field(&row, "post_parent"));
+        let rev_id = int(&field(&row, "ID"));
+        if let Some(entry) = out.get_mut(&parent) {
+            if entry.0 == 0 {
+                entry.0 = rev_id;
+            }
+            entry.1 += 1;
+        }
+    }
+    if let Some(expected) = stamp {
+        for &id in &missing {
+            let (latest_id, count) = out.get(&id).copied().unwrap_or((0, 0));
+            let rev_ids = if latest_id > 0 {
+                vec![latest_id]
+            } else {
+                Vec::new()
+            };
+            ctx.cache().set_wp_query(
+                format!("rest:latest_revision:{id}"),
+                wprs_cache::WpQueryCacheEntry::Ids {
+                    ids: rev_ids,
+                    found_posts: count,
+                },
+                expected,
+            );
+        }
+    }
+    Ok(out)
+}
+
 /// WP_REST_Posts_Controller::prepare_links for the post type.
-pub(crate) fn prepare_links<C: RestContext>(
+fn prepare_links_with_revision<C: RestContext>(
     ctx: &mut C,
     ty: &PostType,
     post: &Row,
     featured: i64,
+    preloaded_revision: Option<(i64, i64)>,
 ) -> Result<Links, RestError> {
     let id = post_id(post);
     let mut links = Links::new();
@@ -1251,6 +1334,8 @@ pub(crate) fn prepare_links<C: RestContext>(
     let revisions = !ty.media && ty.name != "nav_menu_item";
     let (latest, count) = if !revisions {
         (0, 0)
+    } else if let Some(pair) = preloaded_revision {
+        pair
     } else {
         latest_revision(ctx, id)?
     };
@@ -1805,6 +1890,11 @@ pub(crate) fn get_items<C: RestContext + 'static>(
     query.query(ctx, vars.clone())?;
     let ids: Vec<i64> = query.posts.iter().map(post_id).collect();
     let all_terms = object_terms(ctx, ty, &ids)?;
+    let revisions_map = if !ty.media && ty.name != "nav_menu_item" && !ids.is_empty() {
+        batch_latest_revisions(ctx, &ids)?
+    } else {
+        std::collections::HashMap::new()
+    };
     let mut items = Vec::new();
     for post in query.posts.clone() {
         // check_update_permission in the edit context: the type's edit_post.
@@ -1827,7 +1917,8 @@ pub(crate) fn get_items<C: RestContext + 'static>(
                 object: t.object,
             })
             .collect();
-        let data = post_data(ctx, id, terms)?;
+        let mut data = post_data(ctx, id, terms)?;
+        data.latest_revision = revisions_map.get(&id).copied();
         let response = prepare_for(ctx, ty, &post, &data, q)?;
         items.push(for_collection(ctx, response)?);
     }

@@ -1255,7 +1255,16 @@ pub(crate) fn pagination_html(
     require_unhooked(ctx, "removable_query_args")?;
     let host = lossy(&ctx.request_host.clone());
     let uri = lossy(&ctx.request_uri.clone());
-    let current_url = format!("http://{host}{uri}");
+    let scheme = if ctx.is_ssl()
+        || matches!(
+            wprs_options::get(ctx, "siteurl", None),
+            Ok(Value::String(ref u)) if u.starts_with(b"https://")
+        ) {
+        "https"
+    } else {
+        "http"
+    };
+    let current_url = format!("{scheme}://{host}{uri}");
     let removable: Vec<(Vec<u8>, Value)> = super::page::REMOVABLE_QUERY_ARGS
         .iter()
         .map(|a| (a.as_bytes().to_vec(), Value::Bool(false)))
@@ -1454,7 +1463,16 @@ pub(crate) fn column_headers_html(
     let with_id = cb_id == 1;
     let host = lossy(&ctx.request_host.clone());
     let uri = lossy(&ctx.request_uri.clone());
-    let current_url = format!("http://{host}{uri}");
+    let scheme = if ctx.is_ssl()
+        || matches!(
+            wprs_options::get(ctx, "siteurl", None),
+            Ok(Value::String(ref u)) if u.starts_with(b"https://")
+        ) {
+        "https"
+    } else {
+        "http"
+    };
+    let current_url = format!("{scheme}://{host}{uri}");
     let current_url = wprs_formatting::query_arg::add_query_arg(
         ctx,
         &[(b"paged".to_vec(), Value::Bool(false))],
@@ -2605,9 +2623,9 @@ pub(crate) fn render(ctx: &mut Ctx, admin: &mut Admin, table: &ListTable) -> Res
     Ok(out)
 }
 
-/// wp_dropdown_users() for the inline edit author select: users with
-/// edit_posts (capability__in) ordered by display name.
-fn authors_dropdown(ctx: &mut Ctx, bulk: bool, cap: &str, selected: i64) -> Result<String> {
+/// wp_dropdown_users() for the inline edit author selects: builds the
+/// `(quick_edit, bulk_edit)` pair with a single users query.
+fn authors_dropdown_pair(ctx: &mut Ctx, cap: &str, selected: i64) -> Result<(String, String)> {
     let p = ctx.table_prefix();
     let users = ctx
         .query_rows(&format!(
@@ -2618,12 +2636,7 @@ fn authors_dropdown(ctx: &mut Ctx, bulk: bool, cap: &str, selected: i64) -> Resu
     // capability checks. user_can still applies the capability hooks.
     let user_ids: Vec<_> = users.iter().map(|user| int(&field(user, "ID"))).collect();
     wprs_query::cache::cache_users(ctx, &user_ids).map_err(|e| e.to_string())?;
-    let mut out = String::from(
-        "<label class=\"inline-edit-author\"><span class=\"title\">Author</span><select name='post_author' class='authors'>\n",
-    );
-    if bulk {
-        out.push_str("\t<option value='-1'>&mdash; No Change &mdash;</option>\n");
-    }
+    let mut options = String::new();
     for (user, id) in users.into_iter().zip(user_ids) {
         if !wprs_auth::capabilities::user_can(ctx, id, cap.as_bytes(), &[])
             .map_err(|e| e.to_string())?
@@ -2638,26 +2651,29 @@ fn authors_dropdown(ctx: &mut Ctx, bulk: bool, cap: &str, selected: i64) -> Resu
         } else {
             ""
         };
-        out.push_str(&format!(
+        options.push_str(&format!(
             "\t<option value='{id}'{sel}>{name} ({login})</option>\n"
         ));
     }
-    out.push_str("</select></label>");
-    Ok(out)
+    let prefix = "<label class=\"inline-edit-author\"><span class=\"title\">Author</span><select name='post_author' class='authors'>\n";
+    let quick = format!("{prefix}{options}</select></label>");
+    let bulk = format!(
+        "{prefix}\t<option value='-1'>&mdash; No Change &mdash;</option>\n{options}</select></label>"
+    );
+    Ok((quick, bulk))
 }
 
 /// wp_dropdown_pages() for the quick and bulk edit parent selects:
-/// published pages by menu order and title.
-fn parent_dropdown(ctx: &mut Ctx, id: &str, bulk: bool) -> Result<String> {
-    require_unhooked(ctx, "quick_edit_dropdown_pages_args")?;
+/// published pages by menu order and title, sharing one `get_pages()` query.
+fn format_parent_dropdown(id: &str, bulk: bool, page_opts: &str) -> String {
     let mut out = format!("<select name='post_parent' id='{id}'>\n");
     if bulk {
         out.push_str("\t<option value=\"-1\">&mdash; No Change &mdash;</option>\n");
     }
     out.push_str("\t<option value=\"0\">Main Page (no parent)</option>\n");
-    out.push_str(&page_options(ctx, "menu_order,post_title ASC", 0)?);
+    out.push_str(page_opts);
     out.push_str("</select>\n");
-    Ok(out)
+    out
 }
 
 /// get_pages() of the published pages in hierarchical order, through
@@ -2985,15 +3001,10 @@ fn inline_edit(ctx: &mut Ctx, admin: &mut Admin, table: &ListTable) -> Result<St
     if !can_assign {
         return unsupported("category checklists without assign_categories");
     }
-    let quick_author = if edit_others {
-        authors_dropdown(ctx, false, caps.edit_posts, table.selected_author)?
+    let (quick_author, bulk_author) = if edit_others {
+        authors_dropdown_pair(ctx, caps.edit_posts, table.selected_author)?
     } else {
-        String::new()
-    };
-    let bulk_author = if edit_others {
-        authors_dropdown(ctx, true, caps.edit_posts, table.selected_author)?
-    } else {
-        String::new()
+        (String::new(), String::new())
     };
     if table.hierarchical {
         if !can_publish {
@@ -3011,8 +3022,10 @@ fn inline_edit(ctx: &mut Ctx, admin: &mut Admin, table: &ListTable) -> Result<St
             .replace("{templates}", &templates)
             .replace("{colspan}", &columns(table).len().to_string())
             .replace("{nonce}", &inline_nonce);
+        require_unhooked(ctx, "quick_edit_dropdown_pages_args")?;
+        let page_opts = page_options(ctx, "menu_order,post_title ASC", 0)?;
         for (id, bulk) in [("post_parent", false), ("bulk_edit_post_parent", true)] {
-            let dropdown = parent_dropdown(ctx, id, bulk)?;
+            let dropdown = format_parent_dropdown(id, bulk, &page_opts);
             out = out.replace(&format!("{{parent:{id}}}"), &dropdown);
         }
         if classic_without_templates {

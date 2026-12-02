@@ -70,6 +70,7 @@ struct Query {
     user: Option<i64>,
     /// The global $post_id: absint( $_REQUEST['p'] ).
     post: i64,
+    paged: i64,
     search: String,
     comment_type: String,
     orderby: Option<&'static str>,
@@ -111,6 +112,7 @@ fn check_query(query: &str) -> Result<Query> {
     let mut status: Option<Vec<u8>> = None;
     let mut user: Option<Vec<u8>> = None;
     let mut post: Option<Vec<u8>> = None;
+    let mut paged: i64 = 1;
     let mut search = String::new();
     let mut comment_type = String::new();
     let mut orderby: Option<&'static str> = None;
@@ -146,11 +148,13 @@ fn check_query(query: &str) -> Result<Query> {
             "order" => {
                 order_asc = lossy(v).eq_ignore_ascii_case("asc");
             }
+            "paged" => {
+                paged = int(v).max(1);
+            }
             // Harmless GET form fields submitted by #comments-form (Search / Filter).
             "action"
             | "action2"
             | "filter_action"
-            | "paged"
             | "pagegen_timestamp"
             | "_total"
             | "_per_page"
@@ -186,6 +190,7 @@ fn check_query(query: &str) -> Result<Query> {
         status,
         user,
         post,
+        paged,
         search,
         comment_type,
         orderby,
@@ -396,6 +401,7 @@ pub(crate) fn prepare(
         status,
         user,
         post: post_id,
+        paged: requested_page,
         search,
         comment_type,
         orderby,
@@ -454,10 +460,27 @@ pub(crate) fn prepare(
             if n < 1 { 20 } else { n }
         }
     };
-    let pagenum = 1;
     let prefix = ctx.table_prefix();
     let number_wanted = per_page + per_page.min(8);
     let where_clause = status_where(status, post_id, user, &comment_type, &search);
+    let total_items = ctx
+        .query_column(&format!(
+            "SELECT COUNT(*) FROM {prefix}comments WHERE {where_clause}"
+        ))
+        .map_err(|e| e.to_string())?
+        .first()
+        .map_or(0, |n| int(n));
+    let total_pages = if per_page > 0 {
+        (total_items + per_page - 1) / per_page
+    } else {
+        0
+    };
+    let pagenum = if total_pages > 0 {
+        requested_page.clamp(1, total_pages)
+    } else {
+        1
+    };
+    let offset = (pagenum - 1) * per_page;
     let order_col = orderby.unwrap_or("comment_date_gmt");
     let order_dir = if orderby.is_some() && order_asc {
         "ASC"
@@ -468,7 +491,7 @@ pub(crate) fn prepare(
     // first, then each comment.
     let ids = ctx
         .query_column(&format!(
-            "SELECT {prefix}comments.comment_ID FROM {prefix}comments WHERE {where_clause} ORDER BY {prefix}comments.{order_col} {order_dir} LIMIT 0,{number_wanted}"
+            "SELECT {prefix}comments.comment_ID FROM {prefix}comments WHERE {where_clause} ORDER BY {prefix}comments.{order_col} {order_dir} LIMIT {offset},{number_wanted}"
         ))
         .map_err(|e| e.to_string())?;
     let mut rows = Vec::new();
@@ -489,21 +512,6 @@ pub(crate) fn prepare(
         }
     }
     let pending = pending_counts(ctx, &post_ids)?;
-    let total_items = ctx
-        .query_column(&format!(
-            "SELECT COUNT(*) FROM {prefix}comments WHERE {where_clause}"
-        ))
-        .map_err(|e| e.to_string())?
-        .first()
-        .map_or(0, |n| int(n));
-    let total_pages = if per_page > 0 {
-        (total_items + per_page - 1) / per_page
-    } else {
-        0
-    };
-    if total_pages > 1 {
-        return unsupported("edit-comments.php with more than one page");
-    }
     let counts = super::dashboard::post_comment_counts(ctx, post_id)?;
     let post = if post_id != 0 {
         let prefix = ctx.table_prefix();
@@ -788,43 +796,14 @@ fn tablenav(ctx: &mut Ctx, table: &CommentsTable, which: &str) -> Result<String>
         out.push_str(&format!("<input type=\"submit\" name=\"delete_all\" id=\"delete_all\" class=\"button apply\" value=\"{title}\"  />"));
     }
     out.push_str("</div>");
-    out.push_str(&pagination(table, which));
+    out.push_str(&super::edit::pagination_html(
+        ctx,
+        (table.total_items, table.total_pages, table.pagenum),
+        "Comments list navigation",
+        which,
+    )?);
     out.push_str("\n\t\t<br class=\"clear\" />\n\t</div>\n\t\t");
     Ok(out)
-}
-
-fn pagination(table: &CommentsTable, which: &str) -> String {
-    let total = table.total_items;
-    if total == 0 {
-        return "<div class=\"tablenav-pages no-pages\"><span class=\"displaying-num\">0 items</span></div>".into();
-    }
-    if table.total_pages > 1 {
-        // Paged links need the current URL; only one page is ported so far.
-        return String::new();
-    }
-    let items = if total == 1 {
-        "1 item".to_string()
-    } else {
-        format!("{} items", number(total))
-    };
-    let current = table.pagenum;
-    let pages = table.total_pages;
-    let total_pages = format!("<span class='total-pages'>{}</span>", number(pages));
-    let mut links = vec![
-        "<span class=\"tablenav-pages-navspan button disabled\" aria-hidden=\"true\">&laquo;</span>".to_string(),
-        "<span class=\"tablenav-pages-navspan button disabled\" aria-hidden=\"true\">&lsaquo;</span>".to_string(),
-    ];
-    if which == "bottom" {
-        links.push(format!("<span class=\"screen-reader-text\">Current Page</span><span id=\"table-paging\" class=\"paging-input\"><span class=\"tablenav-paging-text\">{current} of {total_pages}</span></span>"));
-    } else {
-        links.push(format!("<span class=\"paging-input\"><label for=\"current-page-selector\" class=\"screen-reader-text\">Current Page</label><input class='current-page' id='current-page-selector' type='text'\n\t\t\t\t\tname='paged' value='{current}' size='{}' aria-describedby='table-paging' /><span class='tablenav-paging-text'> of {total_pages}</span></span>", pages.to_string().len()));
-    }
-    links.push("<span class=\"tablenav-pages-navspan button disabled\" aria-hidden=\"true\">&rsaquo;</span>".to_string());
-    links.push("<span class=\"tablenav-pages-navspan button disabled\" aria-hidden=\"true\">&raquo;</span>".to_string());
-    format!(
-        "<div class='tablenav-pages one-page'><span class=\"displaying-num\">{items}</span>\n<span class='pagination-links'>{}</span></div>",
-        links.join("\n")
-    )
 }
 
 fn column_headers(ctx: &mut Ctx, table: &CommentsTable, n: u32) -> Result<String> {

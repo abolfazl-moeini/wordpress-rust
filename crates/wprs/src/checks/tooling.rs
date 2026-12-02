@@ -311,12 +311,26 @@ where
 }}
 "#
             );
+            let descriptor_php = format!(
+                r#"<?php
+/**
+ * Plugin Name: {title}
+ * Description: {title} plugin for wprs.
+ * Version: 0.1.0
+ * Text Domain: {slug}
+ */
+"#
+            );
             std::fs::write(dir.join("Cargo.toml"), cargo_toml)?;
+            std::fs::write(dir.join(format!("{slug}.php")), descriptor_php)?;
             std::fs::write(src_dir.join("lib.rs"), lib_rs)?;
             created_files.push(format!("{subdir}/{slug}/Cargo.toml"));
+            created_files.push(format!("{subdir}/{slug}/{slug}.php"));
             created_files.push(format!("{subdir}/{slug}/src/lib.rs"));
         }
         ExtensionKind::Theme => {
+            let assets_css_dir = dir.join("assets/css");
+            std::fs::create_dir_all(&assets_css_dir)?;
             let cargo_toml = format!(
                 r#"[package]
 name = "{crate_name}"
@@ -332,32 +346,199 @@ text_domain = "{slug}"
 sdk_version = "{sdk_version}"
 
 [dependencies]
-wprs-sdk = {{ path = "../../../crates/wprs-sdk" }}
+wprs-php = {{ path = "../../../crates/wprs-php" }}
+wprs-theme = {{ path = "../../../crates/wprs-theme" }}
 "#
             );
             let style_css = format!(
                 r#"/*
 Theme Name: {title}
 Version: 0.1.0
-Description: {title} theme for wprs.
+Description: {title} classic theme for wprs.
 Text Domain: {slug}
 */
+
+:root {{
+  --bg: #ffffff;
+  --fg: #18181b;
+  --muted: #52525b;
+  --accent: #cd412a;
+}}
+
+body {{
+  margin: 0;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  line-height: 1.65;
+  color: var(--fg);
+  background: var(--bg);
+}}
+
+.site-header,
+.site-main,
+.site-footer {{
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 1.5rem 1.25rem;
+}}
+
+.site-header {{
+  border-bottom: 1px solid #e4e4e7;
+}}
+
+.site-footer {{
+  border-top: 1px solid #e4e4e7;
+  color: var(--muted);
+  font-size: 0.9rem;
+}}
+
+a {{
+  color: var(--accent);
+}}
 "#
             );
             let lib_rs = format!(
                 r#"#![forbid(unsafe_code)]
-//! {title} — WordPress Rust theme scaffolded by `wprs new theme {slug}`.
+//! {title} — WordPress Rust classic theme scaffolded by `wprs new theme {slug}`.
+
+use wprs_php::PhpArray;
+use wprs_theme::classic::{{
+    Templates, Theme, add_action, conditional, echo, general, head, post, supports,
+}};
+use wprs_theme::{{ThemeContext, ThemeError}};
 
 pub const SLUG: &str = "{slug}";
 pub const NAME: &str = "{title}";
 pub const VERSION: &str = "0.1.0";
+
+pub struct {struct_name};
+
+/// Theme instance registered in `crates/wprs/src/main.rs` (`CLASSIC_THEMES`).
+pub static THEME: {struct_name} = {struct_name};
+
+impl<C: ThemeContext + 'static> Theme<C> for {struct_name} {{
+    fn stylesheet(&self) -> &'static str {{
+        SLUG
+    }}
+
+    fn style_css(&self) -> &'static str {{
+        include_str!("../style.css")
+    }}
+
+    fn templates(&self, templates: &mut Templates<C>) {{
+        templates
+            .add("header", header::<C>)
+            .add("footer", footer::<C>)
+            .add("index", index::<C>)
+            .add("single", single::<C>)
+            .add("page", page::<C>)
+            .add("404", not_found::<C>);
+    }}
+
+    fn files(&self) -> &'static [&'static str] {{
+        &[
+            "header.php",
+            "footer.php",
+            "index.php",
+            "single.php",
+            "page.php",
+            "404.php",
+        ]
+    }}
+
+    fn setup(&self, ctx: &mut C) -> Result<(), ThemeError> {{
+        add_action(ctx, "after_setup_theme", "{slug}_setup", 10, |ctx, _| {{
+            supports::add_theme_support(ctx, "title-tag", &[])?;
+            supports::add_theme_support(ctx, "post-thumbnails", &[])?;
+            Ok(())
+        }});
+        add_action(ctx, "wp_enqueue_scripts", "{slug}_scripts", 10, |ctx, _| {{
+            let uri = general::get_stylesheet_uri(ctx)?;
+            head::wp_enqueue_style(ctx, "{slug}-style", &uri, &[], VERSION, "all")?;
+            Ok(())
+        }});
+        Ok(())
+    }}
+}}
+
+fn header<C: ThemeContext + 'static>(ctx: &mut C, _: &PhpArray) -> Result<(), ThemeError> {{
+    echo(ctx, "<!doctype html>\n<html ");
+    general::language_attributes(ctx)?;
+    echo(ctx, ">\n<head>\n<meta charset=\"");
+    general::bloginfo(ctx, "charset")?;
+    echo(ctx, "\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n");
+    head::wp_head(ctx)?;
+    echo(ctx, "</head>\n<body ");
+    general::body_class(ctx)?;
+    echo(ctx, ">\n");
+    head::wp_body_open(ctx)?;
+    echo(ctx, "<header class=\"site-header\"><a href=\"/\"><strong>");
+    general::bloginfo(ctx, "name")?;
+    echo(ctx, "</strong></a></header>\n<main class=\"site-main\">\n");
+    Ok(())
+}}
+
+fn footer<C: ThemeContext + 'static>(ctx: &mut C, _: &PhpArray) -> Result<(), ThemeError> {{
+    echo(ctx, "</main>\n<footer class=\"site-footer\">&copy; ");
+    general::bloginfo(ctx, "name")?;
+    echo(ctx, "</footer>\n");
+    head::wp_footer(ctx)?;
+    echo(ctx, "</body>\n</html>\n");
+    Ok(())
+}}
+
+fn render_loop<C: ThemeContext + 'static>(ctx: &mut C) -> Result<(), ThemeError> {{
+    let singular = conditional::is_singular(ctx)?;
+    while post::have_posts(ctx)? {{
+        post::the_post(ctx)?;
+        echo(ctx, "<article>\n");
+        if singular {{
+            post::the_title(ctx, b"<h1>", b"</h1>")?;
+            post::the_content(ctx, None)?;
+        }} else {{
+            let link = post::get_permalink(ctx)?;
+            let link = general::esc_url(ctx, &link)?;
+            let before = [b"<h2><a href=\"".as_slice(), &link, b"\">"].concat();
+            post::the_title(ctx, &before, b"</a></h2>")?;
+            post::the_excerpt(ctx)?;
+        }}
+        echo(ctx, "</article>\n");
+    }}
+    Ok(())
+}}
+
+fn index<C: ThemeContext + 'static>(ctx: &mut C, _: &PhpArray) -> Result<(), ThemeError> {{
+    general::get_header(ctx, None)?;
+    render_loop(ctx)?;
+    general::get_footer(ctx, None)?;
+    Ok(())
+}}
+
+fn single<C: ThemeContext + 'static>(ctx: &mut C, _: &PhpArray) -> Result<(), ThemeError> {{
+    index(ctx, &PhpArray::new())
+}}
+
+fn page<C: ThemeContext + 'static>(ctx: &mut C, _: &PhpArray) -> Result<(), ThemeError> {{
+    index(ctx, &PhpArray::new())
+}}
+
+fn not_found<C: ThemeContext + 'static>(ctx: &mut C, _: &PhpArray) -> Result<(), ThemeError> {{
+    general::get_header(ctx, None)?;
+    echo(ctx, "<h1>Not Found</h1><p>The requested page could not be found.</p>\n");
+    general::get_footer(ctx, None)?;
+    Ok(())
+}}
 "#
             );
             std::fs::write(dir.join("Cargo.toml"), cargo_toml)?;
             std::fs::write(dir.join("style.css"), style_css)?;
+            std::fs::write(
+                assets_css_dir.join("theme.css"),
+                "/* Custom theme styles */\n",
+            )?;
             std::fs::write(src_dir.join("lib.rs"), lib_rs)?;
             created_files.push(format!("{subdir}/{slug}/Cargo.toml"));
             created_files.push(format!("{subdir}/{slug}/style.css"));
+            created_files.push(format!("{subdir}/{slug}/assets/css/theme.css"));
             created_files.push(format!("{subdir}/{slug}/src/lib.rs"));
         }
     }
@@ -485,10 +666,28 @@ pub fn doctor(config_path: &Path, root: &Path) -> Result<()> {
         }
     }
 
-    // 3. Filesystem & permissions check
-    let wp_includes = root.join("wp-includes");
-    let wp_admin = root.join("wp-admin");
-    let wp_content = root.join("wp-content");
+    // 3. Filesystem & permissions check (supports both release layout and repo checkout layout).
+    let wp_includes = if root.join("wp-includes/js").is_dir() {
+        root.join("wp-includes")
+    } else if root.join("assets/wp-includes/js").is_dir() {
+        root.join("assets/wp-includes")
+    } else {
+        root.join("wp-includes")
+    };
+    let wp_admin = if root.join("wp-admin/css").is_dir() {
+        root.join("wp-admin")
+    } else if root.join("assets/wp-admin/css").is_dir() {
+        root.join("assets/wp-admin")
+    } else {
+        root.join("wp-admin")
+    };
+    let wp_content = if root.join("wp-content").is_dir() {
+        root.join("wp-content")
+    } else if root.join("assets/wp-content").is_dir() {
+        root.join("assets/wp-content")
+    } else {
+        root.join("wp-content")
+    };
     let uploads = wp_content.join("uploads");
     let languages = wp_content.join("languages");
     let uploads_ok = !uploads.exists() || dir_writable(&uploads);
@@ -580,8 +779,6 @@ pub fn doctor(config_path: &Path, root: &Path) -> Result<()> {
 fn attribute_build_failure(stderr: &str) -> Option<(String, String)> {
     for line in stderr.lines() {
         for (kind, prefix) in [
-            ("plugin", "extensions/plugins/"),
-            ("theme", "extensions/themes/"),
             ("plugin", "wp-content/plugins/"),
             ("theme", "wp-content/themes/"),
         ] {
@@ -603,6 +800,7 @@ fn attribute_build_failure(stderr: &str) -> Option<(String, String)> {
 /// or theme without touching any running server process.
 pub fn build_site(release: bool) -> Result<()> {
     let root = std::env::current_dir()?;
+    let compiled_plugins = crate::compiled_plugins().list();
     for (kind, subdir) in [("plugin", "plugins"), ("theme", "themes")] {
         let dir = root.join("wp-content").join(subdir);
         let entries = match std::fs::read_dir(dir) {
@@ -623,8 +821,15 @@ pub fn build_site(release: bool) -> Result<()> {
             {
                 continue;
             }
+            if kind == "plugin"
+                && compiled_plugins
+                    .iter()
+                    .any(|plugin| slug == std::ffi::OsStr::new(plugin.slug.as_str()))
+            {
+                continue;
+            }
             return Err(format!(
-                "wprs build cannot link the discovered Rust {kind} {:?}",
+                "wprs build cannot link the discovered Rust {kind} {:?} — add it to Cargo.toml and register it in crates/wprs/src/main.rs (see docs/EXTENSIONS.md)",
                 slug
             )
             .into());
@@ -644,7 +849,7 @@ pub fn build_site(release: bool) -> Result<()> {
                 "ok": true,
                 "profile": profile,
                 "binary": format!("target/{profile}/wprs"),
-                "plugins": 0,
+                "plugins": compiled_plugins.len(),
                 "themes": crate::CLASSIC_THEMES.len(),
             })
         );

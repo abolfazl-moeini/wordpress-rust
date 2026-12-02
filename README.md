@@ -104,7 +104,8 @@ bundle_admin_scripts = true
 
 ## Documentation
 
-The [deployment guide](docs/DEPLOY.md) covers VPS installs, SSH push deploys, Caddy, Nginx, Cloudflare, Multisite, backups, and `systemd` hardening.
+- [Themes & plugins guide](docs/EXTENSIONS.md) — unified `wp-content/` layout for block themes, classic Rust themes, and plugins.
+- [Deployment guide](docs/DEPLOY.md) — VPS installs, SSH push deploys, Caddy, Nginx, Cloudflare, Multisite, backups, and `systemd` hardening.
 
 ## License
 

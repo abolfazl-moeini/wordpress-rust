@@ -39,7 +39,9 @@ use std::{
     collections::{BTreeMap, HashMap},
     sync::Arc,
 };
-use wprs_php::Value;
+use wprs_php::{FastBuildHasher, Value};
+
+type FastMap<K, V> = HashMap<K, V, FastBuildHasher>;
 
 pub type CallbackFn<C> = Arc<dyn Fn(&mut C, &[Value]) -> Value + Send + Sync>;
 type Table<C> = BTreeMap<i64, IndexMap<String, Callback<C>>>;
@@ -59,12 +61,14 @@ impl<C> Clone for Callback<C> {
 
 /// A frozen registry has no request state and can be shared by all workers.
 pub struct Registry<C> {
-    tables: HashMap<String, Arc<Table<C>>>,
+    tables: FastMap<String, Arc<Table<C>>>,
+    has_all: bool,
 }
 impl<C> Default for Registry<C> {
     fn default() -> Self {
         Self {
-            tables: HashMap::new(),
+            tables: FastMap::default(),
+            has_all: false,
         }
     }
 }
@@ -72,6 +76,7 @@ impl<C> Clone for Registry<C> {
     fn clone(&self) -> Self {
         Self {
             tables: self.tables.clone(),
+            has_all: self.has_all,
         }
     }
 }
@@ -79,6 +84,9 @@ impl<C> Registry<C> {
     /// wp-includes/plugin.php::add_filter / WP_Hook::add_filter at boot.
     /// Callback IDs are explicit stable Rust tokens; duplicate IDs replace in place.
     pub fn add(&mut self, name: &str, id: &str, priority: i64, callback: Callback<C>) {
+        if name == "all" {
+            self.has_all = true;
+        }
         Arc::make_mut(self.tables.entry(name.into()).or_default())
             .entry(priority)
             .or_default()
@@ -160,12 +168,13 @@ pub struct Hooks<C> {
     base: Arc<Registry<C>>,
     // None is a tombstone masking a boot registration. Detached active Hook
     // instances survive removal, just as a running PHP WP_Hook object does.
-    overlay: HashMap<String, Option<usize>>,
+    overlay: FastMap<String, Option<usize>>,
     instances: Vec<Hook<C>>,
     stack: Vec<String>,
-    action_counts: HashMap<String, u64>,
-    filter_counts: HashMap<String, u64>,
+    action_counts: FastMap<String, u64>,
+    filter_counts: FastMap<String, u64>,
     features: StateMap,
+    has_all: bool,
     aborted: bool,
 }
 impl<C> Default for Hooks<C> {
@@ -175,14 +184,16 @@ impl<C> Default for Hooks<C> {
 }
 impl<C> Hooks<C> {
     pub fn new(base: Arc<Registry<C>>) -> Self {
+        let has_all = base.has_all;
         Self {
             base,
-            overlay: HashMap::new(),
+            overlay: FastMap::default(),
             instances: Vec::new(),
             stack: Vec::new(),
-            action_counts: HashMap::new(),
-            filter_counts: HashMap::new(),
+            action_counts: FastMap::default(),
+            filter_counts: FastMap::default(),
             features: StateMap::default(),
+            has_all,
             aborted: false,
         }
     }
@@ -199,8 +210,9 @@ impl<C> Hooks<C> {
         self.aborted = false;
     }
     /// Whether a named filter or the global `all` hook can observe a filter call.
+    #[inline]
     pub fn observes_filter(&self, name: &str) -> bool {
-        !self.aborted && (self.exists("all") || self.exists(name))
+        !self.aborted && (self.has_all || self.exists(name))
     }
     /// Preserve `did_filter` when an unobserved value need not be materialized.
     pub fn record_unobserved_filter(&mut self, name: &str) {
@@ -216,10 +228,19 @@ impl<C> Hooks<C> {
             self.filter_counts.insert(name.into(), 1);
         }
     }
+    #[inline]
     fn exists(&self, name: &str) -> bool {
         match self.overlay.get(name) {
             Some(id) => id.is_some(),
             None => self.base.tables.contains_key(name),
+        }
+    }
+    #[inline]
+    fn table_ref(&self, name: &str) -> Option<&Table<C>> {
+        match self.overlay.get(name) {
+            Some(Some(id)) => Some(self.instances[*id].callbacks.as_ref()),
+            Some(None) => None,
+            None => self.base.tables.get(name).map(Arc::as_ref),
         }
     }
     fn lookup(&mut self, name: &str) -> Option<usize> {
@@ -259,6 +280,9 @@ impl<C> Hooks<C> {
             .or_default()
             .insert(callback_id.into(), callback);
         hook.resort(Some(priority), existed);
+        if name == "all" {
+            self.has_all = true;
+        }
         true
     }
 
@@ -278,6 +302,9 @@ impl<C> Hooks<C> {
         }
         if hook.callbacks.is_empty() {
             self.overlay.insert(name.into(), None);
+            if name == "all" {
+                self.has_all = false;
+            }
         }
         existed
     }
@@ -294,6 +321,9 @@ impl<C> Hooks<C> {
             hook.resort(None, false);
             if hook.callbacks.is_empty() {
                 self.overlay.insert(name.into(), None);
+                if name == "all" {
+                    self.has_all = false;
+                }
             }
         }
         true
@@ -302,10 +332,9 @@ impl<C> Hooks<C> {
     /// wp-includes/plugin.php::has_filter / has_action and WP_Hook::has_filter.
     /// A callback-only lookup returns its first priority (including zero).
     pub fn has(&mut self, name: &str, callback: Option<&str>, priority: Option<i64>) -> Value {
-        let Some(id) = self.lookup(name) else {
+        let Some(table) = self.table_ref(name) else {
             return Value::Bool(false);
         };
-        let table = &self.instances[id].callbacks;
         let Some(callback) = callback else {
             return Value::Bool(table.values().any(|group| !group.is_empty()));
         };
@@ -324,9 +353,7 @@ impl<C> Hooks<C> {
 
     /// The lowest priority a callback is attached at, if any.
     pub fn lowest_priority(&mut self, name: &str) -> Option<i64> {
-        let id = self.lookup(name)?;
-        self.instances[id]
-            .callbacks
+        self.table_ref(name)?
             .iter()
             .filter(|(_, group)| !group.is_empty())
             .map(|(priority, _)| *priority)
@@ -335,14 +362,10 @@ impl<C> Hooks<C> {
 
     /// The number of callbacks attached to a hook, over all priorities.
     pub fn callback_count(&mut self, name: &str) -> usize {
-        let Some(id) = self.lookup(name) else {
+        let Some(table) = self.table_ref(name) else {
             return 0;
         };
-        self.instances[id]
-            .callbacks
-            .values()
-            .map(|group| group.len())
-            .sum()
+        table.values().map(|group| group.len()).sum()
     }
 
     /// wp-includes/plugin.php::current_filter / current_action.

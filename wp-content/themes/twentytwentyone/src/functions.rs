@@ -780,8 +780,8 @@ fn password_form<C: ThemeContext>(ctx: &mut C, args: &[Value]) -> Result<Value, 
     let Value::String(siteurl) = wprs_options::get(ctx, "siteurl", None)? else {
         return unsupported("non-string siteurl");
     };
-    if !siteurl.starts_with(b"http://") {
-        return unsupported("non-HTTP siteurl for the password form");
+    if !(siteurl.starts_with(b"http://") || siteurl.starts_with(b"https://")) {
+        return unsupported("non-HTTP(S) siteurl for the password form");
     }
     let action = wprs_theme::classic::general::esc_url(
         ctx,
@@ -952,10 +952,7 @@ fn dark_mode_the_switch<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> 
     let uri = String::from_utf8_lossy(&uri).into_owned();
     let js = format!(
         "{}\n//# sourceURL={uri}",
-        include_str!(
-            "../../../../assets/wp-content/themes/twentytwentyone/assets/js/dark-mode-toggler.js"
-        )
-        .trim_end()
+        include_str!("../assets/js/dark-mode-toggler.js").trim_end()
     );
     let tag = wprs_theme::classic::head::wp_get_inline_script_tag(ctx, &js)?;
     wprs_theme::classic::echo(ctx, tag);

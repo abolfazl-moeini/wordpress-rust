@@ -371,8 +371,8 @@ pub fn admin_url<C: ThemeContext>(ctx: &mut C, path: &str) -> Result<Vec<u8>, Th
     let Value::String(site) = wprs_options::get(ctx, "siteurl", None)? else {
         return unsupported("non-string siteurl");
     };
-    if !site.starts_with(b"http://") {
-        return unsupported("non-HTTP siteurl for admin URLs");
+    if !(site.starts_with(b"http://") || site.starts_with(b"https://")) {
+        return unsupported("non-HTTP(S) siteurl for admin URLs");
     }
     Ok([site.as_slice(), b"/wp-admin/", path.as_bytes()].concat())
 }

@@ -164,14 +164,22 @@ fn has_path(path: &str) -> bool {
 }
 
 pub(crate) fn set_url_scheme(ctx: &mut Ctx, url: &[u8], scheme: Option<&str>) -> Result<Vec<u8>> {
+    let trimmed = php_trim(url);
     let effective = match scheme {
         Some("relative") => "relative",
         Some("https") => "https",
+        Some("http") => "http",
+        _ if ctx.is_ssl() || trimmed.starts_with(b"https://") => "https",
         _ => "http",
     };
-    let mut url = php_trim(url).to_vec();
+    let mut url = trimmed.to_vec();
     if url.starts_with(b"//") {
-        url = [b"http:".as_slice(), &url].concat();
+        let prefix: &[u8] = if effective == "https" {
+            b"https:"
+        } else {
+            b"http:"
+        };
+        url = [prefix, &url].concat();
     }
     let scheme_end = url
         .iter()
@@ -2120,8 +2128,9 @@ pub fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
         require_unhooked(ctx, hook)?;
     }
     for name in ["siteurl", "home"] {
-        if !option_bytes(ctx, name)?.starts_with(b"http://") {
-            return unsupported("non-HTTP site URLs (force_ssl_admin)");
+        let val = option_bytes(ctx, name)?;
+        if !(val.starts_with(b"http://") || val.starts_with(b"https://")) {
+            return unsupported("non-HTTP(S) site URLs");
         }
     }
     if option_bytes(ctx, "html_type")? != b"text/html" {
@@ -2199,17 +2208,29 @@ pub fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
         // A failed login renders as the cookie's user: only stale cookies
         // (no current user) are ported for that. A successful one does not
         // depend on them.
-        let names = wprs_auth::cookie::CookieNames::new(&option_bytes(ctx, "siteurl")?);
+        let siteurl = option_bytes(ctx, "siteurl")?;
+        let names = wprs_auth::cookie::CookieNames::new(&siteurl);
         let cookie = |name: &str| {
             ctx.cookies
                 .iter()
                 .find(|(n, _)| n == name.as_bytes())
                 .map(|(_, v)| v.clone())
         };
-        let (auth, logged) = (cookie(&names.auth), cookie(&names.logged_in));
-        let user = wprs_auth::cookie::determine_current_user(
+        let is_https = ctx.is_ssl() || siteurl.starts_with(b"https://");
+        let (auth, auth_scheme) = if is_https {
+            if let Some(sec) = cookie(&names.secure_auth) {
+                (Some(sec), "secure_auth")
+            } else {
+                (cookie(&names.auth), "auth")
+            }
+        } else {
+            (cookie(&names.auth), "auth")
+        };
+        let logged = cookie(&names.logged_in);
+        let (user, _) = wprs_auth::cookie::determine_current_user_grace_scheme(
             ctx,
             auth.as_deref(),
+            auth_scheme,
             logged.as_deref(),
             false,
             false,
@@ -2231,27 +2252,38 @@ pub fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
             format!("{}; charset={}", lossy(&html_type), lossy(&charset)),
         ),
     ];
-    // TEST_COOKIE for COOKIEPATH and, when different, SITECOOKIEPATH. The
-    // login URL is plain HTTP, so the cookie is not secure.
+    // TEST_COOKIE for COOKIEPATH and, when different, SITECOOKIEPATH.
+    let scheme_len = |url: &[u8]| -> usize {
+        if url.starts_with(b"https://") {
+            8
+        } else if url.starts_with(b"http://") {
+            7
+        } else {
+            0
+        }
+    };
     let cookie_path = |url: Vec<u8>| -> Vec<u8> {
         let url = [url.as_slice(), b"/"].concat();
-        let host_end = url[7..]
+        let off = scheme_len(&url);
+        let host_end = url[off..]
             .iter()
             .position(|b| *b == b'/')
-            .map_or(url.len(), |p| p + 7);
+            .map_or(url.len(), |p| p + off);
         url[host_end..].to_vec()
     };
     let home = option_bytes(ctx, "home")?;
     let siteurl = option_bytes(ctx, "siteurl")?;
+    let secure_cookie = ctx.is_ssl() || siteurl.starts_with(b"https://");
     let cookie_path_home = cookie_path(home);
     let site_cookie_path = cookie_path(siteurl);
     for path in std::iter::once(&cookie_path_home)
         .chain((site_cookie_path != cookie_path_home).then_some(&site_cookie_path))
     {
+        let secure_attr = if secure_cookie { "; Secure" } else { "" };
         headers.push((
             "Set-Cookie".into(),
             format!(
-                "wordpress_test_cookie=WP%20Cookie%20check; path={}; HttpOnly",
+                "wordpress_test_cookie=WP%20Cookie%20check; path={}{secure_attr}; HttpOnly",
                 lossy(path)
             ),
         ));
@@ -2491,10 +2523,17 @@ fn clear_auth_cookies(ctx: &mut Ctx, headers: &mut Vec<(String, String)>) -> Res
     let home = option_bytes(ctx, "home")?;
     let site = option_bytes(ctx, "siteurl")?;
     let path = |url: &[u8]| -> Vec<u8> {
-        let end = url[7..]
+        let off = if url.starts_with(b"https://") {
+            8
+        } else if url.starts_with(b"http://") {
+            7
+        } else {
+            0
+        };
+        let end = url[off..]
             .iter()
             .position(|b| *b == b'/')
-            .map_or(url.len(), |i| i + 7);
+            .map_or(url.len(), |i| i + off);
         let tail = &url[end..];
         if tail.ends_with(b"/") {
             tail.to_vec()
@@ -2617,10 +2656,17 @@ fn wp_logout(
     let _ = requested;
     // wp_safe_redirect: only same-host targets are ported.
     let home = option_bytes(ctx, "home")?;
-    let host_end = home[7..]
+    let off = if home.starts_with(b"https://") {
+        8
+    } else if home.starts_with(b"http://") {
+        7
+    } else {
+        0
+    };
+    let host_end = home[off..]
         .iter()
         .position(|b| *b == b'/')
-        .map_or(home.len(), |p| p + 7);
+        .map_or(home.len(), |p| p + off);
     let origin = [&home[..host_end], b"/"].concat();
     if !redirect_to.starts_with(&origin) {
         return unsupported("logout redirects outside the site (wp_validate_redirect)");
@@ -2680,11 +2726,21 @@ fn logout(ctx: &mut Ctx, get: &PhpArray, headers: Vec<(String, String)>) -> Resu
             .find(|(n, _)| n == name.as_bytes())
             .map(|(_, v)| v.clone())
     };
-    let auth_cookie = cookie(ctx, &names.auth);
+    let is_https = ctx.is_ssl() || siteurl.starts_with(b"https://");
+    let (auth_cookie, auth_scheme) = if is_https {
+        if let Some(sec) = cookie(ctx, &names.secure_auth) {
+            (Some(sec), "secure_auth")
+        } else {
+            (cookie(ctx, &names.auth), "auth")
+        }
+    } else {
+        (cookie(ctx, &names.auth), "auth")
+    };
     let logged_in = cookie(ctx, &names.logged_in);
-    let user_id = wprs_auth::cookie::determine_current_user(
+    let (user_id, _) = wprs_auth::cookie::determine_current_user_grace_scheme(
         ctx,
         auth_cookie.as_deref(),
+        auth_scheme,
         logged_in.as_deref(),
         false,
         false,

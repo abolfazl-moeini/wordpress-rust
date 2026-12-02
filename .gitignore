@@ -4,5 +4,8 @@
 
 # Runtime configuration contains database passwords and authentication salts.
 /wprs.toml
-/wp-content/
-/assets/wp-content/uploads
+
+# Runtime mutable site content inside wp-content/.
+/wp-content/uploads/
+/wp-content/cache/
+/wp-content/languages/

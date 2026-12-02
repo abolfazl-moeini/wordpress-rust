@@ -1700,15 +1700,31 @@ struct Auth {
     token: Vec<u8>,
 }
 
-/// wp_get_current_user over the request cookies (front end, plain HTTP GET).
+/// wp_get_current_user over the request cookies (HTTP or HTTPS).
 fn authenticate<C: RestContext>(ctx: &mut C) -> Result<Auth, RestError> {
     let siteurl = string_of(wprs_options::get(ctx, "siteurl", None)?, "siteurl")?;
     let names = wprs_auth::cookie::CookieNames::new(&siteurl);
-    let auth_cookie = ctx.cookie(names.auth.as_bytes()).map(<[u8]>::to_vec);
+    let is_https = ctx.is_ssl() || siteurl.starts_with(b"https://");
+    let (auth_cookie, auth_scheme) = if is_https {
+        if let Some(sec) = ctx.cookie(names.secure_auth.as_bytes()).map(<[u8]>::to_vec) {
+            (Some(sec), "secure_auth")
+        } else {
+            (
+                ctx.cookie(names.auth.as_bytes()).map(<[u8]>::to_vec),
+                "auth",
+            )
+        }
+    } else {
+        (
+            ctx.cookie(names.auth.as_bytes()).map(<[u8]>::to_vec),
+            "auth",
+        )
+    };
     let logged_in = ctx.cookie(names.logged_in.as_bytes()).map(<[u8]>::to_vec);
-    let user_id = wprs_auth::cookie::determine_current_user(
+    let (user_id, _) = wprs_auth::cookie::determine_current_user_grace_scheme(
         ctx,
         auth_cookie.as_deref(),
+        auth_scheme,
         logged_in.as_deref(),
         false,
         false,

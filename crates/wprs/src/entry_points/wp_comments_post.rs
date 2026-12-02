@@ -227,24 +227,34 @@ pub fn serve(ctx: &mut Ctx) -> Result<Option<Response>> {
     // wp_get_current_user() for the front end: the logged-in cookie.
     let site = option_text(ctx, "siteurl")?;
     let names = CookieNames::new(&site);
-    let logged = ctx
-        .cookies
-        .iter()
-        .find(|(n, _)| *n == names.logged_in.as_bytes())
-        .map(|(_, v)| v.clone());
-    let auth = ctx
-        .cookies
-        .iter()
-        .find(|(n, _)| *n == names.auth.as_bytes())
-        .map(|(_, v)| v.clone());
-    ctx.current_user = wprs_auth::cookie::determine_current_user(
+    let siteurl = option_text(ctx, "siteurl")?;
+    let is_https = ctx.is_ssl() || siteurl.starts_with(b"https://");
+    let find_cookie = |name: &str| {
+        ctx.cookies
+            .iter()
+            .find(|(n, _)| *n == name.as_bytes())
+            .map(|(_, v)| v.clone())
+    };
+    let logged = find_cookie(&names.logged_in);
+    let (auth, auth_scheme) = if is_https {
+        if let Some(sec) = find_cookie(&names.secure_auth) {
+            (Some(sec), "secure_auth")
+        } else {
+            (find_cookie(&names.auth), "auth")
+        }
+    } else {
+        (find_cookie(&names.auth), "auth")
+    };
+    ctx.current_user = wprs_auth::cookie::determine_current_user_grace_scheme(
         ctx,
         auth.as_deref(),
+        auth_scheme,
         logged.as_deref(),
         false,
         false,
     )
-    .map_err(|e| e.to_string())?;
+    .map_err(|e| e.to_string())?
+    .0;
     let token = if ctx.current_user == 0 {
         Vec::new()
     } else {
@@ -322,13 +332,20 @@ fn set_comment_cookies(
     let site = option_text(ctx, "siteurl")?;
     let hash = CookieNames::new(&site).hash;
     let home = option_text(ctx, "home")?;
-    if !home.starts_with(b"http://") {
-        return unsupported("commenter cookies for non-HTTP home URLs");
-    }
+    let Some(rest) = home
+        .strip_prefix(b"https://")
+        .or_else(|| home.strip_prefix(b"http://"))
+    else {
+        return unsupported("commenter cookies for non-HTTP(S) home URLs");
+    };
     let path = {
-        let rest = &home[7..];
         let at = rest.iter().position(|b| *b == b'/').unwrap_or(rest.len());
-        [&rest[at..], b"/"].concat()
+        let tail = &rest[at..];
+        if tail.ends_with(b"/") {
+            tail.to_vec()
+        } else {
+            [tail, b"/"].concat()
+        }
     };
     let now = ctx.now();
     let names = [

@@ -121,11 +121,21 @@ pub fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
             .find(|(n, _)| n == name.as_bytes())
             .map(|(_, v)| v.clone())
     };
-    let auth = cookie(ctx, &names.auth);
+    let is_https = ctx.is_ssl() || siteurl.starts_with(b"https://");
+    let (auth, auth_scheme) = if is_https {
+        if let Some(sec) = cookie(ctx, &names.secure_auth) {
+            (Some(sec), "secure_auth")
+        } else {
+            (cookie(ctx, &names.auth), "auth")
+        }
+    } else {
+        (cookie(ctx, &names.auth), "auth")
+    };
     let logged_in = cookie(ctx, &names.logged_in);
-    let (user, grace) = wprs_auth::cookie::determine_current_user_grace(
+    let (user, grace) = wprs_auth::cookie::determine_current_user_grace_scheme(
         ctx,
         auth.as_deref(),
+        auth_scheme,
         logged_in.as_deref(),
         false,
         true,

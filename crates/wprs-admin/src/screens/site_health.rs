@@ -961,7 +961,6 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
     }
     localize(ctx, &mut admin, status_tab)?;
     // WP_Site_Health::admin_body_class().
-    require_unhooked(ctx, "admin_body_class")?;
     admin.admin_body_class.push_str(" site-health");
     let mut tabs = String::new();
     for (slug, label) in [("", "Status"), ("debug", "Info")] {
@@ -1462,25 +1461,36 @@ fn wp_themes(ctx: &mut Ctx) -> Result<(Section, Section)> {
         return unsupported("a missing active theme");
     };
     // $_wp_theme_features in registration order: core's, then the theme's.
-    let mut features = vec![
-        "core-block-patterns",
-        "post-thumbnails",
-        "responsive-embeds",
-        "editor-styles",
-        "html5",
-        "automatic-feed-links",
-        "widgets-block-editor",
-        "block-templates",
-    ];
-    let Some(bundled) = active.bundled else {
-        return unsupported("Site Health info for classic themes");
+    let features = if let Some(bundled) = active.bundled {
+        let mut f = vec![
+            "core-block-patterns",
+            "post-thumbnails",
+            "responsive-embeds",
+            "editor-styles",
+            "html5",
+            "automatic-feed-links",
+            "widgets-block-editor",
+            "block-templates",
+        ];
+        if bundled.post_formats.is_some() {
+            f.push("post-formats");
+        }
+        if !bundled.editor_styles.is_empty() {
+            f.push("editor-style");
+        }
+        f
+    } else {
+        vec![
+            "core-block-patterns",
+            "automatic-feed-links",
+            "title-tag",
+            "post-thumbnails",
+            "html5",
+            "responsive-embeds",
+            "widgets",
+            "widgets-block-editor",
+        ]
     };
-    if bundled.post_formats.is_some() {
-        features.push("post-formats");
-    }
-    if !bundled.editor_styles.is_empty() {
-        features.push("editor-style");
-    }
     let uri = header(active, "AuthorURI");
     let theme_path = root()?
         .join("wp-content")

@@ -323,10 +323,10 @@ All plugins and classic themes in `wprs` are **compiled native Rust crates** reg
 
 ### Bundled Stock Plugins
 
-Every production `wprs` build ships with two compiled-in plugins plus their descriptor files in `assets/wp-content/plugins/`:
+Every production `wprs` build ships with two compiled-in plugins under `wp-content/plugins/`:
 
-- **Hello Dolly** (`extensions/plugins/hello-dolly` + `wp-content/plugins/hello.php`) — displays a lyric in `wp-admin`.
-- **WPRS Custom Fields (`WPRS-CF`)** (`extensions/plugins/wprs-cf` + `wp-content/plugins/wprs-cf/wprs-cf.php`) — SCF/ACF-compatible Custom Fields with Block Bindings, Shortcodes, REST API, ACF JSON sync (`wprs-cf-json/` & `acf-json/`), and a `wp-admin` Field Group Builder.
+- **Hello Dolly** (`wp-content/plugins/hello-dolly` + `wp-content/plugins/hello.php`) — displays a lyric in `wp-admin`.
+- **WPRS Custom Fields (`WPRS-CF`)** (`wp-content/plugins/wprs-cf/`) — SCF/ACF-compatible Custom Fields with Block Bindings, Shortcodes, REST API, ACF JSON sync (`wprs-cf-json/` & `acf-json/`), and a `wp-admin` Field Group Builder.
 
 Activate them in **wp-admin -> Plugins -> Installed Plugins**, or via the built-in WP-CLI compatible command:
 
@@ -338,8 +338,8 @@ wprs wp --config=/srv/wprs/wprs.toml --path=/srv/wprs plugin activate wprs-cf
 
 ### Bundled Block & Classic Themes
 
-- **Block Themes** (Twenty Twenty-Five, Twenty Twenty-Four, Twenty Twenty-Three) are always installed and ready in **Appearance -> Themes** and the **Site Editor**.
-- **Classic Themes** (e.g., Twenty Twenty-One in `extensions/themes/twentytwentyone`) are enabled by listing them in `wprs.toml`:
+- **Block Themes** (`wp-content/themes/twentytwentyfive`, `twentytwentyfour`, `twentytwentythree`) are always installed and ready in **Appearance -> Themes** and the **Site Editor**.
+- **Classic Themes** (e.g., Twenty Twenty-One in `wp-content/themes/twentytwentyone`) are enabled by listing them in `wprs.toml`:
 
 ```toml
 [themes]
@@ -348,9 +348,12 @@ installed = ["twentytwentyone"]
 
 ### Adding Your Own Rust Plugin or Theme
 
+See [docs/EXTENSIONS.md](EXTENSIONS.md) for the complete guide to adding block themes, classic themes, and plugins under `wp-content/`.
+
 ```bash
+wprs new theme my-theme
 wprs new plugin my-plugin
-# Implement hooks/blocks/REST endpoints with wprs-sdk, wire into Cargo.toml, then rebuild & deploy:
+# Wire into Cargo.toml, then rebuild & deploy:
 ./deploy/dist.sh --slim
 ./deploy/deploy-vps.sh user@my-server.com --domain example.com
 ```
