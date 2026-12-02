@@ -482,7 +482,7 @@ impl AssetCache {
                 .insert(header::ALLOW, HeaderValue::from_static("GET, HEAD"));
             return Some(response);
         }
-        Some(build_file_response(&cached, method, range, accepted))
+        Some(build_file_response(&cached, method, query, range, accepted))
     }
 
     fn try_serve_combined_cached(
@@ -531,12 +531,25 @@ impl AssetCache {
     }
 }
 
+fn file_cache_control(query: &str) -> HeaderValue {
+    let has_ver = query
+        .split('&')
+        .any(|pair| pair.strip_prefix("ver=").is_some_and(|v| !v.is_empty()));
+    if has_ver {
+        HeaderValue::from_static("public, max-age=31536000, immutable")
+    } else {
+        HeaderValue::from_static("public, max-age=3600")
+    }
+}
+
 fn build_file_response(
     cached: &CachedFileEntry,
     method: &str,
+    query: &str,
     range: Option<&[u8]>,
     accepted: AcceptedEncodings,
 ) -> Response {
+    let cache_control = file_cache_control(query);
     let length = cached.body.len();
     if let Some(range_header) = range {
         match parse_byte_range(range_header, length) {
@@ -556,6 +569,7 @@ fn build_file_response(
                     format!("bytes {start}-{end}/{length}").parse().unwrap(),
                 );
                 headers.insert(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"));
+                headers.insert(header::CACHE_CONTROL, cache_control);
                 headers.insert(
                     HeaderName::from_static("x-content-type-options"),
                     HeaderValue::from_static("nosniff"),
@@ -601,6 +615,7 @@ fn build_file_response(
         headers.insert(header::CONTENT_ENCODING, ce_header);
         headers.insert(header::VARY, HeaderValue::from_static("Accept-Encoding"));
         headers.insert(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"));
+        headers.insert(header::CACHE_CONTROL, cache_control);
         headers.insert(
             HeaderName::from_static("x-content-type-options"),
             HeaderValue::from_static("nosniff"),
@@ -616,6 +631,7 @@ fn build_file_response(
     headers.insert(header::CONTENT_TYPE, cached.content_type.clone());
     headers.insert(header::CONTENT_LENGTH, cached.content_length.clone());
     headers.insert(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"));
+    headers.insert(header::CACHE_CONTROL, cache_control);
     headers.insert(
         HeaderName::from_static("x-content-type-options"),
         HeaderValue::from_static("nosniff"),
@@ -908,7 +924,7 @@ pub fn serve_with_cache(
             .filter(|e| e.len == len && e.mtime == mtime)
             .cloned()
         {
-            return Some(build_file_response(&cached, method, range, accepted));
+            return Some(build_file_response(&cached, method, query, range, accepted));
         }
     }
 
@@ -945,7 +961,7 @@ pub fn serve_with_cache(
         seq: cache.map_or(0, AssetCache::next_seq),
         byte_size,
     };
-    let response = build_file_response(&entry, method, range, accepted);
+    let response = build_file_response(&entry, method, query, range, accepted);
     if let Some(asset_cache) = cache {
         asset_cache.put_file(file, entry);
     }
