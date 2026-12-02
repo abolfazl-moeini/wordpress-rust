@@ -716,3 +716,106 @@ fn page_cache_coherence_bypass_and_304_etag() {
         PageCacheLookup::Miss
     ));
 }
+
+#[test]
+fn page_cache_precompress_gzip_and_borrowed_key_lookup() {
+    use flate2::read::GzDecoder;
+    use std::io::Read;
+    use wprs_cache::{
+        PageCache, PageCacheConfig, PageCacheKey, PageCacheKeyRef, PageCacheLookup,
+        page_cache::{accepts_gzip, is_compressible_content_type},
+    };
+
+    assert!(!accepts_gzip(None));
+    assert!(!accepts_gzip(Some(b"identity")));
+    assert!(!accepts_gzip(Some(b"br, deflate")));
+    assert!(!accepts_gzip(Some(b"gzip;q=0")));
+    assert!(!accepts_gzip(Some(b"deflate, gzip; q=0.0")));
+    assert!(accepts_gzip(Some(b"gzip")));
+    assert!(accepts_gzip(Some(b"deflate, gzip, br")));
+    assert!(accepts_gzip(Some(b"x-gzip;q=0.5")));
+
+    assert!(is_compressible_content_type("text/html; charset=UTF-8"));
+    assert!(is_compressible_content_type("application/json"));
+    assert!(is_compressible_content_type(
+        "application/rss+xml; charset=UTF-8"
+    ));
+    assert!(is_compressible_content_type("image/svg+xml"));
+    assert!(!is_compressible_content_type("image/png"));
+    assert!(!is_compressible_content_type("font/woff2"));
+
+    let cache = PageCache::new(PageCacheConfig::default(), None);
+    let key = PageCacheKey {
+        host: "example.com".into(),
+        path: "/".into(),
+        query: "p=1".into(),
+        mobile: false,
+        ie: Some(false),
+        origin: Vec::new(),
+        accept: b"text/html".to_vec(),
+    };
+    let html = format!(
+        "<!doctype html><html><body>{}</body></html>",
+        "Hello WordPress Rust! ".repeat(40)
+    );
+    let epoch = cache.current_epoch();
+    let stored = cache
+        .store(
+            key,
+            200,
+            vec![("Content-Type".into(), "text/html; charset=UTF-8".into())],
+            html.as_bytes().to_vec(),
+            epoch,
+        )
+        .expect("stored");
+    let gz = stored
+        .gzip
+        .as_ref()
+        .expect("compressible HTML pre-compressed");
+    assert!(gz.len() < stored.body.len());
+
+    // Decompress and verify 100% byte-for-byte parity.
+    let mut decoder = GzDecoder::new(gz.as_ref());
+    let mut roundtrip = Vec::new();
+    decoder.read_to_end(&mut roundtrip).unwrap();
+    assert_eq!(roundtrip, html.as_bytes());
+
+    // Borrowed lookup with mixed-case Host matches without allocating.
+    let key_ref = PageCacheKeyRef {
+        host: "EXAMPLE.COM",
+        path: "/",
+        query: "p=1",
+        mobile: false,
+        ie: Some(false),
+        origin: b"",
+        accept: b"text/html",
+    };
+    match cache.lookup_ref(&key_ref, None) {
+        PageCacheLookup::Hit(hit) => {
+            assert_eq!(hit.body.as_ref(), html.as_bytes());
+            assert_eq!(hit.gzip.as_ref().map(|b| b.len()), Some(gz.len()));
+        }
+        other => panic!("expected Hit, got {other:?}"),
+    }
+
+    // Already-encoded or binary responses are NOT pre-compressed.
+    let bin_key = PageCacheKey {
+        host: "example.com".into(),
+        path: "/img".into(),
+        query: String::new(),
+        mobile: false,
+        ie: Some(false),
+        origin: Vec::new(),
+        accept: Vec::new(),
+    };
+    let bin = cache
+        .store(
+            bin_key,
+            200,
+            vec![("Content-Type".into(), "image/png".into())],
+            vec![0u8; 1024],
+            epoch,
+        )
+        .expect("stored");
+    assert!(bin.gzip.is_none());
+}

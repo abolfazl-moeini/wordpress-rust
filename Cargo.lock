@@ -2176,11 +2176,13 @@ name = "wprs"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "bytes",
  "chrono",
  "chrono-tz",
  "clap",
  "crc32fast",
  "dns-lookup",
+ "flate2",
  "getrandom 0.3.4",
  "httpdate",
  "rayon",
@@ -2263,6 +2265,10 @@ dependencies = [
 name = "wprs-cache"
 version = "0.1.0"
 dependencies = [
+ "bytes",
+ "flate2",
+ "foldhash",
+ "hashbrown",
  "wprs-php",
 ]
 

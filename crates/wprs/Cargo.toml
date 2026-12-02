@@ -12,6 +12,8 @@ harness-commands = []
 [dependencies]
 toml = "1.2"
 axum = "0.8"
+bytes = "1"
+flate2 = "1"
 httpdate = "1"
 chrono = { version = "0.4", default-features = false, features = ["std"] }
 chrono-tz = "0.10"

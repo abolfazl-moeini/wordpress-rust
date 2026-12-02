@@ -7,7 +7,8 @@ pub mod page_cache;
 pub mod shared;
 
 pub use page_cache::{
-    CachedHttpResponse, PageCache, PageCacheConfig, PageCacheKey, PageCacheLookup, PageCacheStats,
+    CachedHttpResponse, PageCache, PageCacheConfig, PageCacheKey, PageCacheKeyRef, PageCacheLookup,
+    PageCacheStats,
 };
 pub use shared::{
     DepStamp, EpochStamp, PersistentCache, SharedCacheConfig, SharedCacheStats, SharedGroup,

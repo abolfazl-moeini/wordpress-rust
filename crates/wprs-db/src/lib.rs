@@ -10,12 +10,25 @@ pub mod session;
 use mysql::{OptsBuilder, Pool, PoolConstraints, PoolOpts, PooledConn, prelude::Queryable};
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::HashSet,
+    collections::HashMap,
     error::Error,
     fmt,
-    sync::{Arc, OnceLock, RwLock},
-    time::Duration,
+    sync::{
+        Arc, OnceLock, RwLock,
+        atomic::{AtomicU64, Ordering},
+    },
+    time::{Duration, Instant},
 };
+
+/// Re-ping a clean pooled connection only after it has been idle this many seconds.
+const IDLE_PING_SECS: u64 = 30;
+/// Prepared statement cache capacity per pooled MySQL connection (mysql default is 32).
+const STMT_CACHE_SIZE: usize = 256;
+
+fn monotonic_secs() -> u64 {
+    static START: OnceLock<Instant> = OnceLock::new();
+    START.get_or_init(Instant::now).elapsed().as_secs()
+}
 
 pub use date::WpDateTime;
 pub type OptionRows = Vec<(Vec<u8>, Vec<u8>)>;
@@ -89,11 +102,14 @@ fn sql_may_dirty_session(sql: &str) -> bool {
 /// Connections obtained via [`Database::lazy_connection`] defer checking out a
 /// pooled MySQL socket until the first actual SQL statement runs, so requests
 /// served completely from shared memory caches incur zero database pool locks.
+type ConfiguredConns = Arc<RwLock<HashMap<u32, Arc<AtomicU64>>>>;
+
 pub struct Connection {
     inner: Option<PooledConn>,
     conn_id: u32,
     lazy_db: Option<Database>,
-    configured_connections: Arc<RwLock<HashSet<u32>>>,
+    configured_connections: ConfiguredConns,
+    last_active: Option<Arc<AtomicU64>>,
     write_observer: Option<WriteObserver>,
     dirty_session: bool,
     query_count: usize,
@@ -103,13 +119,15 @@ pub struct Connection {
 
 impl Drop for Connection {
     fn drop(&mut self) {
-        if self.dirty_session
-            && let Some(inner) = self.inner.as_mut()
-        {
-            inner.reset_connection(true);
-            if let Ok(mut set) = self.configured_connections.write() {
-                set.remove(&self.conn_id);
+        if self.dirty_session {
+            if let Some(inner) = self.inner.as_mut() {
+                inner.reset_connection(true);
+                if let Ok(mut map) = self.configured_connections.write() {
+                    map.remove(&self.conn_id);
+                }
             }
+        } else if let Some(last_active) = &self.last_active {
+            last_active.store(monotonic_secs(), Ordering::Relaxed);
         }
     }
 }
@@ -117,7 +135,8 @@ impl Drop for Connection {
 impl Connection {
     fn new(
         inner: PooledConn,
-        configured_connections: Arc<RwLock<HashSet<u32>>>,
+        configured_connections: ConfiguredConns,
+        last_active: Option<Arc<AtomicU64>>,
         write_observer: Option<WriteObserver>,
     ) -> Self {
         let conn_id = inner.as_ref().connection_id();
@@ -126,6 +145,7 @@ impl Connection {
             conn_id,
             lazy_db: None,
             configured_connections,
+            last_active,
             write_observer,
             dirty_session: false,
             query_count: 0,
@@ -142,6 +162,7 @@ impl Connection {
             conn_id: 0,
             lazy_db: Some(db),
             configured_connections,
+            last_active: None,
             write_observer,
             dirty_session: false,
             query_count: 0,
@@ -166,6 +187,7 @@ impl Connection {
             })?;
             self.inner = connected.inner.take();
             self.conn_id = connected.conn_id;
+            self.last_active = connected.last_active.take();
             self.dirty_session = connected.dirty_session;
         }
         Ok(self.inner.as_mut().expect("connection initialized"))
@@ -357,7 +379,7 @@ fn default_prefix() -> String {
     "wp_".into()
 }
 fn default_pool_max() -> usize {
-    16
+    32
 }
 fn default_timeout() -> u64 {
     10
@@ -467,7 +489,7 @@ pub struct Database {
     charset: String,
     collate: String,
     timeout: Duration,
-    configured_connections: Arc<RwLock<HashSet<u32>>>,
+    configured_connections: ConfiguredConns,
     cached_sql_mode: Arc<OnceLock<String>>,
     write_observer: Option<WriteObserver>,
 }
@@ -571,10 +593,14 @@ impl Database {
             .tcp_connect_timeout(Some(timeout))
             .read_timeout(Some(timeout))
             .write_timeout(Some(timeout))
+            .tcp_nodelay(true)
+            .tcp_keepalive_time_ms(Some(60_000))
+            .stmt_cache_size(Some(STMT_CACHE_SIZE))
             .pool_opts(
                 PoolOpts::default()
                     .with_constraints(constraints)
-                    .with_reset_connection(false),
+                    .with_reset_connection(false)
+                    .with_check_health(false),
             );
         let pool = Pool::new(options).map_err(|_| DbError::Connection)?;
         let (charset, collate) = determine_charset(&config.charset, &config.collate);
@@ -585,7 +611,7 @@ impl Database {
             charset,
             collate,
             timeout,
-            configured_connections: Arc::new(RwLock::new(HashSet::new())),
+            configured_connections: Arc::new(RwLock::new(HashMap::new())),
             cached_sql_mode: Arc::new(OnceLock::new()),
             write_observer: None,
         };
@@ -699,22 +725,54 @@ impl Database {
     }
 
     /// wp-includes/class-wpdb.php::set_charset and set_sql_mode default behavior.
-    /// Already-configured clean pooled connections skip redundant `SET NAMES`
-    /// and `sql_mode` roundtrips; any connection whose session state is dirtied
-    /// (`SET`, `TEMPORARY`, transactions, locks, or errors) is reset on return
-    /// and re-configured on next checkout.
+    /// Already-configured clean pooled connections skip redundant `COM_PING`,
+    /// `SET NAMES`, and `sql_mode` roundtrips; connections idle for longer than
+    /// `IDLE_PING_SECS` are health-checked before reuse, and any connection whose
+    /// session state is dirtied (`SET`, `TEMPORARY`, transactions, locks, or
+    /// errors) is reset on return and re-configured on next checkout.
     pub fn connection(&self) -> Result<Connection, DbError> {
-        let mut connection = Connection::new(
-            self.pool
+        let now = monotonic_secs();
+        let mut last_active: Option<Arc<AtomicU64>> = None;
+        let mut pooled = None;
+        for attempt in 0..2 {
+            let mut raw = self
+                .pool
                 .try_get_conn(self.timeout)
-                .map_err(|_| DbError::Connection)?,
+                .map_err(|_| DbError::Connection)?;
+            let conn_id = raw.as_ref().connection_id();
+            let existing = self
+                .configured_connections
+                .read()
+                .ok()
+                .and_then(|map| map.get(&conn_id).cloned());
+            if let Some(ts) = existing {
+                let idle = now.saturating_sub(ts.load(Ordering::Relaxed));
+                if idle >= IDLE_PING_SECS && raw.as_mut().ping().is_err() {
+                    // Stale/closed socket: force PooledConn::drop to discard it
+                    // from the pool (reset fails on a dead socket) and retry once.
+                    raw.reset_connection(true);
+                    if let Ok(mut map) = self.configured_connections.write() {
+                        map.remove(&conn_id);
+                    }
+                    drop(raw);
+                    if attempt == 0 {
+                        continue;
+                    }
+                    return Err(DbError::Connection);
+                }
+                last_active = Some(ts);
+            }
+            pooled = Some(raw);
+            break;
+        }
+        let raw = pooled.ok_or(DbError::Connection)?;
+        let already_configured = last_active.is_some();
+        let mut connection = Connection::new(
+            raw,
             Arc::clone(&self.configured_connections),
+            last_active,
             self.write_observer.clone(),
         );
-        let already_configured = self
-            .configured_connections
-            .read()
-            .is_ok_and(|set| set.contains(&connection.conn_id));
         if !already_configured {
             connection
                 .query_drop(format!(
@@ -746,8 +804,10 @@ impl Database {
                     .map_err(|_| DbError::Query("Could not set compatible database SQL modes"))?;
             }
             connection.dirty_session = false;
-            if let Ok(mut set) = self.configured_connections.write() {
-                set.insert(connection.conn_id);
+            let ts = Arc::new(AtomicU64::new(monotonic_secs()));
+            connection.last_active = Some(Arc::clone(&ts));
+            if let Ok(mut map) = self.configured_connections.write() {
+                map.insert(connection.conn_id, ts);
             }
         }
         // Reset stats after session initialization so Connection::query_count()
