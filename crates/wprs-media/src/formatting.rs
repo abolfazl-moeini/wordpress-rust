@@ -371,8 +371,7 @@ pub fn remove_accents(text: &str, locale: &str) -> Option<String> {
 }
 
 /// Whether every character is one whose NFC form is itself, for the
-/// scripts upload names are ported for (normalizer_normalize() would
-/// otherwise change the text first).
+/// scripts upload names are ported for (fast path avoiding NFC allocation).
 pub fn known_nfc(text: &str) -> bool {
     text.chars().all(|c| {
         matches!(c as u32,
@@ -380,16 +379,30 @@ pub fn known_nfc(text: &str) -> bool {
             | 0xa0..=0x24f
             | 0x386 | 0x388..=0x38a | 0x38c | 0x38e..=0x3ce
             | 0x400..=0x45f
+            | 0x1680
             | 0x1e00..=0x1eff
+            | 0x2000..=0x200a
             | 0x2010..=0x2027
-            | 0x2030..=0x205e
+            | 0x202f
+            | 0x2030..=0x205f
             | 0x20ac
-            | 0x3001..=0x303f
+            | 0x3000..=0x303f
             | 0x3041..=0x3096
             | 0x30a1..=0x30fa
             | 0x4e00..=0x9fff
             | 0xac00..=0xd7a3)
     })
+}
+
+/// Normalize UTF-8 text to Unicode NFC, mirroring PHP's
+/// `normalizer_normalize( $string, Normalizer::FORM_C )` used inside
+/// `remove_accents()`.
+pub fn normalize_nfc(text: &str) -> std::borrow::Cow<'_, str> {
+    if known_nfc(text) {
+        return std::borrow::Cow::Borrowed(text);
+    }
+    use unicode_normalization::UnicodeNormalization as _;
+    std::borrow::Cow::Owned(text.nfc().collect())
 }
 
 #[cfg(test)]

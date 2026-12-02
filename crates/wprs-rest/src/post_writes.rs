@@ -30,11 +30,9 @@ pub(crate) fn title_slug<C: RestContext>(
         // sanitize_title(): remove_accents() for the site locale.
         let text = std::str::from_utf8(title)
             .map_err(|_| RestError::Unsupported("non-UTF8 title slug".into()))?;
-        if !wprs_media::accents::known_nfc(text) {
-            return unsupported("title slugs normalizer_normalize() may change");
-        }
+        let normalized = wprs_media::accents::normalize_nfc(text);
         let locale = site_locale(ctx)?;
-        let Some(text) = wprs_media::accents::remove_accents(text, &locale) else {
+        let Some(text) = wprs_media::accents::remove_accents(&normalized, &locale) else {
             return unsupported("the Catalan remove_accents rule");
         };
         // sanitize_title_with_dashes( 'save' ) then runs on the accent-free

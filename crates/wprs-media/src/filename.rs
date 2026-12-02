@@ -82,10 +82,8 @@ pub fn sanitize_file_name(
         let Ok(text) = std::str::from_utf8(filename) else {
             return unsupported("non-UTF-8 file names (sanitize_title_with_dashes)");
         };
-        if !crate::accents::known_nfc(text) {
-            return unsupported("file names normalizer_normalize() may change");
-        }
-        let Some(text) = crate::accents::remove_accents(text, locale) else {
+        let normalized = crate::accents::normalize_nfc(text);
+        let Some(text) = crate::accents::remove_accents(&normalized, locale) else {
             return unsupported("the Catalan remove_accents rule");
         };
         let spaced: String = text
@@ -98,9 +96,6 @@ pub fn sanitize_file_name(
                 )
             })
             .collect();
-        if !spaced.is_ascii() {
-            return unsupported("upload names that stay non-ASCII after remove_accents");
-        }
         folded = spaced.into_bytes();
         &folded
     };
@@ -486,5 +481,27 @@ mod tests {
         assert_eq!(name, b"photo-1.jpg");
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn sanitize_macos_screenshot_and_nfd_filenames() {
+        let allowed = allowed_mime_types(true);
+        // macOS screenshots contain U+202F (Narrow No-Break Space) before AM/PM.
+        let mac = "Screenshot 2026-12-02 at 3.31.46\u{202f}PM.png";
+        assert_eq!(
+            sanitize_file_name(mac.as_bytes(), &allowed, "en_US").unwrap(),
+            b"Screenshot-2026-12-02-at-3.31.46-PM.png"
+        );
+        // macOS NFD accented filenames normalize to NFC before remove_accents.
+        let nfd = "cafe\u{0301} photo.jpg";
+        assert_eq!(
+            sanitize_file_name(nfd.as_bytes(), &allowed, "en_US").unwrap(),
+            b"cafe-photo.jpg"
+        );
+        // Non-ASCII UTF-8 filenames (e.g. CJK) are preserved verbatim.
+        assert_eq!(
+            sanitize_file_name("照片.png".as_bytes(), &allowed, "en_US").unwrap(),
+            "照片.png".as_bytes()
+        );
     }
 }

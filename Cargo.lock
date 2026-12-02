@@ -2435,6 +2435,7 @@ dependencies = [
  "image",
  "md-5",
  "sha1",
+ "unicode-normalization",
  "wprs-php",
 ]
 
