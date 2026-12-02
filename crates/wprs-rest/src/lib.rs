@@ -340,6 +340,25 @@ pub trait RestContext:
     fn has_compiled_plugins(&self) -> bool {
         false
     }
+    /// Extra top-level JSON fields registered by active compiled-in plugins
+    /// (`register_rest_field`) for `/wp/v2/posts` & `/wp/v2/pages`.
+    fn plugin_rest_post_fields(
+        &mut self,
+        _post_id: i64,
+        _post_type: &str,
+    ) -> Result<Vec<(String, Value)>, RestError> {
+        Ok(Vec::new())
+    }
+    /// Persist extra top-level JSON fields submitted on `POST`/`PUT`/`PATCH`
+    /// to `/wp/v2/posts` & `/wp/v2/pages` for active compiled-in plugins.
+    fn plugin_rest_update_post_fields(
+        &mut self,
+        _post_id: i64,
+        _post_type: &str,
+        _args: &PhpArray,
+    ) -> Result<(), RestError> {
+        Ok(())
+    }
     /// The comment write of WP_REST_Comments_Controller::create_item:
     /// wp_allow_comment( $comment, true ), then
     /// wp_insert_comment( wp_filter_comment( wp_slash( $comment ) ) ).

@@ -730,6 +730,43 @@ pub(crate) fn build(ctx: &mut Ctx, admin: &mut Admin) -> Result<bool> {
             "plugin-editor.php",
         )?;
     }
+    // Active compiled-in plugins that registered top-level admin pages.
+    if !ctx.plugin_extensions.admin_pages.is_empty() {
+        let pages = ctx.plugin_extensions.admin_pages.clone();
+        for page in pages {
+            let slug = format!("admin.php?page={}", page.meta.slug);
+            let hook_id = format!(
+                "toplevel_page_{}",
+                page.meta
+                    .slug
+                    .chars()
+                    .map(|c| {
+                        if c.is_ascii_alphanumeric() || c == '_' {
+                            c
+                        } else {
+                            '-'
+                        }
+                    })
+                    .collect::<String>()
+            );
+            let mut pos = page.meta.position;
+            while m.menu.iter().any(|(idx, _)| *idx == pos) {
+                pos += 1;
+            }
+            m.set_menu(
+                pos,
+                item(&[
+                    &page.meta.menu_title,
+                    &page.meta.capability,
+                    &slug,
+                    &page.meta.page_title,
+                    &format!("menu-top {hook_id}"),
+                    &hook_id,
+                    &page.meta.icon,
+                ]),
+            );
+        }
+    }
     // Remove menus the user cannot access, and single-item submenus that
     // repeat their parent.
     let mut kept = Vec::new();

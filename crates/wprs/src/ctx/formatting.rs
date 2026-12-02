@@ -54,7 +54,16 @@ impl wprs_formatting::texturize::TexturizeContext for Ctx {
         &mut self.texturize
     }
     fn shortcode_tags(&self) -> Vec<Vec<u8>> {
-        self.feed.shortcodes.registry.names()
+        let mut tags = self.feed.shortcodes.registry.names();
+        if !self.plugin_extensions.shortcodes.is_empty() {
+            for sc in &self.plugin_extensions.shortcodes {
+                let bytes = sc.tag.as_bytes();
+                if !tags.iter().any(|t| t.as_slice() == bytes) {
+                    tags.push(bytes.to_vec());
+                }
+            }
+        }
+        tags
     }
     fn texturize_locale(
         &mut self,

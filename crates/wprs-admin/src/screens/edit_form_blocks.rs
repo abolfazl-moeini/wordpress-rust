@@ -946,15 +946,87 @@ fn meta_boxes(ctx: &mut Ctx, admin: &mut Admin, ty: &EditorType, post: &Row) -> 
         "toggle-custom-fields-nonce",
     )?);
     out.push_str("\t\t<input type=\"hidden\" name=\"action\" value=\"toggle-custom-fields\" />\n\t</form>\n\t");
-    for location in ["side", "normal", "advanced"] {
-        out.push_str(&format!("\t\t<form class=\"metabox-location-{location}\" onsubmit=\"return false;\">\n\t\t\t<div id=\"poststuff\" class=\"sidebar-open\">\n\t\t\t\t<div id=\"postbox-container-2\" class=\"postbox-container\">\n\t\t\t\t\t<div id=\"{location}-sortables\" class=\"meta-box-sortables\"></div>\t\t\t\t</div>\n\t\t\t</div>\n\t\t</form>\n\t"));
+    if ctx.plugin_extensions.meta_boxes.is_empty() {
+        for location in ["side", "normal", "advanced"] {
+            out.push_str(&format!("\t\t<form class=\"metabox-location-{location}\" onsubmit=\"return false;\">\n\t\t\t<div id=\"poststuff\" class=\"sidebar-open\">\n\t\t\t\t<div id=\"postbox-container-2\" class=\"postbox-container\">\n\t\t\t\t\t<div id=\"{location}-sortables\" class=\"meta-box-sortables\"></div>\t\t\t\t</div>\n\t\t\t</div>\n\t\t</form>\n\t"));
+        }
+        out.push('\t');
+        admin.scripts.add_inline_script(
+            "wp-edit-post",
+            "window._wpLoadBlockEditor.then( function() {\n\t\twp.data.dispatch( 'core/edit-post' ).setAvailableMetaBoxesPerLocation( {\"side\":[],\"normal\":[],\"advanced\":[]} );\n\t} );",
+            true,
+        );
+    } else {
+        let p = ctx.table_prefix();
+        let page_template = ctx
+            .query_column(&format!(
+                "SELECT meta_value FROM {p}postmeta WHERE post_id = {id} AND meta_key = '_wp_page_template' LIMIT 1"
+            ))
+            .map_err(|e| e.to_string())?
+            .into_iter()
+            .next()
+            .map(|b| lossy(&b))
+            .unwrap_or_default();
+        let mb_post = wprs_sdk::MetaBoxPost {
+            id,
+            post_type: ty.name.to_owned(),
+            post_status: status.clone(),
+            post_title: lossy(&field(post, "post_title")),
+            page_template,
+        };
+        let update_nonce = nonce(ctx, &format!("update-post_{id}"))?;
+        let post_action_url = esc_url(ctx, &post_url)?;
+        let boxes = ctx.plugin_extensions.meta_boxes_for(ty.name);
+        let mut per_loc: [Vec<(String, String, String)>; 3] = [Vec::new(), Vec::new(), Vec::new()];
+        for mb in boxes {
+            let rendered = (mb.render)(ctx, &mb_post);
+            if rendered.is_empty() {
+                continue;
+            }
+            let slot = match mb.context.as_str() {
+                "side" => 0,
+                "advanced" => 2,
+                _ => 1,
+            };
+            per_loc[slot].push((mb.id, mb.title, rendered));
+        }
+        let mut js_locs: Vec<(&str, Value)> = Vec::new();
+        for (idx, location) in ["side", "normal", "advanced"].iter().enumerate() {
+            let items = &per_loc[idx];
+            if items.is_empty() {
+                out.push_str(&format!("\t\t<form class=\"metabox-location-{location}\" onsubmit=\"return false;\">\n\t\t\t<div id=\"poststuff\" class=\"sidebar-open\">\n\t\t\t\t<div id=\"postbox-container-2\" class=\"postbox-container\">\n\t\t\t\t\t<div id=\"{location}-sortables\" class=\"meta-box-sortables\"></div>\t\t\t\t</div>\n\t\t\t</div>\n\t\t</form>\n\t"));
+                js_locs.push((location, list(Vec::new())));
+            } else {
+                out.push_str(&format!(
+                    "\t\t<form class=\"metabox-location-{location}\" method=\"post\" action=\"{post_action_url}\">\n\t\t\t<input type=\"hidden\" name=\"action\" value=\"editpost\" />\n\t\t\t<input type=\"hidden\" name=\"post_ID\" value=\"{id}\" />\n\t\t\t<input type=\"hidden\" name=\"post_type\" value=\"{}\" />\n\t\t\t<input type=\"hidden\" name=\"_wpnonce\" value=\"{update_nonce}\" />\n\t\t\t<div id=\"poststuff\" class=\"sidebar-open\">\n\t\t\t\t<div id=\"postbox-container-2\" class=\"postbox-container\">\n\t\t\t\t\t<div id=\"{location}-sortables\" class=\"meta-box-sortables\">",
+                    esc_attr(ctx, ty.name.as_bytes())?,
+                ));
+                let mut js_items = Vec::new();
+                for (mb_id, mb_title, mb_html) in items {
+                    let esc_id = esc_attr(ctx, mb_id.as_bytes())?;
+                    let esc_title = esc_html(ctx, mb_title.as_bytes())?;
+                    out.push_str(&format!(
+                        "<div id=\"{esc_id}\" class=\"postbox\"><div class=\"postbox-header\"><h2 class=\"hndle\">{esc_title}</h2></div><div class=\"inside\">{mb_html}</div></div>"
+                    ));
+                    js_items.push(assoc(vec![
+                        ("id", text(mb_id.as_bytes())),
+                        ("title", text(mb_title.as_bytes())),
+                    ]));
+                }
+                out.push_str("</div>\t\t\t\t</div>\n\t\t\t</div>\n\t\t</form>\n\t");
+                js_locs.push((location, list(js_items)));
+            }
+        }
+        out.push('\t');
+        let locs_json = json(&assoc(js_locs))?;
+        admin.scripts.add_inline_script(
+            "wp-edit-post",
+            &format!(
+                "window._wpLoadBlockEditor.then( function() {{\n\t\twp.data.dispatch( 'core/edit-post' ).setAvailableMetaBoxesPerLocation( {locs_json} );\n\t}} );"
+            ),
+            true,
+        );
     }
-    out.push('\t');
-    admin.scripts.add_inline_script(
-        "wp-edit-post",
-        "window._wpLoadBlockEditor.then( function() {\n\t\twp.data.dispatch( 'core/edit-post' ).setAvailableMetaBoxesPerLocation( {\"side\":[],\"normal\":[],\"advanced\":[]} );\n\t} );",
-        true,
-    );
     let custom_fields = super::page::user_meta(ctx, admin.user_id, "enable_custom_fields")?
         .is_some_and(|v| v.to_bool());
     if custom_fields {

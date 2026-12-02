@@ -1,5 +1,12 @@
 //! Common imports for WordPress Rust plugins and themes (`use wprs_sdk::prelude::*;`).
 
+pub use crate::extensions::{
+    AdminPageMeta, AdminPageRegistration, AdminPageRequest, AdminPageResponse, BlockBindingSource,
+    ExtensionContext, ExtensionRegistry, MetaBoxPost, MetaBoxRegistration,
+    RestPostFieldRegistration, ShortcodeRegistration, register_admin_page,
+    register_block_bindings_source, register_meta_box, register_rest_post_field,
+    register_shortcode,
+};
 pub use crate::formatting::{
     absint, esc_attr, esc_html, esc_textarea, esc_url, sanitize_key, sanitize_text_field,
     sanitize_title, str_word_count, wp_strip_all_tags,

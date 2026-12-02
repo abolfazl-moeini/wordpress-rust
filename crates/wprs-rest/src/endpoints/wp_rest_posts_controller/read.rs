@@ -1047,7 +1047,16 @@ fn prepare_item<C: RestContext + 'static>(
             edit,
         )?);
     }
-    let mut response = RestResponse::new(assoc(fields));
+    let mut body = assoc(fields);
+    let extra_fields = ctx.plugin_rest_post_fields(id, ty.name)?;
+    if !extra_fields.is_empty()
+        && let Value::Array(ref mut map) = body
+    {
+        for (name, value) in extra_fields {
+            map.insert(Key::from_bytes(name.into_bytes()), value);
+        }
+    }
+    let mut response = RestResponse::new(body);
     response.links = prepare_links(ctx, ty, post, featured)?;
     if edit {
         let self_href = response.links["self"][0].0.clone();

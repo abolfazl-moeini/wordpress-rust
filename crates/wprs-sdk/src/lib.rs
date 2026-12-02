@@ -4,6 +4,7 @@
 //! Provides WordPress-named APIs with typed hooks, plugin lifecycle traits,
 //! panic-isolated execution boundaries, and direct re-exports of core crates.
 
+pub mod extensions;
 pub mod formatting;
 pub mod hooks;
 pub mod options;
@@ -21,6 +22,14 @@ pub use wprs_php as php;
 pub use wprs_query as query;
 pub use wprs_theme as theme;
 
+pub use extensions::{
+    AdminPageHandler, AdminPageMeta, AdminPageRegistration, AdminPageRequest, AdminPageResponse,
+    BlockBindingSource, BlockBindingValueFn, ExtensionContext, ExtensionRegistry, MetaBoxPost,
+    MetaBoxRegistration, MetaBoxRenderFn, MetaBoxSaveFn, RestPostFieldGetFn,
+    RestPostFieldRegistration, RestPostFieldUpdateFn, ShortcodeCallback, ShortcodeRegistration,
+    register_admin_page, register_block_bindings_source, register_meta_box,
+    register_rest_post_field, register_shortcode,
+};
 pub use plugin::{Plugin, PluginError, PluginMeta, PluginRegistry, SDK_VERSION, is_sdk_compatible};
 
 #[cfg(test)]

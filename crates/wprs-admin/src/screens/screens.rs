@@ -704,8 +704,86 @@ fn tools(ctx: &mut Ctx, admin: &mut Admin) -> Result<String> {
     Ok(out)
 }
 
-/// A POST to post.php: the editpost action for attachments.
+/// A POST to post.php: the editpost action for attachments (and plugin meta boxes on posts/pages).
 fn post_php_post(ctx: &mut Ctx, query: &str) -> Result<Response> {
+    if !ctx.plugin_extensions.meta_boxes.is_empty() {
+        let raw_get = wprs_php::functions::parse_str_arrays(query.as_bytes());
+        let raw_post = wprs_php::functions::parse_str_arrays(&ctx.rest_body.0);
+        let get_str = |arr: &wprs_php::PhpArray, k: &str| match arr
+            .get(&wprs_php::Key::from_bytes(k.as_bytes().to_vec()))
+        {
+            Some(Value::String(s)) => Some(s.clone()),
+            _ => None,
+        };
+        let action = get_str(&raw_post, "action")
+            .or_else(|| get_str(&raw_get, "action"))
+            .unwrap_or_default();
+        let meta_box_loader = get_str(&raw_get, "meta-box-loader").is_some();
+        if (action == b"editpost" || meta_box_loader)
+            && get_str(&raw_post, "deletepost").is_none()
+            && get_str(&raw_post, "wp-preview").is_none()
+        {
+            let get_post = get_str(&raw_get, "post").map(|v| Value::String(v).to_int());
+            let post_id_field = get_str(&raw_post, "post_ID").map(|v| Value::String(v).to_int());
+            let id = get_post.or(post_id_field).unwrap_or(0);
+            if id > 0
+                && let Some(post) = ctx
+                    .query_rows(&format!(
+                        "SELECT * FROM {}posts WHERE ID = {id} LIMIT 1",
+                        ctx.table_prefix()
+                    ))
+                    .map_err(|e| e.to_string())?
+                    .into_iter()
+                    .next()
+            {
+                let post_type = lossy(&wprs_feeds::content::field(&post, "post_type"));
+                if post_type != "attachment" {
+                    let admin = match bootstrap(ctx, "post.php", &post_type)? {
+                        Ok(admin) => admin,
+                        Err(denied) => return Ok(denied),
+                    };
+                    if !wprs_auth::capabilities::current_user_can(
+                        ctx,
+                        b"edit_post",
+                        &[Value::Int(id)],
+                    )
+                    .map_err(|e| e.to_string())?
+                    {
+                        return die(
+                            ctx,
+                            &admin,
+                            "Sorry, you are not allowed to edit this item.",
+                            None,
+                            403,
+                        );
+                    }
+                    let nonce_ok = if let Some(n) = get_str(&raw_post, "_wpnonce") {
+                        super::media_ajax::verify_nonce(ctx, &n, &format!("update-post_{id}"))?
+                    } else if let Some(n) = get_str(&raw_get, "meta-box-loader-nonce") {
+                        super::media_ajax::verify_nonce(ctx, &n, "meta-box-loader")?
+                    } else {
+                        false
+                    };
+                    if !nonce_ok {
+                        return super::options::nonce_ays(ctx, &admin, None);
+                    }
+                    let boxes = ctx.plugin_extensions.meta_boxes_for(&post_type);
+                    for mb in boxes {
+                        if let Some(save) = mb.save_post {
+                            save(ctx, id, &raw_post);
+                        }
+                    }
+                    let location = login::admin_url(
+                        ctx,
+                        &format!("post.php?post={id}&action=edit&message=1"),
+                        "admin",
+                    )?;
+                    let headers = page::response_headers(ctx, &admin)?;
+                    return login::redirect(ctx, headers, location, 302);
+                }
+            }
+        }
+    }
     let request = super::options::Request::parse(ctx, query)?;
     let int = |v: Option<Vec<u8>>| v.map(|v| Value::String(v).to_int());
     let get_post = request

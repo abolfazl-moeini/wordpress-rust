@@ -121,9 +121,20 @@ pub fn template_html<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec
     }
     autoembed(&content)?;
     let content = wprs_formatting::autop::shortcode_unautop(ctx, &content).map_err(pcre)?;
-    if wprs_feeds::content::has_registered_shortcodes(ctx, &content)? {
-        return unsupported("shortcodes in block templates");
-    }
+    let content = if wprs_feeds::content::has_registered_shortcodes(ctx, &content)? {
+        if ctx.has_plugin_shortcodes() {
+            let mut state = std::mem::take(&mut ctx.feed_state().shortcodes);
+            let res = wprs_feeds::content::shortcodes::do_shortcode_with_state(
+                ctx, &content, false, &mut state,
+            );
+            ctx.feed_state().shortcodes = state;
+            res?
+        } else {
+            return unsupported("shortcodes in block templates");
+        }
+    } else {
+        content
+    };
     // The singular-template loop only sets the loop state; blocks read the
     // global post, which is already the queried post. the_post() enters the
     // main loop and the final have_posts() leaves it.
