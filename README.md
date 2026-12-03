@@ -2,28 +2,20 @@
 
 ## About
 
-WordPress Rust (`wprs`) is a native Rust rewrite of WordPress 7.1.4. It compiles the web server, themes, plugins, REST API, and WP-CLI into one binary that runs against MySQL 8.0+, MariaDB 10.6+, PostgreSQL 14+ (including Neon), or a single embedded SQLite file. No PHP or PHP-FPM needed.
+WordPress Rust (`wprs`) is a native Rust rewrite of WordPress 7.1.4. One binary, no PHP or PHP-FPM.
 
-What's included:
-
-- Core WordPress 7.1.4 (`db_version 61833`), pretty permalinks, feeds, XML sitemaps, comments, revisions, cron, WXR import/export, multisite, and `wp_mail`.
-- Full `wp-admin`, Gutenberg Block Editor, Site Editor, Media Library, and bundled themes (Twenty Twenty-Five, Twenty Twenty-Four, Twenty Twenty-Three, and classic Twenty Twenty-One).
-- All 257 core REST API routes, Application Passwords, 77 XML-RPC methods, and built-in WP-CLI (`wprs wp`).
-- Pluggable databases (MySQL, MariaDB, PostgreSQL/Neon, embedded SQLite) and remote media uploads (local disk, S3/Cloudflare R2, Vercel Blob).
-- Built-in in-memory database cache, in-memory HTTP response cache with automatic invalidation on writes, Brotli/Gzip compression, and admin script bundling.
-- A Rust SDK (`wprs-sdk`) with WPRS-CF (an SCF/ACF-compatible custom fields plugin) built in.
+- **WordPress core**: `wp-admin`, Block Editor, Site Editor, Media Library, multisite, cron, feeds, sitemaps, WXR, and bundled themes (TT25, TT24, TT23, TT21).
+- **APIs & CLI**: all 257 REST routes, Application Passwords, 77 XML-RPC methods, and built-in WP-CLI (`wprs wp`).
+- **Storage**: MySQL, MariaDB, PostgreSQL/Neon, or embedded SQLite; media uploads to local disk, S3/R2, or Vercel Blob.
+- **Built-in speed & SDK**: in-memory DB and HTTP caches (auto-invalidated on writes), Brotli/Gzip, `wprs-sdk`, and WPRS-CF (ACF-compatible fields).
 
 ## Benchmarks
 
-Tested on an Apple M1 Pro (10 cores, 16 GiB RAM) against a 10,000-post, 50,000-comment MySQL 8.0 database using Twenty Twenty-Five and `/%postname%/` permalinks. Both ran 10 workers; PHP 8.3.20 used OPcache and tracing JIT.
+Apple M1 Pro (10 cores, 16 GiB RAM), 10,000 posts, 50,000 comments, MySQL 8.0, Twenty Twenty-Five, 10 workers each (PHP 8.3.20 with OPcache + JIT). At 128 concurrent requests, `wprs` sustains 1,700+ dynamic pages/sec or 120k+ cached pages/sec.
 
-Concurrency is measured in simultaneous in-flight requests with zero pause between them, not individual visitors. At 128 concurrent requests, `wprs` sustains over 1,700 dynamic pages/sec (roughly 15k to 30k active readers browsing at once) or 120k+ cached pages/sec (over 1 million active readers).
-
-The charts compare three built-in `wprs` modes:
-
-- **Uncached**: queries MySQL and renders fresh HTML/JSON on every request.
-- **In-memory DB cache**: caches database query results in RAM while still rendering HTML/JSON dynamically on every request.
-- **In-memory HTTP cache**: serves pre-rendered, Brotli-compressed HTTP responses from RAM and invalidates automatically on writes.
+- **Uncached**: fresh MySQL queries and rendering on every request.
+- **In-memory DB cache**: cached query results, fresh rendering on every request.
+- **In-memory HTTP cache**: pre-rendered Brotli responses in RAM, invalidated automatically on writes.
 
 ![Dynamic rendering throughput: wprs vs PHP 8.3](docs/perf/charts/throughput-dynamic-vs-php.png)
 
