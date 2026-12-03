@@ -104,6 +104,7 @@ jobs:
 
   docker:
     name: Publish Container Image (GHCR)
+    needs: build
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -112,6 +113,60 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+
+      - name: Download prebuilt Linux bundles
+        uses: actions/download-artifact@v4
+        with:
+          pattern: dist-*-linux-gnu
+          path: dist
+          merge-multiple: true
+
+      - name: Unpack prebuilt binaries for Docker multi-arch context
+        shell: bash
+        run: |
+          mkdir -p .docker-stage/amd64 .docker-stage/arm64
+          tar -xzf dist/wprs-*-linux-x86_64.tar.gz --strip-components=1 -C .docker-stage/amd64
+          tar -xzf dist/wprs-*-linux-aarch64.tar.gz --strip-components=1 -C .docker-stage/arm64
+          cat > Dockerfile.release <<'EOF'
+          FROM ubuntu:24.04
+          ARG TARGETARCH
+          ARG LITESTREAM_VERSION=0.5.19
+          ENV DEBIAN_FRONTEND=noninteractive
+          RUN apt-get update \
+              && apt-get install -y --no-install-recommends ca-certificates curl \
+              && rm -rf /var/lib/apt/lists/* \
+              && case "${TARGETARCH}" in \
+                   amd64) ls_arch="x86_64" ;; \
+                   arm64) ls_arch="arm64" ;; \
+                   *) exit 1 ;; \
+                 esac \
+              && curl -fsSL "https://github.com/benbjohnson/litestream/releases/download/v${LITESTREAM_VERSION}/litestream-${LITESTREAM_VERSION}-linux-${ls_arch}.tar.gz" \
+                 | tar -xz -C /usr/local/bin litestream \
+              && chmod 0755 /usr/local/bin/litestream \
+              && groupadd --system --gid 1001 wprs \
+              && useradd --system --uid 1001 --gid wprs --home-dir /srv/wprs --shell /usr/sbin/nologin wprs
+          WORKDIR /srv/wprs
+          COPY .docker-stage/${TARGETARCH}/bin/wprs /usr/local/bin/wprs
+          COPY deploy/entrypoint.sh /usr/local/bin/wprs-entrypoint.sh
+          COPY .docker-stage/${TARGETARCH}/assets/ /srv/wprs/
+          RUN chmod 0755 /usr/local/bin/wprs /usr/local/bin/wprs-entrypoint.sh \
+              && mkdir -p /srv/wprs/wp-content/uploads \
+                       /srv/wprs/wp-content/database \
+                       /srv/wprs/wp-content/languages \
+                       /srv/wprs/wp-content/cache \
+                       /var/log/wprs \
+              && chown -R wprs:wprs /srv/wprs/wp-content/uploads \
+                                    /srv/wprs/wp-content/database \
+                                    /srv/wprs/wp-content/languages \
+                                    /srv/wprs/wp-content/cache \
+                                    /var/log/wprs
+          USER wprs
+          EXPOSE 8080
+          HEALTHCHECK --interval=15s --timeout=3s --start-period=10s --retries=3 \
+              CMD curl -fsS http://127.0.0.1:${PORT:-8080}/__wprs/health >/dev/null || exit 1
+          ENTRYPOINT ["/usr/local/bin/wprs-entrypoint.sh"]
+          CMD []
+          EOF
 
       - name: Resolve image tags
         id: tags
@@ -139,12 +194,10 @@ jobs:
       - uses: docker/build-push-action@v6
         with:
           context: .
-          file: ./Dockerfile
+          file: ./Dockerfile.release
           platforms: linux/amd64,linux/arm64
           push: true
           tags: ${{ steps.tags.outputs.tags }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
 
   release:
     name: Publish GitHub Release

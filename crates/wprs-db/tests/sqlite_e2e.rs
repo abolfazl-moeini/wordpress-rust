@@ -148,3 +148,52 @@ fn sqlite_full_lifecycle_schema_probes_and_wordpress_queries() {
     drop(db);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn sqlite_ignores_litestream_internal_tables_during_setup_and_install() {
+    let dir = std::env::temp_dir().join(format!(
+        "wprs-sqlite-litestream-{}",
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    std::fs::create_dir_all(&dir).unwrap();
+    let db_path = dir.join("site.sqlite");
+    let cfg = DatabaseConfig::sqlite(db_path.to_str().unwrap());
+
+    // Simulate Litestream attaching to an empty database before install.php?step=2 runs.
+    let empty = Database::open_empty(&cfg).unwrap().expect("empty db");
+    let mut conn = empty.connection().unwrap();
+    empty
+        .query_rows(
+            &mut conn,
+            "CREATE TABLE _litestream_seq (id INTEGER PRIMARY KEY, seq INTEGER)",
+        )
+        .unwrap();
+    empty
+        .query_rows(&mut conn, "CREATE TABLE _litestream_lock (id INTEGER)")
+        .unwrap();
+    drop(conn);
+    drop(empty);
+
+    // Database::open_empty and Database::initialize_fresh must ignore _litestream_* tables.
+    assert!(Database::open_empty(&cfg).unwrap().is_some());
+    let created = Database::initialize_fresh(&cfg, |db, mut conn| {
+        let ok = db.insert_option_row(
+            &mut conn,
+            b"wprs_db_version",
+            WPRS_DB_VERSION.as_bytes(),
+            b"on",
+        );
+        match ok {
+            Ok(true) => (conn, Ok(())),
+            Err(e) => (conn, Err(e)),
+            _ => (conn, Err(wprs_db::DbError::Query("insert failed"))),
+        }
+    })
+    .unwrap();
+    assert_eq!(created, 12);
+
+    let _ = std::fs::remove_dir_all(&dir);
+}

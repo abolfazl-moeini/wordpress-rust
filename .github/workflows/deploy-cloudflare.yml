@@ -15,10 +15,80 @@ jobs:
   deploy:
     name: Build & Deploy to Cloudflare Containers
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
 
     steps:
       - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: cf-deploy-linux-x64
+
+      - name: Build wprs binary (fast cached release)
+        env:
+          CARGO_INCREMENTAL: '0'
+          CARGO_PROFILE_RELEASE_LTO: thin
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+        run: |
+          cargo build --release --no-default-features --locked -p wprs --bin wprs
+          strip target/release/wprs
+
+      - name: Stage slim runtime image context
+        run: |
+          rm -rf .cf-stage
+          mkdir -p .cf-stage/srv
+          cp target/release/wprs .cf-stage/wprs
+          cp deploy/entrypoint.sh .cf-stage/entrypoint.sh
+          cp -R assets/. .cf-stage/srv/
+          mkdir -p .cf-stage/srv/wp-content
+          cp -R wp-content/. .cf-stage/srv/wp-content/
+          find .cf-stage/srv/wp-content \( -name 'Cargo.toml' -o -name 'Cargo.lock' -o -name '*.rs' \) -delete
+          find .cf-stage/srv/wp-content -type d \( -name 'src' -o -name 'target' -o -name 'tests' -o -name 'uploads' -o -name 'cache' -o -name 'languages' -o -name 'database' \) -prune -exec rm -rf {} +
+
+          cat > Dockerfile <<'EOF'
+          FROM ubuntu:24.04
+
+          ARG LITESTREAM_VERSION=0.5.19
+          ENV DEBIAN_FRONTEND=noninteractive
+
+          RUN apt-get update \
+              && apt-get install -y --no-install-recommends ca-certificates curl \
+              && rm -rf /var/lib/apt/lists/* \
+              && curl -fsSL "https://github.com/benbjohnson/litestream/releases/download/v${LITESTREAM_VERSION}/litestream-${LITESTREAM_VERSION}-linux-x86_64.tar.gz" \
+                 | tar -xz -C /usr/local/bin litestream \
+              && chmod 0755 /usr/local/bin/litestream \
+              && groupadd --system --gid 1001 wprs \
+              && useradd --system --uid 1001 --gid wprs --home-dir /srv/wprs --shell /usr/sbin/nologin wprs
+
+          WORKDIR /srv/wprs
+
+          COPY .cf-stage/wprs /usr/local/bin/wprs
+          COPY .cf-stage/entrypoint.sh /usr/local/bin/wprs-entrypoint.sh
+          COPY .cf-stage/srv/ /srv/wprs/
+
+          RUN chmod 0755 /usr/local/bin/wprs /usr/local/bin/wprs-entrypoint.sh \
+              && mkdir -p /srv/wprs/wp-content/uploads \
+                       /srv/wprs/wp-content/database \
+                       /srv/wprs/wp-content/languages \
+                       /srv/wprs/wp-content/cache \
+                       /var/log/wprs \
+              && chown -R wprs:wprs /srv/wprs/wp-content/uploads \
+                                    /srv/wprs/wp-content/database \
+                                    /srv/wprs/wp-content/languages \
+                                    /srv/wprs/wp-content/cache \
+                                    /var/log/wprs
+
+          USER wprs
+          EXPOSE 8080
+
+          HEALTHCHECK --interval=15s --timeout=3s --start-period=10s --retries=3 \
+              CMD curl -fsS http://127.0.0.1:${PORT:-8080}/__wprs/health >/dev/null || exit 1
+
+          ENTRYPOINT ["/usr/local/bin/wprs-entrypoint.sh"]
+          CMD []
+          EOF
 
       - uses: actions/setup-node@v4
         with:

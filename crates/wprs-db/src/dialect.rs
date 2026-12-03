@@ -627,11 +627,11 @@ fn translate_show(toks: &[Tok], ns: &[usize], driver: DatabaseDriver) -> Option<
             DatabaseDriver::Sqlite => {
                 if let Some(pat) = like_pat {
                     Some(format!(
-                        "SELECT name FROM sqlite_master WHERE type IN ('table','view') AND name NOT LIKE 'sqlite_%' AND name LIKE {} ESCAPE '\\'",
+                        "SELECT name FROM sqlite_master WHERE type IN ('table','view') AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\' AND name NOT LIKE '\\_litestream\\_%' ESCAPE '\\' AND name LIKE {} ESCAPE '\\'",
                         sql_quote_literal(&pat, driver)
                     ))
                 } else {
-                    Some("SELECT name FROM sqlite_master WHERE type IN ('table','view') AND name NOT LIKE 'sqlite_%'".to_owned())
+                    Some("SELECT name FROM sqlite_master WHERE type IN ('table','view') AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\' AND name NOT LIKE '\\_litestream\\_%' ESCAPE '\\'".to_owned())
                 }
             }
             DatabaseDriver::Postgres => {
@@ -701,7 +701,7 @@ fn translate_show(toks: &[Tok], ns: &[usize], driver: DatabaseDriver) -> Option<
     {
         return match driver {
             DatabaseDriver::Sqlite => Some(
-                "SELECT name AS \"Name\", 0 AS \"Data_length\", 0 AS \"Index_length\" FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"
+                "SELECT name AS \"Name\", 0 AS \"Data_length\", 0 AS \"Index_length\" FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\' AND name NOT LIKE '\\_litestream\\_%' ESCAPE '\\'"
                     .to_owned(),
             ),
             DatabaseDriver::Postgres => Some(
