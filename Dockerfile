@@ -28,9 +28,20 @@ RUN cargo build --release --no-default-features --locked -p wprs --bin wprs \
 
 FROM debian:bookworm-slim AS runtime
 
+ARG TARGETARCH
+ARG LITESTREAM_VERSION=0.5.19
+
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates curl \
     && rm -rf /var/lib/apt/lists/* \
+    && case "${TARGETARCH:-$(uname -m)}" in \
+         amd64|x86_64) ls_arch="x86_64" ;; \
+         arm64|aarch64) ls_arch="arm64" ;; \
+         *) echo "Unsupported arch: ${TARGETARCH:-$(uname -m)}" >&2; exit 1 ;; \
+       esac \
+    && curl -fsSL "https://github.com/benbjohnson/litestream/releases/download/v${LITESTREAM_VERSION}/litestream-${LITESTREAM_VERSION}-linux-${ls_arch}.tar.gz" \
+       | tar -xz -C /usr/local/bin litestream \
+    && chmod 0755 /usr/local/bin/litestream \
     && groupadd --system --gid 1000 wprs \
     && useradd --system --uid 1000 --gid wprs --home-dir /srv/wprs --shell /usr/sbin/nologin wprs
 

@@ -2,14 +2,20 @@ import { Container, getContainer } from "@cloudflare/containers";
 
 export interface Env {
   WPRS: DurableObjectNamespace<WprsContainer>;
-  DATABASE_URL: string;
+  // Leave DATABASE_URL unset to run 100% on Cloudflare (embedded SQLite + Litestream -> R2).
+  // Set DATABASE_URL to use external PostgreSQL (e.g. Neon, Supabase).
+  DATABASE_URL?: string;
+  CLOUDFLARE_ACCOUNT_ID?: string;
   R2_BUCKET?: string;
   R2_ENDPOINT?: string;
+  R2_REGION?: string;
   R2_ACCESS_KEY_ID?: string;
   R2_SECRET_ACCESS_KEY?: string;
   R2_PUBLIC_URL?: string;
   BLOB_READ_WRITE_TOKEN?: string;
   WPRS_STORAGE_DRIVER?: string;
+  WPRS_LITESTREAM?: string;
+  WPRS_LITESTREAM_PATH?: string;
   WPRS_SECRET_SEED?: string;
   WPRS_SITE_URL?: string;
   WPRS_SITE_TITLE?: string;
@@ -26,6 +32,12 @@ export class WprsContainer extends Container<Env> {
 
   constructor(ctx: ConstructorParameters<typeof Container<Env>>[0], env: Env) {
     super(ctx, env);
+    const r2Endpoint =
+      env.R2_ENDPOINT ||
+      (env.CLOUDFLARE_ACCOUNT_ID
+        ? `https://${env.CLOUDFLARE_ACCOUNT_ID}.r2.cloudflarestorage.com`
+        : "");
+
     this.envVars = {
       PORT: "8080",
       DATABASE_URL: env.DATABASE_URL ?? "",
@@ -33,11 +45,14 @@ export class WprsContainer extends Container<Env> {
         env.WPRS_STORAGE_DRIVER ??
         (env.BLOB_READ_WRITE_TOKEN ? "vercel_blob" : env.R2_BUCKET ? "s3" : "local"),
       R2_BUCKET: env.R2_BUCKET ?? "",
-      R2_ENDPOINT: env.R2_ENDPOINT ?? "",
+      R2_ENDPOINT: r2Endpoint,
+      R2_REGION: env.R2_REGION ?? "auto",
       R2_ACCESS_KEY_ID: env.R2_ACCESS_KEY_ID ?? "",
       R2_SECRET_ACCESS_KEY: env.R2_SECRET_ACCESS_KEY ?? "",
       R2_PUBLIC_URL: env.R2_PUBLIC_URL ?? "",
       BLOB_READ_WRITE_TOKEN: env.BLOB_READ_WRITE_TOKEN ?? "",
+      WPRS_LITESTREAM: env.WPRS_LITESTREAM ?? "auto",
+      WPRS_LITESTREAM_PATH: env.WPRS_LITESTREAM_PATH ?? "db/site.sqlite",
       WPRS_SECRET_SEED: env.WPRS_SECRET_SEED ?? "",
       WPRS_SITE_URL: env.WPRS_SITE_URL ?? "",
       WPRS_SITE_TITLE: env.WPRS_SITE_TITLE ?? "",

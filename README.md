@@ -75,7 +75,7 @@ Already have MySQL, MariaDB, or PostgreSQL/Neon? Pass `--postgres-url` or `--db-
 
 ### Cloudflare Containers & Vercel
 
-- **Cloudflare Containers + R2 + Neon Postgres**: run `cd deploy/cloudflare && npm install && npm run deploy` (or trigger the `Deploy to Cloudflare Containers` GitHub Actions workflow if you do not have Docker locally).
+- **100% Cloudflare (zero external DB)**: Cloudflare Containers + embedded SQLite automatically replicated to Cloudflare R2 via Litestream (one R2 bucket for both DB and media). Set your R2 secrets and run `cd deploy/cloudflare && npm install && npm run deploy`, or trigger the `Deploy to Cloudflare Containers` GitHub Actions workflow with no local Docker.
 - **Vercel + Neon Postgres + Vercel Blob**: import the repo into Vercel (the root `Dockerfile` and `vercel.json` select Vercel's Container Runtime automatically) and attach Neon Postgres + Vercel Blob in the Storage tab.
 
 [![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fcullenwebber%2Fwordpress-rust&env=DATABASE_URL,BLOB_READ_WRITE_TOKEN,WPRS_SECRET_SEED)

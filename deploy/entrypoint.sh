@@ -5,9 +5,15 @@ WPRS_BIN="${WPRS_BIN:-/usr/local/bin/wprs}"
 WPRS_ROOT="${WPRS_ROOT:-/srv/wprs}"
 CONFIG_PATH="${WPRS_CONFIG:-${WPRS_ROOT}/wprs.toml}"
 PORT="${PORT:-8080}"
+LITESTREAM_BIN="${LITESTREAM_BIN:-/usr/local/bin/litestream}"
+LITESTREAM_CONFIG="${WPRS_LITESTREAM_CONFIG:-/tmp/litestream.yml}"
 
 toml_escape() {
   printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'
+}
+
+yaml_single_quote() {
+  printf "'%s'" "$(printf '%s' "$1" | sed "s/'/''/g")"
 }
 
 # Derive site URL from WPRS_SITE_URL or Vercel's automatic deployment URLs.
@@ -18,13 +24,14 @@ elif [ -z "$SITE_URL" ] && [ -n "${VERCEL_URL:-}" ]; then
   SITE_URL="https://${VERCEL_URL}"
 fi
 
-# When no wprs.toml is mounted (Vercel Container Runtime, Cloudflare Containers,
+DB_URL="${WPRS_DATABASE_URL:-${DATABASE_URL:-${POSTGRES_URL:-${POSTGRES_PRISMA_URL:-}}}}"
+SQLITE_PATH="${WPRS_SQLITE_PATH:-${WPRS_ROOT}/wp-content/database/site.sqlite}"
+
+# When no wprs.toml is mounted (Cloudflare Containers, Vercel Container Runtime,
 # Fly.io, Railway, Render), generate one in /tmp/wprs.toml from env vars.
 if [ ! -f "$CONFIG_PATH" ]; then
   CONFIG_PATH="${WPRS_GENERATED_CONFIG:-/tmp/wprs.toml}"
-  DB_URL="${WPRS_DATABASE_URL:-${DATABASE_URL:-${POSTGRES_URL:-${POSTGRES_PRISMA_URL:-}}}}"
   DB_PREFIX="${WPRS_DB_PREFIX:-wp_}"
-  SQLITE_PATH="${WPRS_SQLITE_PATH:-${WPRS_ROOT}/wp-content/database/site.sqlite}"
 
   STORAGE_DRIVER="${WPRS_STORAGE_DRIVER:-}"
   if [ -z "$STORAGE_DRIVER" ]; then
@@ -119,9 +126,51 @@ if [ "$#" -gt 0 ]; then
   exec "$WPRS_BIN" "$@"
 fi
 
+# Automatic Litestream -> R2 / S3 SQLite replication when running embedded
+# SQLite (no DATABASE_URL) with R2 or S3 credentials configured.
+USE_LITESTREAM=0
+LS_BUCKET="${WPRS_LITESTREAM_BUCKET:-${R2_BUCKET:-${S3_BUCKET:-}}}"
+LS_ENDPOINT="${WPRS_LITESTREAM_ENDPOINT:-${R2_ENDPOINT:-${S3_ENDPOINT:-}}}"
+LS_REGION="${WPRS_LITESTREAM_REGION:-${R2_REGION:-${S3_REGION:-${AWS_REGION:-auto}}}}"
+LS_ACCESS_KEY="${WPRS_LITESTREAM_ACCESS_KEY_ID:-${R2_ACCESS_KEY_ID:-${S3_ACCESS_KEY_ID:-${AWS_ACCESS_KEY_ID:-}}}}"
+LS_SECRET_KEY="${WPRS_LITESTREAM_SECRET_ACCESS_KEY:-${R2_SECRET_ACCESS_KEY:-${S3_SECRET_ACCESS_KEY:-${AWS_SECRET_ACCESS_KEY:-}}}}"
+LS_PATH="${WPRS_LITESTREAM_PATH:-db/site.sqlite}"
+LS_SYNC_INTERVAL="${WPRS_LITESTREAM_SYNC_INTERVAL:-1s}"
+
+if [ -z "$DB_URL" ] \
+   && [ "${WPRS_LITESTREAM:-auto}" != "false" ] \
+   && [ -n "$LS_BUCKET" ] \
+   && [ -n "$LS_ACCESS_KEY" ] \
+   && [ -n "$LS_SECRET_KEY" ] \
+   && [ -x "$LITESTREAM_BIN" ]; then
+  USE_LITESTREAM=1
+  mkdir -p "$(dirname "$SQLITE_PATH")"
+  {
+    echo "dbs:"
+    printf "  - path: %s\n" "$(yaml_single_quote "$SQLITE_PATH")"
+    echo "    replicas:"
+    echo "      - type: s3"
+    printf "        bucket: %s\n" "$(yaml_single_quote "$LS_BUCKET")"
+    printf "        path: %s\n" "$(yaml_single_quote "$LS_PATH")"
+    if [ -n "$LS_ENDPOINT" ]; then
+      printf "        endpoint: %s\n" "$(yaml_single_quote "$LS_ENDPOINT")"
+    fi
+    printf "        region: %s\n" "$(yaml_single_quote "$LS_REGION")"
+    printf "        access-key-id: %s\n" "$(yaml_single_quote "$LS_ACCESS_KEY")"
+    printf "        secret-access-key: %s\n" "$(yaml_single_quote "$LS_SECRET_KEY")"
+    printf "        sync-interval: %s\n" "$(yaml_single_quote "$LS_SYNC_INTERVAL")"
+  } > "$LITESTREAM_CONFIG"
+  chmod 600 "$LITESTREAM_CONFIG"
+
+  if [ ! -f "$SQLITE_PATH" ]; then
+    echo "wprs: restoring SQLite database from s3://${LS_BUCKET}/${LS_PATH} (if replica exists)..." >&2
+    "$LITESTREAM_BIN" restore -if-replica-exists -config "$LITESTREAM_CONFIG" "$SQLITE_PATH"
+  fi
+fi
+
 # Optional zero-click first-boot install when admin credentials are provided.
-# If the database is already installed, `wprs install` safely refuses without
-# modifying data, and we continue straight into `wprs serve`.
+# If the database is already installed (or restored from R2), `wprs install`
+# safely refuses without modifying data, and we continue straight into `serve`.
 if [ -n "${WPRS_ADMIN_EMAIL:-}" ] && [ -n "${WPRS_ADMIN_PASSWORD:-}" ] && [ -n "$SITE_URL" ]; then
   if printf '%s\n' "$WPRS_ADMIN_PASSWORD" | "$WPRS_BIN" install \
       --config "$CONFIG_PATH" \
@@ -132,6 +181,12 @@ if [ -n "${WPRS_ADMIN_EMAIL:-}" ] && [ -n "${WPRS_ADMIN_PASSWORD:-}" ] && [ -n "
       --admin-password-stdin >/dev/null 2>&1; then
     echo "wprs: initialized fresh WordPress site at ${SITE_URL}" >&2
   fi
+fi
+
+if [ "$USE_LITESTREAM" -eq 1 ]; then
+  echo "wprs: replicating SQLite -> s3://${LS_BUCKET}/${LS_PATH} (sync=${LS_SYNC_INTERVAL})" >&2
+  exec "$LITESTREAM_BIN" replicate -config "$LITESTREAM_CONFIG" \
+    -exec "${WPRS_BIN} serve --config ${CONFIG_PATH} --listen 0.0.0.0:${PORT} --root ${WPRS_ROOT}"
 fi
 
 exec "$WPRS_BIN" serve \

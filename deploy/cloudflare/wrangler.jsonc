@@ -10,7 +10,9 @@
     {
       "class_name": "WprsContainer",
       "image": "../../Dockerfile",
-      "max_instances": 5,
+      // Single-writer container: ideal for embedded SQLite + Litestream -> R2
+      // and full in-memory HTTP caching. Raise if using external Postgres.
+      "max_instances": 1,
       "instance_type": "basic"
     }
   ],

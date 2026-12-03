@@ -261,22 +261,35 @@ The container runs as the unprivileged `wprs` user (UID 1000), exposes port `808
 3. Add a **Cache Rule** to cache static assets at the edge (`/wp-includes/*`, `/wp-content/themes/*`, `/wp-content/plugins/*`, `/wp-content/uploads/*`) while bypassing edge HTML caching whenever the request path starts with `/wp-admin`, `/wp-login.php`, `/wp-json`, or carries a `wordpress_logged_in_` or `comment_author_` cookie.
 4. Keep `FORCE_SSL_ADMIN = true` and `WP_HOME` / `WP_SITEURL` set to `https://yourdomain.com` in `wprs.toml`.
 
-### Deploying to Cloudflare Containers + R2 + Neon Postgres
+### Deploying 100% on Cloudflare (Containers + SQLite + Litestream -> R2, Zero External DB)
 
-The root [Dockerfile](../Dockerfile) builds a self-contained Debian slim runtime image listening on `0.0.0.0:${PORT:-8080}` with `GET /__wprs/health`. When no `wprs.toml` is mounted, [deploy/entrypoint.sh](../deploy/entrypoint.sh) automatically generates one from environment variables (`DATABASE_URL`, `R2_*` / `S3_*` / `BLOB_READ_WRITE_TOKEN`, and `WPRS_SECRET_SEED`).
+The root [Dockerfile](../Dockerfile) bundles `wprs` + [Litestream](https://litestream.io/) (`v0.5.19`) in a Debian slim image listening on `0.0.0.0:${PORT:-8080}` with `GET /__wprs/health`. When `DATABASE_URL` is left unset and Cloudflare R2 credentials are provided, [deploy/entrypoint.sh](../deploy/entrypoint.sh) automatically:
 
-A ready-to-deploy Cloudflare Containers project lives in [deploy/cloudflare/](../deploy/cloudflare/) (`package.json`, `wrangler.jsonc`, and `src/index.ts`):
+1. Restores `site.sqlite` from `s3://<R2_BUCKET>/db/site.sqlite` on container wake (`litestream restore -if-replica-exists`).
+2. Runs `wprs` against local embedded SQLite (microsecond SQL latency, full in-memory caching enabled) while Litestream continuously streams every WAL write to R2 (`sync-interval: 1s`) and flushes cleanly on container sleep/shutdown.
+3. Mirrors all WordPress media uploads and generated thumbnails into the same R2 bucket.
+
+A ready-to-deploy Cloudflare Containers project lives in [deploy/cloudflare/](../deploy/cloudflare/) (`package.json`, `wrangler.jsonc`, and `src/index.ts`, pinned to a single-writer Durable Object container):
 
 ```bash
+# 1. Create one R2 bucket (stores both SQLite WAL backups and media uploads)
 cd deploy/cloudflare
 npm install
-npx wrangler secret put DATABASE_URL          # Neon / Supabase / managed Postgres URL
-npx wrangler secret put R2_ACCESS_KEY_ID
+npx wrangler r2 bucket create wprs-site
+
+# 2. Set your Cloudflare secrets (no external DB needed!)
+npx wrangler secret put R2_BUCKET             # e.g. wprs-site
+npx wrangler secret put CLOUDFLARE_ACCOUNT_ID # auto-builds https://<id>.r2.cloudflarestorage.com
+npx wrangler secret put R2_ACCESS_KEY_ID      # R2 API token (Object Read & Write)
 npx wrangler secret put R2_SECRET_ACCESS_KEY
 npx wrangler secret put WPRS_SECRET_SEED      # `openssl rand -hex 32` so login cookies persist across restarts
-# Set R2_BUCKET, R2_ENDPOINT, and R2_PUBLIC_URL as vars or secrets
+# Optional: npx wrangler secret put R2_PUBLIC_URL (custom domain / r2.dev URL for direct media CDN redirects)
+
+# 3. Deploy (or run the `Deploy to Cloudflare Containers` GitHub Actions workflow if you don't have local Docker)
 npm run deploy
 ```
+
+Want external PostgreSQL (Neon / Supabase) instead of Litestream + SQLite? Just set `DATABASE_URL` (`npx wrangler secret put DATABASE_URL`), and [deploy/entrypoint.sh](../deploy/entrypoint.sh) automatically switches to PostgreSQL and skips Litestream.
 
 On first visit to an empty database, `wprs` serves WordPress's standard web installer at `/wp-admin/install.php`. To skip the browser installer, also set `WPRS_SITE_URL`, `WPRS_ADMIN_EMAIL`, and `WPRS_ADMIN_PASSWORD` (and optional `WPRS_SITE_TITLE` / `WPRS_ADMIN_USER`) so `entrypoint.sh` runs `wprs install` automatically on first boot.
 
