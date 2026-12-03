@@ -67,7 +67,26 @@ export class WprsContainer extends Container<Env> {
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
+    const url = new URL(request.url);
+    const headers = new Headers(request.headers);
+    headers.set("X-Forwarded-Proto", url.protocol.replace(":", ""));
+    headers.set("X-Forwarded-Host", url.host);
+    const forwarded = new Request(request, { headers });
     const container = getContainer(env.WPRS, "primary");
-    return container.fetch(request);
+    const response = await container.fetch(forwarded);
+    if (url.protocol === "https:") {
+      const loc = response.headers.get("location");
+      const httpOrigin = `http://${url.host}`;
+      if (loc && loc.startsWith(httpOrigin)) {
+        const resHeaders = new Headers(response.headers);
+        resHeaders.set("location", `https://${url.host}${loc.slice(httpOrigin.length)}`);
+        return new Response(response.body, {
+          status: response.status,
+          statusText: response.statusText,
+          headers: resHeaders,
+        });
+      }
+    }
+    return response;
   },
 };
