@@ -24,6 +24,8 @@ export interface Env {
   WPRS_ADMIN_PASSWORD?: string;
   WPRS_CACHE_SHARED?: string;
   WPRS_PAGE_CACHE?: string;
+  WPRS_INSTANCE_NAME?: string;
+  WPRS_LOCATION_HINT?: string;
 }
 
 export class WprsContainer extends Container<Env> {
@@ -70,6 +72,8 @@ const STATIC_PREFIXES = [
   "/wp-admin/css/",
   "/wp-admin/js/",
   "/wp-admin/images/",
+  "/wp-admin/load-styles.php",
+  "/wp-admin/load-scripts.php",
   "/wp-content/themes/",
   "/wp-content/plugins/",
   "/wp-content/uploads/",
@@ -138,8 +142,33 @@ export default {
     // inspect/upgrade any http:// origin links in text responses cleanly.
     headers.set("Accept-Encoding", "identity");
     const forwarded = new Request(request, { headers });
-    const container = getContainer(env.WPRS, "primary");
-    const response = await container.fetch(forwarded);
+    const instanceName = env.WPRS_INSTANCE_NAME || "primary";
+    const id = env.WPRS.idFromName(instanceName);
+    const container = env.WPRS_LOCATION_HINT
+      ? env.WPRS.get(id, {
+          locationHint: env.WPRS_LOCATION_HINT as DurableObjectLocationHint,
+        })
+      : getContainer(env.WPRS, instanceName);
+    let response = await container.fetch(forwarded);
+    if (
+      response.status === 500 &&
+      instanceName !== "primary" &&
+      (request.method === "GET" || request.method === "HEAD")
+    ) {
+      const errBody = await response.clone().text();
+      if (errBody.includes("Maximum number of running container instances exceeded")) {
+        // When migrating regions on a max_instances=1 single-writer deployment,
+        // gracefully SIGTERM the default "primary" container so Litestream
+        // flushes WAL to R2 and releases the slot.
+        await env.WPRS.get(env.WPRS.idFromName("primary"))
+          .stop("SIGTERM")
+          .catch(() => {});
+        await new Promise((resolve) => setTimeout(resolve, 4000));
+        response = await container.fetch(
+          new Request(url.toString(), { method: request.method, headers }),
+        );
+      }
+    }
 
     let finalResponse = response;
     if (url.protocol === "https:") {

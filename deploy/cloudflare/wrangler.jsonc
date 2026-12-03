@@ -14,6 +14,8 @@
       // and full in-memory HTTP caching. Raise if using external Postgres.
       "max_instances": 1,
       "instance_type": "basic"
+      // Optional regional placement (e.g. ["OC", "APAC"], ["WEUR", "EEUR"], ["WNAM", "ENAM"]):
+      // "constraints": { "regions": ["OC", "APAC"] }
     }
   ],
   "durable_objects": {

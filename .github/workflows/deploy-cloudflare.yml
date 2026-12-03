@@ -7,6 +7,10 @@ on:
         description: 'Optional Wrangler worker name override (defaults to wrangler.jsonc)'
         required: false
         default: ''
+      regions:
+        description: 'Optional comma-separated container regions (e.g. OC,APAC or WEUR,EEUR)'
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -113,6 +117,18 @@ jobs:
           if [[ -z "${CLOUDFLARE_API_TOKEN}" || -z "${CLOUDFLARE_ACCOUNT_ID}" ]]; then
             echo "Set CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID in repository Actions secrets first." >&2
             exit 1
+          fi
+          if [[ -n "${{ inputs.regions }}" ]]; then
+            node -e '
+              const fs = require("fs");
+              const regions = process.argv[1].split(",").map((s) => s.trim()).filter(Boolean);
+              const raw = fs.readFileSync("wrangler.jsonc", "utf8").replace(/^\s*\/\/.*$/gm, "");
+              const cfg = JSON.parse(raw);
+              if (cfg.containers && cfg.containers[0] && regions.length > 0) {
+                cfg.containers[0].constraints = { ...(cfg.containers[0].constraints || {}), regions };
+              }
+              fs.writeFileSync("wrangler.jsonc", JSON.stringify(cfg, null, 2) + "\n");
+            ' "${{ inputs.regions }}"
           fi
           extra=()
           if [[ -n "${{ inputs.worker_name }}" ]]; then
