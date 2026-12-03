@@ -57,9 +57,7 @@ The charts compare three built-in `wprs` modes:
 
 ## Get started
 
-### Local
-
-Requires stable Rust. Embedded SQLite works out of the box with no database server (PostgreSQL and MySQL/MariaDB are also supported):
+Requires stable Rust (uses embedded SQLite by default, no database server needed):
 
 ```bash
 git clone https://github.com/cullenwebber/wordpress-rust.git
@@ -72,50 +70,35 @@ cp deploy/wprs.toml.sqlite.example wprs.toml
 ./target/release/wprs serve --config wprs.toml --listen 127.0.0.1:8080
 ```
 
-Open `http://127.0.0.1:8080/` for the site or `http://127.0.0.1:8080/wp-admin/` for the dashboard.
+Visit `http://127.0.0.1:8080/` or `/wp-admin/`.
 
-### Cloudflare
+## Cloudflare
 
-Run 100% on Cloudflare with zero external database: Cloudflare Containers runs `wprs` with embedded SQLite, Litestream continuously replicates the database to a single Cloudflare R2 bucket (which also stores media uploads), and the Worker caches public pages and admin assets at the edge.
+Runs 100% on Cloudflare using Containers, embedded SQLite replicated to R2 via Litestream, and edge caching:
 
 ```bash
-cd deploy/cloudflare
-npm install
+cd deploy/cloudflare && npm install
 npx wrangler r2 bucket create wprs-site
-
-# Set your Worker secrets (R2 API token + random seed)
-npx wrangler secret put R2_BUCKET
-npx wrangler secret put CLOUDFLARE_ACCOUNT_ID
-npx wrangler secret put R2_ACCESS_KEY_ID
-npx wrangler secret put R2_SECRET_ACCESS_KEY
-npx wrangler secret put WPRS_SECRET_SEED
-
+# Set secrets: R2_BUCKET, CLOUDFLARE_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, WPRS_SECRET_SEED
 npm run deploy
 ```
 
-No local Docker? Set `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` in GitHub Actions secrets and trigger the **Deploy to Cloudflare Containers** workflow. To pin container placement closer to your users (for example `OC,APAC` or `WEUR,EEUR`), pass the `regions` workflow input or set `constraints.regions` in [deploy/cloudflare/wrangler.jsonc](deploy/cloudflare/wrangler.jsonc).
+See [Deployment](docs/DEPLOY.md) for GitHub Actions deploys (no local Docker) and region pinning.
 
-### Vercel
+## Vercel
 
-Import the repository into Vercel and attach **Neon Postgres** and **Vercel Blob** in the Storage tab. The root `Dockerfile` and `vercel.json` select Vercel's Container Runtime automatically.
+Import the repo and attach Neon Postgres and Vercel Blob in the Storage tab.
 
 [![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fcullenwebber%2Fwordpress-rust&env=DATABASE_URL,BLOB_READ_WRITE_TOKEN,WPRS_SECRET_SEED)
 
-### Linux VPS
+## Linux VPS
 
-On Ubuntu, Debian, Rocky/AlmaLinux, or Alpine, the installer sets up `wprs`, `systemd`, and automatic HTTPS via Caddy with embedded SQLite (or MariaDB/PostgreSQL):
+Installs `wprs`, `systemd`, and automatic HTTPS via Caddy (swap `--sqlite` for `--install-mariadb` or `--postgres-url`):
 
 ```bash
-# Embedded SQLite (fastest setup, no database server):
 curl -fsSL https://raw.githubusercontent.com/cullenwebber/wordpress-rust/main/deploy/install.sh \
   | sudo bash -s -- --domain example.com --email you@example.com --sqlite --enable-caddy
-
-# Or install MariaDB locally:
-curl -fsSL https://raw.githubusercontent.com/cullenwebber/wordpress-rust/main/deploy/install.sh \
-  | sudo bash -s -- --domain example.com --email you@example.com --install-mariadb --enable-caddy
 ```
-
-Already have MySQL, MariaDB, or PostgreSQL/Neon? Pass `--postgres-url` or `--db-host`/`--db-name`/`--db-user`/`--db-pass`. See [Deployment](docs/DEPLOY.md) for full Cloudflare, Vercel, Docker, and VPS instructions.
 
 ## Trade-offs
 
