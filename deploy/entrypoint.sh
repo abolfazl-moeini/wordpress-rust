@@ -54,23 +54,29 @@ if [ ! -f "$CONFIG_PATH" ]; then
   CACHE_SHARED="${WPRS_CACHE_SHARED:-$DEFAULT_CACHE}"
   PAGE_CACHE="${WPRS_PAGE_CACHE:-$DEFAULT_CACHE}"
 
-  # Derive deterministic 64-hex keys from WPRS_SECRET_SEED if set (recommended
-  # so login cookies persist across container restarts), else generate random keys.
+  # Derive deterministic 64-hex keys from WPRS_SECRET_SEED if set, otherwise
+  # fall back to a domain-separated hash of existing persistent platform secrets
+  # so sessions survive container restarts with zero extra configuration.
+  SEED_SOURCE="${WPRS_SECRET_SEED:-}"
+  if [ -z "$SEED_SOURCE" ] && [ -n "${DB_URL}${BLOB_READ_WRITE_TOKEN:-}${R2_SECRET_ACCESS_KEY:-}" ]; then
+    SEED_SOURCE="wprs-auto-seed:${DB_URL}:${BLOB_READ_WRITE_TOKEN:-}:${R2_SECRET_ACCESS_KEY:-}"
+  fi
+
   gen_key() {
     label="$1"
-    if [ -n "${WPRS_SECRET_SEED:-}" ]; then
+    if [ -n "$SEED_SOURCE" ]; then
       if command -v sha256sum >/dev/null 2>&1; then
-        printf '%s:%s' "$WPRS_SECRET_SEED" "$label" | sha256sum | cut -d' ' -f1
+        printf '%s:%s' "$SEED_SOURCE" "$label" | sha256sum | cut -d' ' -f1
       else
-        printf '%s:%s' "$WPRS_SECRET_SEED" "$label" | shasum -a 256 | cut -d' ' -f1
+        printf '%s:%s' "$SEED_SOURCE" "$label" | shasum -a 256 | cut -d' ' -f1
       fi
     else
       od -An -tx1 -N32 /dev/urandom | tr -d ' \n'
     fi
   }
 
-  if [ -z "${WPRS_SECRET_SEED:-}" ]; then
-    echo "wprs: WPRS_SECRET_SEED not set; generating ephemeral auth salts (set WPRS_SECRET_SEED to keep sessions across restarts)" >&2
+  if [ -z "$SEED_SOURCE" ]; then
+    echo "wprs: no persistent secret found; generating ephemeral auth salts (set WPRS_SECRET_SEED to keep sessions across restarts)" >&2
   fi
 
   {

@@ -71,7 +71,7 @@ Runs 100% on Cloudflare using Containers, embedded SQLite replicated to R2 via L
 ```bash
 cd deploy/cloudflare && npm install
 npx wrangler r2 bucket create wprs-site
-# Set secrets: R2_BUCKET, CLOUDFLARE_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, WPRS_SECRET_SEED
+# Set secrets: R2_BUCKET, CLOUDFLARE_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY
 npm run deploy
 ```
 
@@ -79,9 +79,9 @@ See [Deployment](docs/DEPLOY.md) for GitHub Actions deploys (no local Docker) an
 
 ## Vercel
 
-Import the repo and attach Neon Postgres and Vercel Blob in the Storage tab.
+Click below to auto-provision Neon Postgres and Vercel Blob with zero manual environment variables.
 
-[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fcullenwebber%2Fwordpress-rust&env=DATABASE_URL,BLOB_READ_WRITE_TOKEN,WPRS_SECRET_SEED)
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fcullenwebber%2Fwordpress-rust&stores=%5B%7B%22type%22%3A%22blob%22%2C%22access%22%3A%22public%22%7D%2C%7B%22type%22%3A%22integration%22%2C%22integrationSlug%22%3A%22neon%22%2C%22productSlug%22%3A%22neon%22%2C%22protocol%22%3A%22storage%22%7D%5D)
 
 ## Linux VPS
 

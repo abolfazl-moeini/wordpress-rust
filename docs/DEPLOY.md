@@ -282,7 +282,7 @@ npx wrangler secret put R2_BUCKET             # e.g. wprs-site
 npx wrangler secret put CLOUDFLARE_ACCOUNT_ID # auto-builds https://<id>.r2.cloudflarestorage.com
 npx wrangler secret put R2_ACCESS_KEY_ID      # R2 API token (Object Read & Write)
 npx wrangler secret put R2_SECRET_ACCESS_KEY
-npx wrangler secret put WPRS_SECRET_SEED      # `openssl rand -hex 32` so login cookies persist across restarts
+# Optional: npx wrangler secret put WPRS_SECRET_SEED (auto-derived from platform secrets if unset)
 # Optional: npx wrangler secret put R2_PUBLIC_URL (custom domain / r2.dev URL for direct media CDN redirects)
 
 # 3. Deploy (or run the `Deploy to Cloudflare Containers` GitHub Actions workflow if you don't have local Docker)
@@ -297,10 +297,9 @@ On first visit to an empty database, `wprs` serves WordPress's standard web inst
 
 The repository includes a root [Dockerfile](../Dockerfile), [.dockerignore](../.dockerignore), and [vercel.json](../vercel.json) (`{ "framework": "container" }`) ready for Vercel's Container Runtime on Fluid Compute:
 
-1. Import the repository in Vercel (or run `vercel deploy`).
-2. In the Vercel **Storage** tab, attach **Neon Postgres** (sets `DATABASE_URL` / `POSTGRES_URL`) and **Vercel Blob** (sets `BLOB_READ_WRITE_TOKEN`).
-3. Add `WPRS_SECRET_SEED` (`openssl rand -hex 32`) in Project Environment Variables so login cookies survive container restarts.
-4. Deploy. Open your Vercel URL to finish setup at `/wp-admin/install.php`, or set `WPRS_ADMIN_EMAIL` and `WPRS_ADMIN_PASSWORD` (the site URL is inferred automatically from `VERCEL_PROJECT_PRODUCTION_URL`) for zero-click first-boot install.
+1. Import the repository in Vercel (or click **Deploy with Vercel** in the README).
+2. Attach **Neon Postgres** (`DATABASE_URL` / `POSTGRES_URL`) and **Vercel Blob** (`BLOB_READ_WRITE_TOKEN`) in the Storage tab (or during the Deploy button wizard). Auth salts are derived automatically from those secrets (`WPRS_SECRET_SEED` is optional).
+3. Deploy. Open your Vercel URL to finish setup at `/wp-admin/install.php`, or set `WPRS_ADMIN_EMAIL` and `WPRS_ADMIN_PASSWORD` (the site URL is inferred automatically from `VERCEL_PROJECT_PRODUCTION_URL`) for zero-click first-boot install.
 
 When `VERCEL=1` is detected, [deploy/entrypoint.sh](../deploy/entrypoint.sh) automatically selects `driver = "vercel_blob"` for uploads, enables `FORCE_SSL_ADMIN = true`, and disables process-local caching by default so multiple Fluid Compute replicas never serve stale writes to each other (override with `WPRS_CACHE_SHARED=true` / `WPRS_PAGE_CACHE=true` if desired).
 
