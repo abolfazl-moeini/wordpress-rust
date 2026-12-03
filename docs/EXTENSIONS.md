@@ -10,8 +10,6 @@ wp-content/
 │   ├── twentytwentythree/    # Block theme
 │   └── twentytwentyone/      # Classic theme (Rust crate + style.css + assets/)
 └── plugins/
-    ├── hello-dolly/          # Rust plugin crate
-    ├── hello.php             # Plugin header descriptor
     └── wprs-cf/              # Rust plugin crate + wprs-cf.php + assets
 ```
 
@@ -70,7 +68,7 @@ This creates `wp-content/plugins/my-plugin/` with `Cargo.toml`, `my-plugin.php` 
 2. Wire it into the workspace:
    - Add `"wp-content/plugins/my-plugin"` to `[workspace].members` in `Cargo.toml`.
    - Add `wprs-plugin-my-plugin = { path = "../../wp-content/plugins/my-plugin" }` to `crates/wprs/Cargo.toml`.
-   - Register the plugin in `crates/wprs/src/main.rs` alongside `wprs_plugin_hello_dolly` / `wprs_plugin_cf`.
+   - Register the plugin in `crates/wprs/src/main.rs` alongside `wprs_plugin_cf`.
 
 3. Rebuild and activate in **Plugins → Installed Plugins** or via:
 

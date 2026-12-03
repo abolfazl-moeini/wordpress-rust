@@ -15,7 +15,7 @@ WordPress Rust (`wprs`) compiles WordPress 7.1.4 core, block & classic themes, a
 5. [Docker & Docker Compose](#5-docker--docker-compose)
 6. [Cloudflare CDN & Cloudflare Containers](#6-cloudflare-cdn--cloudflare-containers)
 7. [WordPress Multisite Setup](#7-wordpress-multisite-setup)
-8. [Enabling Stock & Custom Plugins (`Hello Dolly`, `WPRS-CF`) and Themes](#8-enabling-stock--custom-plugins-hello-dolly-wprs-cf-and-themes)
+8. [Enabling Stock & Custom Plugins (`WPRS-CF`) and Themes](#8-enabling-stock--custom-plugins-wprs-cf-and-themes)
 9. [Production Hardening (`wprs.toml` & `systemd`)](#9-production-hardening-wprstoml--systemd)
 10. [Operations: Health Checks, Backups, Upgrades & Rollbacks](#10-operations-health-checks-backups-upgrades--rollbacks)
 
@@ -384,22 +384,20 @@ For **subdomain networks**, add a wildcard DNS record (`*.example.com`) pointing
 
 ---
 
-## 8. Enabling Stock & Custom Plugins (`Hello Dolly`, `WPRS-CF`) and Themes
+## 8. Enabling Stock & Custom Plugins (`WPRS-CF`) and Themes
 
 All plugins and classic themes in `wprs` are **compiled native Rust crates** registered via `wprs-sdk`—no PHP is ever executed at runtime.
 
 ### Bundled Stock Plugins
 
-Every production `wprs` build ships with two compiled-in plugins under `wp-content/plugins/`:
+Every production `wprs` build ships with a compiled-in plugin under `wp-content/plugins/`:
 
-- **Hello Dolly** (`wp-content/plugins/hello-dolly` + `wp-content/plugins/hello.php`) — displays a lyric in `wp-admin`.
 - **WPRS Custom Fields (`WPRS-CF`)** (`wp-content/plugins/wprs-cf/`) — SCF/ACF-compatible Custom Fields with Block Bindings, Shortcodes, REST API, ACF JSON sync (`wprs-cf-json/` & `acf-json/`), and a `wp-admin` Field Group Builder.
 
-Activate them in **wp-admin -> Plugins -> Installed Plugins**, or via the built-in WP-CLI compatible command:
+Activate it in **wp-admin -> Plugins -> Installed Plugins**, or via the built-in WP-CLI compatible command:
 
 ```bash
 wprs wp --config=/srv/wprs/wprs.toml --path=/srv/wprs plugin list
-wprs wp --config=/srv/wprs/wprs.toml --path=/srv/wprs plugin activate hello
 wprs wp --config=/srv/wprs/wprs.toml --path=/srv/wprs plugin activate wprs-cf
 ```
 

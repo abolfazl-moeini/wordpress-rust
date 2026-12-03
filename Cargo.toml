@@ -23,7 +23,6 @@ members = [
     "crates/wprs-sdk",
     "crates/wprs-theme",
     "crates/wprs-theme-macros",
-    "wp-content/plugins/hello-dolly",
     "wp-content/plugins/wprs-cf",
     "wp-content/themes/twentytwentyone",
 ]

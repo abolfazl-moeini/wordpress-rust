@@ -11,7 +11,7 @@ What's included:
 - All 257 core REST API routes, Application Passwords, 77 XML-RPC methods, and built-in WP-CLI (`wprs wp`).
 - Pluggable databases (MySQL, MariaDB, PostgreSQL/Neon, embedded SQLite) and remote media uploads (local disk, S3/Cloudflare R2, Vercel Blob).
 - Built-in in-memory database cache, in-memory HTTP response cache with automatic invalidation on writes, Brotli/Gzip compression, and admin script bundling.
-- A Rust SDK (`wprs-sdk`) with Hello Dolly and WPRS-CF (an SCF/ACF-compatible custom fields plugin) built in.
+- A Rust SDK (`wprs-sdk`) with WPRS-CF (an SCF/ACF-compatible custom fields plugin) built in.
 
 ## Benchmarks
 

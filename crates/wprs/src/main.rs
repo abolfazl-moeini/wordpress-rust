@@ -1894,9 +1894,6 @@ async fn front_entry(
 fn compiled_plugins() -> Arc<wprs_sdk::PluginRegistry<Ctx>> {
     let mut registry = wprs_sdk::PluginRegistry::new();
     registry
-        .register(Arc::new(wprs_plugin_hello_dolly::HelloDollyPlugin))
-        .expect("register stock Hello Dolly plugin");
-    registry
         .register(Arc::new(wprs_plugin_cf::WprsCfPlugin))
         .expect("register WPRS Custom Fields plugin");
     Arc::new(registry)
@@ -1949,30 +1946,6 @@ impl wprs_sdk::ExtensionContext for Ctx {
             tag.as_bytes(),
             wprs_php::Value::String(format!("wprs_plugin_shortcode_{tag}").into_bytes()),
         );
-    }
-}
-
-impl wprs_plugin_hello_dolly::HelloDollyContext for Ctx {
-    fn hello_dolly_user_locale(&mut self) -> String {
-        if let Ok(loaded) = admin::page::admin_locale(self, self.current_user) {
-            return loaded.locale.clone();
-        }
-        "en_US".to_owned()
-    }
-
-    fn hello_dolly_translate(&mut self, text: &str) -> String {
-        if let Ok(loaded) = admin::page::admin_locale(self, self.current_user) {
-            return admin::page::tr_admin(&loaded, text);
-        }
-        text.to_owned()
-    }
-
-    fn push_admin_head_output(&mut self, html: &str) {
-        self.admin_plugin_head.push_str(html);
-    }
-
-    fn push_admin_notices_output(&mut self, html: &str) {
-        self.admin_plugin_notices.push_str(html);
     }
 }
 

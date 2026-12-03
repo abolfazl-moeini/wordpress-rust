@@ -51,6 +51,5 @@ wprs-scripts = { path = "../wprs-scripts" }
 wprs-theme = { path = "../wprs-theme" }
 wprs-i18n = { path = "../wprs-i18n" }
 wprs-sdk = { path = "../wprs-sdk" }
-wprs-plugin-hello-dolly = { path = "../../wp-content/plugins/hello-dolly" }
 wprs-plugin-cf = { path = "../../wp-content/plugins/wprs-cf" }
 wprs-theme-twentytwentyone = { path = "../../wp-content/themes/twentytwentyone" }

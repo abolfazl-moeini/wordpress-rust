@@ -2924,7 +2924,6 @@ dependencies = [
  "wprs-options",
  "wprs-php",
  "wprs-plugin-cf",
- "wprs-plugin-hello-dolly",
  "wprs-query",
  "wprs-rest",
  "wprs-scripts",
@@ -3166,15 +3165,6 @@ dependencies = [
  "wprs-hooks",
  "wprs-options",
  "wprs-php",
- "wprs-sdk",
-]
-
-[[package]]
-name = "wprs-plugin-hello-dolly"
-version = "1.7.2"
-dependencies = [
- "wprs-formatting",
- "wprs-hooks",
  "wprs-sdk",
 ]
 
