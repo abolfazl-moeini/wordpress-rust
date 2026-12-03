@@ -9,7 +9,7 @@ What's included:
 - Core WordPress 7.1.4 (`db_version 61833`), pretty permalinks, feeds, XML sitemaps, comments, revisions, cron, WXR import/export, multisite, and `wp_mail`.
 - Full `wp-admin`, Gutenberg Block Editor, Site Editor, Media Library, and bundled themes (Twenty Twenty-Five, Twenty Twenty-Four, Twenty Twenty-Three, and classic Twenty Twenty-One).
 - All 257 core REST API routes, Application Passwords, 77 XML-RPC methods, and built-in WP-CLI (`wprs wp`).
-- Built-in in-memory object cache, full-page cache with automatic invalidation on edits, Brotli/Gzip compression, and admin script bundling.
+- Built-in in-memory database cache, in-memory HTTP response cache with automatic invalidation on writes, Brotli/Gzip compression, and admin script bundling.
 - A Rust SDK (`wprs-sdk`) with Hello Dolly and WPRS-CF (an SCF/ACF-compatible custom fields plugin) built in.
 
 ## Benchmarks
@@ -18,43 +18,37 @@ Tested on an Apple M1 Pro (10 cores, 16 GiB RAM) against a 10,000-post, 50,000-c
 
 The charts compare three built-in `wprs` modes:
 
-- **No cache**: hits MySQL and renders fresh HTML/JSON on every request (like stock WordPress with no caching plugins).
-- **Object cache**: caches options, posts, users, and queries in RAM while still rendering pages dynamically (like adding Redis or Memcached).
-- **Page cache**: serves pre-rendered, Brotli-compressed pages from RAM and clears them automatically when you publish or edit (like WP Rocket or Varnish).
+- **Uncached**: queries MySQL and renders fresh HTML/JSON on every request.
+- **In-memory DB cache**: caches database query results in RAM while still rendering HTML/JSON dynamically on every request.
+- **In-memory HTTP cache**: serves pre-rendered, Brotli-compressed HTTP responses from RAM and invalidates automatically on writes.
 
 ![Dynamic rendering throughput: wprs vs PHP 8.3](docs/perf/charts/throughput-dynamic-vs-php.png)
 
-![Full-page cache throughput: built-in HTML cache and Brotli](docs/perf/charts/throughput-fullstack.png)
+![wprs in-memory HTTP cache throughput](docs/perf/charts/throughput-fullstack.png)
 
-![Concurrency scaling and p99 tail latency at c=128](docs/perf/charts/scaling-and-latency.png)
-
-### v0.1.1 updates
-
-The latest release cuts request-boot overhead, switches hooks and object caching to `foldhash`, and batches REST and admin SQL queries (tested on MySQL 9.3, 201 posts, 401 comments, `wprs-cf` active, 8 workers):
-
-![v0.1.1 optimization pass: throughput gains and SQL query reduction](docs/perf/charts/v011-optimizations.png)
+![Front page throughput under load and 99th-percentile latency at 128 clients](docs/perf/charts/scaling-and-latency.png)
 
 <details>
 <summary>Full 12-route benchmark numbers</summary>
 
-| Route | SQL (no cache → object cache) | PHP 8.3 `c=10` (`c=1` p50) | `wprs` no cache `c=10` (`c=1` p50) | `wprs` object cache `c=10` (`c=1` p50) | `wprs` page cache |
+| Route | SQL (uncached -> DB cache) | PHP 8.3 (10 clients, 1-client median) | `wprs` uncached (10 clients, 1-client median) | `wprs` in-memory DB cache (10 clients, 1-client median) | `wprs` in-memory HTTP cache |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Front page (`/`) | 15 → 0 | 190.5/s (60.9 ms) | 755.6/s (9.9 ms) | 1,558/s (3.7 ms) | 143,246/s |
-| Single post | 30 → 0 | 182.8/s (67.3 ms) | 657.9/s (12.7 ms) | 1,539/s (3.6 ms) | 151,010/s |
-| Category archive | 21 → 0 | 196.8/s (52.2 ms) | 843.0/s (8.8 ms) | 1,430/s (4.0 ms) | 164,742/s |
-| Search (`/?s=alpha`) | 21 → 0 | 98.5/s (71.8 ms) | 168.6/s (42.8 ms) | 1,422/s (4.3 ms) | n/a |
-| RSS 2.0 feed | 12 → 0 | 320.7/s (26.4 ms) | 467.8/s (18.0 ms) | 2,741/s (2.8 ms) | 177,882/s |
-| 404 page | 12 → 0 | 242.3/s (40.1 ms) | 1,216/s (8.0 ms) | 2,058/s (2.6 ms) | n/a |
-| REST `/wp/v2/posts` | 17 → 0 | 322.2/s (34.1 ms) | 1,209/s (7.0 ms) | 5,040/s (1.4 ms) | 173,269/s |
-| Login | 4 → 0 | 694.8/s (9.0 ms) | 10,450/s (0.45 ms) | 35,731/s (0.13 ms) | n/a |
-| Admin posts (`edit.php`) | 56 → 0 | 40.2/s (188.5 ms) | 52.9/s (75.3 ms) | 574.0/s (11.1 ms) | n/a |
-| Block editor (`post.php`) | 86 → 0 | 44.6/s (109.2 ms) | 302.6/s (44.8 ms) | 2,375/s (2.9 ms) | n/a |
-| Admin AJAX | 10 → 0 | 893.9/s (7.3 ms) | 7,480/s (0.59 ms) | 59,295/s (0.08 ms) | n/a |
-| Static JS (`jquery.min.js`) | 0 → 0 | 34.4/s (0.53 ms) | 92,940/s (0.03 ms) | 159,016/s | 129,952/s |
+| Front page (`/`) | 15 -> 0 | 190.5/s (60.9 ms) | 798.4/s (9.5 ms) | 1,743/s (3.3 ms) | 155,943/s |
+| Single post | 30 -> 0 | 182.8/s (67.3 ms) | 694.8/s (13.4 ms) | 1,661/s (3.1 ms) | 156,593/s |
+| Category archive | 21 -> 0 | 196.8/s (52.2 ms) | 894.8/s (9.0 ms) | 1,591/s (3.5 ms) | 159,535/s |
+| Search (`/?s=alpha`) | 21 -> 0 | 98.5/s (71.8 ms) | 173.9/s (39.4 ms) | 1,528/s (3.8 ms) | n/a |
+| RSS 2.0 feed | 12 -> 0 | 320.7/s (26.4 ms) | 483.6/s (16.9 ms) | 2,830/s (2.7 ms) | 163,834/s |
+| 404 page | 12 -> 0 | 242.3/s (40.1 ms) | 1,342/s (7.0 ms) | 2,232/s (2.2 ms) | n/a |
+| REST `/wp/v2/posts` | 8 -> 0 | 322.2/s (34.1 ms) | 1,569/s (7.4 ms) | 5,720/s (1.1 ms) | 158,732/s |
+| Login | 4 -> 0 | 694.8/s (9.0 ms) | 10,613/s (0.40 ms) | 44,055/s (0.10 ms) | n/a |
+| Admin posts (`edit.php`) | 36 -> 0 | 40.2/s (188.5 ms) | 157.4/s (41.8 ms) | 803.3/s (7.5 ms) | n/a |
+| Block editor (`post.php`) | 65 -> 0 | 44.6/s (109.2 ms) | 328.3/s (40.4 ms) | 2,365/s (2.9 ms) | n/a |
+| Admin AJAX | 10 -> 0 | 893.9/s (7.3 ms) | 7,177/s (0.60 ms) | 68,227/s (0.07 ms) | n/a |
+| Static JS (`jquery.min.js`) | 0 -> 0 | 34.4/s (0.53 ms) | 82,516/s (0.04 ms) | 133,461/s | 150,130/s |
 
-- **Memory and startup**: 70.6 MiB peak RSS vs 686.1 MiB for 10 PHP workers (9.7x less RAM), 46 ms cold start.
-- **WP-CLI (`c=1` median)**: `option get` 8.4 ms vs 205 ms (24.2x faster); `post list` 16.4 ms vs 220 ms (14.3x faster).
-- **Mixed reads + live writes (`c=32` readers, REST updates every 80 ms)**: 61,888 req/s, 0.25 ms p50, 6.04 ms p99, 0 errors, 0 stale reads.
+- **Memory and startup**: 64.3 MiB peak RSS vs 686.1 MiB for 10 PHP workers (10.7x less RAM), 53 ms cold start.
+- **WP-CLI (single-client median)**: `option get` 8.4 ms vs 205 ms (23.4x faster); `post list` 15.8 ms vs 220 ms (15.0x faster).
+- **Mixed reads + live writes (32 readers, REST updates every 80 ms)**: 66,053 req/s, 0.25 ms median, 4.62 ms p99, 0 errors, 0 stale reads.
 
 </details>
 
