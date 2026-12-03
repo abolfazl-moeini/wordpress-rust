@@ -13,7 +13,7 @@ author = "WordPress Rust Contributors"
 author_uri = "https://wordpress.org/"
 plugin_uri = "https://wordpress.org/"
 text_domain = "wprs-security"
-sdk_version = "0.1.0"
+sdk_version = "1.0.0"
 
 [dependencies]
 serde.workspace = true

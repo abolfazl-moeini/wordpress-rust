@@ -243,15 +243,19 @@ jobs:
           cat > /tmp/release-notes.md <<EOF
           ## WordPress Rust (${tag})
 
-          Self-contained zero-Docker production bundles for Linux (\`x86_64\`, \`aarch64\`) and macOS (\`arm64\`).
-          Each archive contains the stripped \`wprs\` binary, WordPress 7.1.4 static runtime assets,
-          config templates, \`systemd\` unit, Caddy/Nginx reverse-proxy configs, and \`deploy/install.sh\`.
+          Native Rust rewrite of WordPress 7.1.4 with pluggable databases (MySQL, MariaDB, PostgreSQL/Neon, embedded SQLite), remote media uploads (S3/Cloudflare R2, Vercel Blob), built-in WPRS-CF and WPRS Security plugins, and zero-Docker production bundles for Linux (\`x86_64\`, \`aarch64\`) and macOS (\`arm64\`).
 
-          ### One-Command Zero-Docker VPS Install
+          ### One-Command VPS Install (Embedded SQLite + Caddy HTTPS)
 
           \`\`\`bash
           curl -fsSL https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${tag}/deploy/install.sh \\
-            | sudo bash -s -- --version ${tag} --domain example.com --db-pass 'YOUR_DB_PASS' --enable-caddy
+            | sudo bash -s -- --version ${tag} --domain example.com --email you@example.com --sqlite --enable-caddy
+          \`\`\`
+
+          ### Container Image (GHCR)
+
+          \`\`\`bash
+          docker pull ghcr.io/${GITHUB_REPOSITORY,,}:${tag}
           \`\`\`
 
           ### Verify Checksums
@@ -260,7 +264,7 @@ jobs:
           sha256sum -c SHA256SUMS.txt
           \`\`\`
 
-          See [docs/DEPLOY.md](https://github.com/${GITHUB_REPOSITORY}/blob/${tag}/docs/DEPLOY.md) for full deployment, Caddy/Nginx, Docker Compose, Multisite, and upgrade instructions.
+          See [docs/DEPLOY.md](https://github.com/${GITHUB_REPOSITORY}/blob/${tag}/docs/DEPLOY.md) for Cloudflare Containers, Vercel, Docker, Caddy/Nginx, Multisite, and upgrade instructions.
           EOF
 
           extra_args=()

@@ -7,7 +7,7 @@ WordPress Rust (`wprs`) is a native Rust rewrite of WordPress 7.1.4. One binary,
 - **WordPress core**: `wp-admin`, Block Editor, Site Editor, Media Library, multisite, cron, feeds, sitemaps, WXR, and bundled themes (TT25, TT24, TT23, TT21).
 - **APIs & CLI**: all 257 REST routes, Application Passwords, 77 XML-RPC methods, and built-in WP-CLI (`wprs wp`).
 - **Storage**: MySQL, MariaDB, PostgreSQL/Neon, or embedded SQLite; media uploads to local disk, S3/R2, or Vercel Blob.
-- **Built-in speed & SDK**: in-memory DB and HTTP caches (auto-invalidated on writes), Brotli/Gzip, `wprs-sdk`, and WPRS-CF (ACF-compatible fields).
+- **Built-in speed & plugins**: in-memory DB and HTTP caches (auto-invalidated on writes), Brotli/Gzip, `wprs-sdk`, WPRS-CF (ACF-compatible fields), and WPRS Security (custom login URL, XML-RPC block, brute-force lockouts).
 
 ## Benchmarks
 

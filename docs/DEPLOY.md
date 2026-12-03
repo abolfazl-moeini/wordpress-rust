@@ -299,7 +299,8 @@ The repository includes a root [Dockerfile](../Dockerfile), [.dockerignore](../.
 
 1. Import the repository in Vercel (or click **Deploy with Vercel** in the README).
 2. Attach **Neon Postgres** (`DATABASE_URL` / `POSTGRES_URL`) and **Vercel Blob** (`BLOB_READ_WRITE_TOKEN`) in the Storage tab (or during the Deploy button wizard). Auth salts are derived automatically from those secrets (`WPRS_SECRET_SEED` is optional).
-3. Deploy. Open your Vercel URL to finish setup at `/wp-admin/install.php`, or set `WPRS_ADMIN_EMAIL` and `WPRS_ADMIN_PASSWORD` (the site URL is inferred automatically from `VERCEL_PROJECT_PRODUCTION_URL`) for zero-click first-boot install.
+3. In Vercel **Settings -> Functions -> Function Region**, pick the region closest to your Neon database (for example `syd1` for Neon `ap-southeast-2` or `iad1` for `us-east-1`) so Postgres queries stay under a few milliseconds.
+4. Deploy. Open your Vercel URL to finish setup at `/wp-admin/install.php`, or set `WPRS_ADMIN_EMAIL` and `WPRS_ADMIN_PASSWORD` (the site URL is inferred automatically from `VERCEL_PROJECT_PRODUCTION_URL`) for zero-click first-boot install.
 
 When `VERCEL=1` is detected, [deploy/entrypoint.sh](../deploy/entrypoint.sh) automatically selects `driver = "vercel_blob"` for uploads, enables `FORCE_SSL_ADMIN = true`, and disables process-local caching by default so multiple Fluid Compute replicas never serve stale writes to each other (override with `WPRS_CACHE_SHARED=true` / `WPRS_PAGE_CACHE=true` if desired).
 

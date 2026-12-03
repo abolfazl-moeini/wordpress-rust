@@ -1,10 +1,21 @@
+# syntax=docker/dockerfile:1
 # Multi-stage production container for WordPress Rust (wprs).
 # Works directly with:
 #   - Vercel Container Runtime (auto-detected via root Dockerfile + vercel.json)
 #   - Cloudflare Containers (deploy/cloudflare/wrangler.jsonc)
 #   - Fly.io, Railway, Render, and standard Docker (`docker build -t wprs .`)
+#
+# Fast path: when `BUILD_FROM_SOURCE=0` (default) and the matching GitHub
+# Release tarball is publicly downloadable, installs the prebuilt `wprs`
+# binary in seconds; otherwise falls back automatically to compiling from
+# source with BuildKit cargo caches (`--build-arg BUILD_FROM_SOURCE=1` forces
+# a source build for custom Rust plugins/themes).
 
 FROM rust:1-bookworm AS builder
+
+ARG TARGETARCH
+ARG WPRS_PREBUILT_VERSION=1.0.0
+ARG BUILD_FROM_SOURCE=0
 
 WORKDIR /src
 
@@ -15,23 +26,47 @@ COPY wp-content ./wp-content
 COPY assets ./assets
 COPY deploy/entrypoint.sh ./deploy/entrypoint.sh
 
-# Production release binary (thin LTO keeps Docker build RAM and time low on CI/PaaS builders).
 ENV CARGO_INCREMENTAL=0 \
     CARGO_PROFILE_RELEASE_LTO=thin \
     CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16
-RUN cargo build --release --no-default-features --locked -p wprs --bin wprs \
-    && strip /src/target/release/wprs \
-    && mkdir -p /srv/stage \
-    && cp -R /src/assets/. /srv/stage/ \
-    && mkdir -p /srv/stage/wp-content \
-    && cp -R /src/wp-content/. /srv/stage/wp-content/ \
-    && find /srv/stage/wp-content \( -name 'Cargo.toml' -o -name 'Cargo.lock' -o -name '*.rs' \) -delete \
-    && find /srv/stage/wp-content -type d \( -name 'src' -o -name 'target' -o -name 'tests' -o -name 'uploads' -o -name 'cache' -o -name 'languages' -o -name 'database' \) -prune -exec rm -rf {} +
 
-FROM debian:bookworm-slim AS runtime
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/usr/local/cargo/git \
+    --mount=type=cache,target=/src/target \
+    set -eu; \
+    case "${TARGETARCH:-$(uname -m)}" in \
+      amd64|x86_64) rel_arch="x86_64" ;; \
+      arm64|aarch64) rel_arch="aarch64" ;; \
+      *) rel_arch="" ;; \
+    esac; \
+    mkdir -p /srv/bin /srv/stage/wp-content; \
+    used_prebuilt=0; \
+    if [ "${BUILD_FROM_SOURCE}" != "1" ] && [ -n "${WPRS_PREBUILT_VERSION}" ] && [ -n "${rel_arch}" ]; then \
+      url="https://github.com/cullenwebber/wordpress-rust/releases/download/v${WPRS_PREBUILT_VERSION}/wprs-${WPRS_PREBUILT_VERSION}-linux-${rel_arch}.tar.gz"; \
+      if curl -fsSL --retry 2 --max-time 60 "${url}" -o /tmp/wprs-prebuilt.tar.gz 2>/dev/null; then \
+        mkdir -p /tmp/wprs-prebuilt \
+        && tar -xzf /tmp/wprs-prebuilt.tar.gz --strip-components=1 -C /tmp/wprs-prebuilt \
+        && cp /tmp/wprs-prebuilt/bin/wprs /srv/bin/wprs \
+        && chmod 0755 /srv/bin/wprs \
+        && rm -rf /tmp/wprs-prebuilt /tmp/wprs-prebuilt.tar.gz \
+        && used_prebuilt=1; \
+      fi; \
+    fi; \
+    if [ "${used_prebuilt}" != "1" ]; then \
+      cargo build --release --no-default-features --locked -p wprs --bin wprs; \
+      cp /src/target/release/wprs /srv/bin/wprs; \
+      strip /srv/bin/wprs; \
+    fi; \
+    cp -R /src/assets/. /srv/stage/; \
+    cp -R /src/wp-content/. /srv/stage/wp-content/; \
+    find /srv/stage/wp-content \( -name 'Cargo.toml' -o -name 'Cargo.lock' -o -name '*.rs' \) -delete; \
+    find /srv/stage/wp-content -type d \( -name 'src' -o -name 'target' -o -name 'tests' -o -name 'uploads' -o -name 'cache' -o -name 'languages' -o -name 'database' \) -prune -exec rm -rf {} +
+
+FROM ubuntu:24.04 AS runtime
 
 ARG TARGETARCH
 ARG LITESTREAM_VERSION=0.5.19
+ENV DEBIAN_FRONTEND=noninteractive
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates curl \
@@ -44,16 +79,16 @@ RUN apt-get update \
     && curl -fsSL "https://github.com/benbjohnson/litestream/releases/download/v${LITESTREAM_VERSION}/litestream-${LITESTREAM_VERSION}-linux-${ls_arch}.tar.gz" \
        | tar -xz -C /usr/local/bin litestream \
     && chmod 0755 /usr/local/bin/litestream \
-    && groupadd --system --gid 1000 wprs \
-    && useradd --system --uid 1000 --gid wprs --home-dir /srv/wprs --shell /usr/sbin/nologin wprs
+    && groupadd --system --gid 1001 wprs \
+    && useradd --system --uid 1001 --gid wprs --home-dir /srv/wprs --shell /usr/sbin/nologin wprs
 
 WORKDIR /srv/wprs
 
-COPY --from=builder /src/target/release/wprs /usr/local/bin/wprs
+COPY --from=builder /srv/bin/wprs /usr/local/bin/wprs
 COPY --from=builder /src/deploy/entrypoint.sh /usr/local/bin/wprs-entrypoint.sh
 COPY --from=builder /srv/stage/ /srv/wprs/
 
-RUN chmod 0755 /usr/local/bin/wprs-entrypoint.sh \
+RUN chmod 0755 /usr/local/bin/wprs /usr/local/bin/wprs-entrypoint.sh \
     && mkdir -p /srv/wprs/wp-content/uploads \
              /srv/wprs/wp-content/database \
              /srv/wprs/wp-content/languages \

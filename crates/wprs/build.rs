@@ -229,7 +229,7 @@ fn scan_extensions(
 }
 
 fn generate_auto_extensions(root: &Path, out_dir: &Path) {
-    let workspace_version = env::var("CARGO_PKG_VERSION").unwrap_or_else(|_| "0.1.0".into());
+    let workspace_version = env::var("CARGO_PKG_VERSION").unwrap_or_else(|_| "1.0.0".into());
     let plugins = scan_extensions(root, "wp-content/plugins", false, &workspace_version);
     let themes = scan_extensions(root, "wp-content/themes", true, &workspace_version);
 
