@@ -24,7 +24,7 @@ export class WprsContainer extends Container<Env> {
   defaultPort = 8080;
   sleepAfter = "15m";
 
-  constructor(ctx: DurableObjectState, env: Env) {
+  constructor(ctx: ConstructorParameters<typeof Container<Env>>[0], env: Env) {
     super(ctx, env);
     this.envVars = {
       PORT: "8080",

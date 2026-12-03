@@ -35,6 +35,9 @@ ADMIN_USER="admin"
 ADMIN_EMAIL=""
 ADMIN_PASS=""
 
+DB_DRIVER="mysql"
+DB_URL=""
+SQLITE_PATH=""
 DB_HOST="127.0.0.1"
 DB_PORT="3306"
 DB_NAME="wprs"
@@ -73,6 +76,9 @@ Site & database options:
   --admin-user <name>    Initial administrator username (default: admin)
   --admin-pass <pass>    Initial administrator password (default: auto-generated once by wprs)
   --email <addr>         Administrator email (default: admin@<domain>)
+  --sqlite               Use embedded SQLite (no MariaDB/MySQL server needed)
+  --sqlite-path <path>   Custom SQLite file path (default: <install-dir>/wp-content/database/site.sqlite)
+  --postgres-url <url>   Use PostgreSQL / Neon via connection URL (implies driver=postgres)
   --db-host <host>       MySQL host (default: 127.0.0.1)
   --db-port <port>       MySQL port (default: 3306)
   --db-name <name>       MySQL database name (default: wprs)
@@ -254,6 +260,22 @@ while [[ $# -gt 0 ]]; do
             ADMIN_EMAIL="$2"
             shift 2
             ;;
+        --sqlite)
+            DB_DRIVER="sqlite"
+            shift
+            ;;
+        --sqlite-path)
+            [[ $# -ge 2 ]] || die "--sqlite-path requires a path"
+            DB_DRIVER="sqlite"
+            SQLITE_PATH="$2"
+            shift 2
+            ;;
+        --postgres-url)
+            [[ $# -ge 2 ]] || die "--postgres-url requires a URL"
+            DB_DRIVER="postgres"
+            DB_URL="$2"
+            shift 2
+            ;;
         --db-host)
             [[ $# -ge 2 ]] || die "--db-host requires a value"
             DB_HOST="$2"
@@ -359,6 +381,14 @@ if [[ "${SUBDOMAINS}" -eq 1 && "${MULTISITE}" -eq 0 ]]; then
     die "--subdomains requires --multisite"
 fi
 
+if [[ "${INSTALL_MARIADB}" -eq 1 && "${DB_DRIVER}" != "mysql" ]]; then
+    die "--install-mariadb cannot be combined with --sqlite or --postgres-url"
+fi
+
+if [[ "${DB_DRIVER}" == "sqlite" && -z "${SQLITE_PATH}" ]]; then
+    SQLITE_PATH="${INSTALL_DIR}/wp-content/database/site.sqlite"
+fi
+
 read -r OS_NAME ARCH_NAME <<<"$(detect_platform)"
 DISTRO="macos"
 if [[ "${OS_NAME}" == "linux" ]]; then
@@ -376,7 +406,7 @@ if [[ "${NON_INTERACTIVE}" -eq 0 && "${DRY_RUN}" -eq 0 && -t 0 ]]; then
         read -r -p "Admin email [${local_default_email}]: " ADMIN_EMAIL
         ADMIN_EMAIL="${ADMIN_EMAIL:-${local_default_email}}"
     fi
-    if [[ -z "${DB_PASS}" && "${INSTALL_MARIADB}" -eq 0 ]]; then
+    if [[ "${DB_DRIVER}" == "mysql" && -z "${DB_PASS}" && "${INSTALL_MARIADB}" -eq 0 ]]; then
         read -r -s -p "MySQL password for user '${DB_USER}' (database '${DB_NAME}'): " DB_PASS
         printf '\n'
     fi
@@ -407,9 +437,15 @@ log "Platform:    ${OS_NAME}-${ARCH_NAME} (${DISTRO})"
 log "Site URL:    ${SITE_URL}"
 log "Install dir: ${INSTALL_DIR}"
 log "Binary path: ${BIN_DIR}/wprs"
-log "Database:    ${DB_USER}@${DB_HOST}:${DB_PORT}/${DB_NAME} (prefix: ${DB_PREFIX})"
+if [[ "${DB_DRIVER}" == "sqlite" ]]; then
+    log "Database:    sqlite (${SQLITE_PATH}, prefix: ${DB_PREFIX})"
+elif [[ "${DB_DRIVER}" == "postgres" ]]; then
+    log "Database:    postgres (url configured, prefix: ${DB_PREFIX})"
+else
+    log "Database:    ${DB_USER}@${DB_HOST}:${DB_PORT}/${DB_NAME} (prefix: ${DB_PREFIX})"
+fi
 log "Multisite:   $([[ "${MULTISITE}" -eq 1 ]] && echo "yes (subdomains=${SUBDOMAINS})" || echo "no")"
-log "MariaDB:     $([[ "${INSTALL_MARIADB}" -eq 1 ]] && echo "auto-install & provision" || echo "external")"
+log "MariaDB:     $([[ "${INSTALL_MARIADB}" -eq 1 ]] && echo "auto-install & provision" || echo "none/external")"
 log "Caddy HTTPS: $([[ "${ENABLE_CADDY}" -eq 1 ]] && echo "yes" || echo "no")"
 if [[ "${DRY_RUN}" -eq 1 ]]; then
     log "Mode:        DRY RUN (no files or services will be modified)"
@@ -545,6 +581,7 @@ install_bundle_files() {
 
     log "Installing static assets to ${INSTALL_DIR}/ ..."
     mkdir -p "${INSTALL_DIR}/wp-content/uploads" \
+             "${INSTALL_DIR}/wp-content/database" \
              "${INSTALL_DIR}/wp-content/languages" \
              "${INSTALL_DIR}/wp-content/cache" \
              "${LOG_DIR}"
@@ -567,10 +604,11 @@ install_bundle_files() {
 
     chown -R "${SERVICE_USER}:${SERVICE_GROUP}" \
         "${INSTALL_DIR}/wp-content/uploads" \
+        "${INSTALL_DIR}/wp-content/database" \
         "${INSTALL_DIR}/wp-content/languages" \
         "${INSTALL_DIR}/wp-content/cache" \
         "${LOG_DIR}"
-    chmod 0750 "${LOG_DIR}"
+    chmod 0750 "${INSTALL_DIR}/wp-content/database" "${LOG_DIR}"
 }
 
 write_production_config() {
@@ -582,7 +620,13 @@ write_production_config() {
     if [[ "${DRY_RUN}" -eq 1 ]]; then
         log "[dry-run] Would generate ${CONFIG_PATH} (mode 0600, owner ${SERVICE_USER}:${SERVICE_GROUP}):"
         log "[dry-run]   - 8 x 64-hex CSPRNG keys & salts (openssl rand -hex 32)"
-        log "[dry-run]   - [database] ${DB_USER}@${DB_HOST}:${DB_PORT}/${DB_NAME} (prefix=${DB_PREFIX})"
+        if [[ "${DB_DRIVER}" == "sqlite" ]]; then
+            log "[dry-run]   - [database] driver=sqlite path=${SQLITE_PATH} (prefix=${DB_PREFIX})"
+        elif [[ "${DB_DRIVER}" == "postgres" ]]; then
+            log "[dry-run]   - [database] driver=postgres url=<redacted> (prefix=${DB_PREFIX})"
+        else
+            log "[dry-run]   - [database] ${DB_USER}@${DB_HOST}:${DB_PORT}/${DB_NAME} (prefix=${DB_PREFIX})"
+        fi
         log "[dry-run]   - [wordpress] WP_HOME=${SITE_URL}, WP_SITEURL=${SITE_URL}, FORCE_SSL_ADMIN=$([[ "${SCHEME}" == "https" ]] && echo true || echo false)"
         if [[ "${MULTISITE}" -eq 1 ]]; then
             log "[dry-run]   - [wordpress] MULTISITE=true, SUBDOMAIN_INSTALL=$([[ "${SUBDOMAINS}" -eq 1 ]] && echo true || echo false), DOMAIN_CURRENT_SITE=${DOMAIN}"
@@ -628,12 +672,27 @@ EOF
 )
     fi
 
-    umask 077
-    cat > "${CONFIG_PATH}" <<EOF
-# WordPress Rust (wprs) production configuration — generated by deploy/install.sh.
-# Keep mode 0600; this file contains database credentials and authentication salts.
-
-[database]
+    local db_block=""
+    if [[ "${DB_DRIVER}" == "sqlite" ]]; then
+        db_block=$(cat <<EOF
+driver = "sqlite"
+path = "$(toml_escape "${SQLITE_PATH}")"
+prefix = "$(toml_escape "${DB_PREFIX}")"
+pool_max = 8
+timeout_seconds = 10
+EOF
+)
+    elif [[ "${DB_DRIVER}" == "postgres" ]]; then
+        db_block=$(cat <<EOF
+driver = "postgres"
+url = "$(toml_escape "${DB_URL}")"
+prefix = "$(toml_escape "${DB_PREFIX}")"
+pool_max = 16
+timeout_seconds = 10
+EOF
+)
+    else
+        db_block=$(cat <<EOF
 host = "$(toml_escape "${DB_HOST}")"
 port = ${DB_PORT}
 name = "$(toml_escape "${DB_NAME}")"
@@ -644,6 +703,17 @@ collate = ""
 prefix = "$(toml_escape "${DB_PREFIX}")"
 pool_max = 16
 timeout_seconds = 10
+EOF
+)
+    fi
+
+    umask 077
+    cat > "${CONFIG_PATH}" <<EOF
+# WordPress Rust (wprs) production configuration — generated by deploy/install.sh.
+# Keep mode 0600; this file contains database credentials and authentication salts.
+
+[database]
+${db_block}
 
 [wordpress]
 AUTH_KEY = "${auth_key}"
@@ -806,7 +876,7 @@ CapabilityBoundingSet=
 AmbientCapabilities=
 UMask=0027
 
-ReadWritePaths=${INSTALL_DIR}/wp-content/uploads ${INSTALL_DIR}/wp-content/languages ${INSTALL_DIR}/wp-content/cache ${LOG_DIR} /run/wprs
+ReadWritePaths=${INSTALL_DIR}/wp-content/uploads ${INSTALL_DIR}/wp-content/database ${INSTALL_DIR}/wp-content/languages ${INSTALL_DIR}/wp-content/cache ${LOG_DIR} /run/wprs
 
 LimitNOFILE=65535
 

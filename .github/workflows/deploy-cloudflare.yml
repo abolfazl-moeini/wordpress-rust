@@ -1,0 +1,51 @@
+name: Deploy to Cloudflare Containers
+
+on:
+  workflow_dispatch:
+    inputs:
+      worker_name:
+        description: 'Optional Wrangler worker name override (defaults to wrangler.jsonc)'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Build & Deploy to Cloudflare Containers
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: deploy/cloudflare/package-lock.json
+
+      - name: Install Cloudflare worker dependencies
+        working-directory: deploy/cloudflare
+        run: npm install --no-audit --no-fund
+
+      - name: Type-check Cloudflare worker
+        working-directory: deploy/cloudflare
+        run: npx tsc --noEmit
+
+      - name: Deploy container + worker via Wrangler
+        working-directory: deploy/cloudflare
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [[ -z "${CLOUDFLARE_API_TOKEN}" || -z "${CLOUDFLARE_ACCOUNT_ID}" ]]; then
+            echo "Set CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID in repository Actions secrets first." >&2
+            exit 1
+          fi
+          extra=()
+          if [[ -n "${{ inputs.worker_name }}" ]]; then
+            extra+=(--name "${{ inputs.worker_name }}")
+          fi
+          npx wrangler deploy "${extra[@]}"

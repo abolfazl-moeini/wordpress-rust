@@ -9,7 +9,7 @@
 [database]
 driver = "sqlite"
 # Relative paths resolve against the directory containing this wprs.toml file.
-path = "wp-content/site.sqlite"
+path = "wp-content/database/site.sqlite"
 prefix = "wp_"
 pool_max = 16
 timeout_seconds = 10

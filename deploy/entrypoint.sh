@@ -24,7 +24,7 @@ if [ ! -f "$CONFIG_PATH" ]; then
   CONFIG_PATH="${WPRS_GENERATED_CONFIG:-/tmp/wprs.toml}"
   DB_URL="${WPRS_DATABASE_URL:-${DATABASE_URL:-${POSTGRES_URL:-${POSTGRES_PRISMA_URL:-}}}}"
   DB_PREFIX="${WPRS_DB_PREFIX:-wp_}"
-  SQLITE_PATH="${WPRS_SQLITE_PATH:-${WPRS_ROOT}/wp-content/uploads/site.sqlite}"
+  SQLITE_PATH="${WPRS_SQLITE_PATH:-${WPRS_ROOT}/wp-content/database/site.sqlite}"
 
   STORAGE_DRIVER="${WPRS_STORAGE_DRIVER:-}"
   if [ -z "$STORAGE_DRIVER" ]; then

@@ -3494,7 +3494,7 @@
             "deps": [],
             "args": null,
             "extra": {
-                "path": "/Users/cullen/developer/wordpress-rust/reference/wordpress/wp-includes/css/wp-block-template-skip-link.min.css",
+                "path": "wp-includes/css/wp-block-template-skip-link.min.css",
                 "rtl": "replace",
                 "suffix": ".min"
             }
@@ -3616,7 +3616,7 @@
             "deps": [],
             "args": null,
             "extra": {
-                "path": "/Users/cullen/developer/wordpress-rust/reference/wordpress/wp-includes/css/dist/block-library/theme.min.css",
+                "path": "wp-includes/css/dist/block-library/theme.min.css",
                 "rtl": "replace",
                 "suffix": ".min"
             }
@@ -3627,7 +3627,7 @@
             "deps": [],
             "args": null,
             "extra": {
-                "path": "/Users/cullen/developer/wordpress-rust/reference/wordpress/wp-includes/css/classic-themes.min.css"
+                "path": "wp-includes/css/classic-themes.min.css"
             }
         },
         "wp-reset-editor-styles": {
@@ -3696,7 +3696,7 @@
             ],
             "args": null,
             "extra": {
-                "path": "/Users/cullen/developer/wordpress-rust/reference/wordpress//wp-includes/css/dist/block-editor/style.min.css",
+                "path": "wp-includes/css/dist/block-editor/style.min.css",
                 "rtl": "replace",
                 "suffix": ".min"
             }
@@ -3707,7 +3707,7 @@
             "deps": [],
             "args": null,
             "extra": {
-                "path": "/Users/cullen/developer/wordpress-rust/reference/wordpress//wp-includes/css/dist/block-library/style.min.css",
+                "path": "wp-includes/css/dist/block-library/style.min.css",
                 "rtl": "replace",
                 "suffix": ".min"
             }
@@ -3718,7 +3718,7 @@
             "deps": [],
             "args": null,
             "extra": {
-                "path": "/Users/cullen/developer/wordpress-rust/reference/wordpress//wp-includes/css/dist/block-directory/style.min.css",
+                "path": "wp-includes/css/dist/block-directory/style.min.css",
                 "rtl": "replace",
                 "suffix": ".min"
             }
@@ -3729,7 +3729,7 @@
             "deps": [],
             "args": null,
             "extra": {
-                "path": "/Users/cullen/developer/wordpress-rust/reference/wordpress//wp-includes/css/dist/theme/design-tokens.min.css",
+                "path": "wp-includes/css/dist/theme/design-tokens.min.css",
                 "rtl": "replace",
                 "suffix": ".min"
             }
@@ -3740,7 +3740,7 @@
             "deps": [],
             "args": null,
             "extra": {
-                "path": "/Users/cullen/developer/wordpress-rust/reference/wordpress//wp-includes/css/dist/base-styles/admin-schemes.min.css"
+                "path": "wp-includes/css/dist/base-styles/admin-schemes.min.css"
             }
         },
         "wp-components": {
@@ -3751,7 +3751,7 @@
             ],
             "args": null,
             "extra": {
-                "path": "/Users/cullen/developer/wordpress-rust/reference/wordpress//wp-includes/css/dist/components/style.min.css",
+                "path": "wp-includes/css/dist/components/style.min.css",
                 "rtl": "replace",
                 "suffix": ".min"
             }
@@ -3764,7 +3764,7 @@
             ],
             "args": null,
             "extra": {
-                "path": "/Users/cullen/developer/wordpress-rust/reference/wordpress//wp-includes/css/dist/commands/style.min.css",
+                "path": "wp-includes/css/dist/commands/style.min.css",
                 "rtl": "replace",
                 "suffix": ".min"
             }
@@ -3783,7 +3783,7 @@
             ],
             "args": null,
             "extra": {
-                "path": "/Users/cullen/developer/wordpress-rust/reference/wordpress//wp-includes/css/dist/edit-post/style.min.css",
+                "path": "wp-includes/css/dist/edit-post/style.min.css",
                 "rtl": "replace",
                 "suffix": ".min"
             }
@@ -3801,7 +3801,7 @@
             ],
             "args": null,
             "extra": {
-                "path": "/Users/cullen/developer/wordpress-rust/reference/wordpress//wp-includes/css/dist/editor/style.min.css",
+                "path": "wp-includes/css/dist/editor/style.min.css",
                 "rtl": "replace",
                 "suffix": ".min"
             }
@@ -3812,7 +3812,7 @@
             "deps": [],
             "args": null,
             "extra": {
-                "path": "/Users/cullen/developer/wordpress-rust/reference/wordpress//wp-includes/css/dist/format-library/style.min.css",
+                "path": "wp-includes/css/dist/format-library/style.min.css",
                 "rtl": "replace",
                 "suffix": ".min"
             }
@@ -3825,7 +3825,7 @@
             ],
             "args": null,
             "extra": {
-                "path": "/Users/cullen/developer/wordpress-rust/reference/wordpress//wp-includes/css/dist/list-reusable-blocks/style.min.css",
+                "path": "wp-includes/css/dist/list-reusable-blocks/style.min.css",
                 "rtl": "replace",
                 "suffix": ".min"
             }
@@ -3838,7 +3838,7 @@
             ],
             "args": null,
             "extra": {
-                "path": "/Users/cullen/developer/wordpress-rust/reference/wordpress//wp-includes/css/dist/media-utils/style.min.css",
+                "path": "wp-includes/css/dist/media-utils/style.min.css",
                 "rtl": "replace",
                 "suffix": ".min"
             }
@@ -3851,7 +3851,7 @@
             ],
             "args": null,
             "extra": {
-                "path": "/Users/cullen/developer/wordpress-rust/reference/wordpress//wp-includes/css/dist/reusable-blocks/style.min.css",
+                "path": "wp-includes/css/dist/reusable-blocks/style.min.css",
                 "rtl": "replace",
                 "suffix": ".min"
             }
@@ -3864,7 +3864,7 @@
             ],
             "args": null,
             "extra": {
-                "path": "/Users/cullen/developer/wordpress-rust/reference/wordpress//wp-includes/css/dist/patterns/style.min.css",
+                "path": "wp-includes/css/dist/patterns/style.min.css",
                 "rtl": "replace",
                 "suffix": ".min"
             }
@@ -3877,7 +3877,7 @@
             ],
             "args": null,
             "extra": {
-                "path": "/Users/cullen/developer/wordpress-rust/reference/wordpress//wp-includes/css/dist/preferences/style.min.css"
+                "path": "wp-includes/css/dist/preferences/style.min.css"
             }
         },
         "wp-nux": {
@@ -3888,7 +3888,7 @@
             ],
             "args": null,
             "extra": {
-                "path": "/Users/cullen/developer/wordpress-rust/reference/wordpress//wp-includes/css/dist/nux/style.min.css",
+                "path": "wp-includes/css/dist/nux/style.min.css",
                 "rtl": "replace",
                 "suffix": ".min"
             }
@@ -3901,7 +3901,7 @@
             ],
             "args": null,
             "extra": {
-                "path": "/Users/cullen/developer/wordpress-rust/reference/wordpress//wp-includes/css/dist/widgets/style.min.css",
+                "path": "wp-includes/css/dist/widgets/style.min.css",
                 "rtl": "replace",
                 "suffix": ".min"
             }
@@ -3920,7 +3920,7 @@
             ],
             "args": null,
             "extra": {
-                "path": "/Users/cullen/developer/wordpress-rust/reference/wordpress//wp-includes/css/dist/edit-widgets/style.min.css",
+                "path": "wp-includes/css/dist/edit-widgets/style.min.css",
                 "rtl": "replace",
                 "suffix": ".min"
             }
@@ -3939,7 +3939,7 @@
             ],
             "args": null,
             "extra": {
-                "path": "/Users/cullen/developer/wordpress-rust/reference/wordpress//wp-includes/css/dist/customize-widgets/style.min.css",
+                "path": "wp-includes/css/dist/customize-widgets/style.min.css",
                 "rtl": "replace",
                 "suffix": ".min"
             }
@@ -3957,7 +3957,7 @@
             ],
             "args": null,
             "extra": {
-                "path": "/Users/cullen/developer/wordpress-rust/reference/wordpress//wp-includes/css/dist/edit-site/style.min.css",
+                "path": "wp-includes/css/dist/edit-site/style.min.css",
                 "rtl": "replace",
                 "suffix": ".min"
             }

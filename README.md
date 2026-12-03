@@ -59,14 +59,26 @@ The charts compare three built-in `wprs` modes:
 
 ### Linux VPS
 
-Run the installer on Ubuntu, Debian, Rocky/AlmaLinux, or Alpine to set up MariaDB, `wprs`, `systemd`, and HTTPS via Caddy:
+Run the installer on Ubuntu, Debian, Rocky/AlmaLinux, or Alpine with embedded SQLite (zero database server) or MariaDB, plus `systemd` and automatic HTTPS via Caddy:
 
 ```bash
+# Embedded SQLite (fastest setup, no database server):
+curl -fsSL https://raw.githubusercontent.com/cullenwebber/wordpress-rust/main/deploy/install.sh \
+  | sudo bash -s -- --domain example.com --email you@example.com --sqlite --enable-caddy
+
+# Or install MariaDB locally:
 curl -fsSL https://raw.githubusercontent.com/cullenwebber/wordpress-rust/main/deploy/install.sh \
   | sudo bash -s -- --domain example.com --email you@example.com --install-mariadb --enable-caddy
 ```
 
-Already have MySQL or MariaDB? Drop `--install-mariadb` and pass `--db-host`, `--db-name`, `--db-user`, and `--db-pass`.
+Already have MySQL, MariaDB, or PostgreSQL/Neon? Pass `--postgres-url` or `--db-host`/`--db-name`/`--db-user`/`--db-pass`.
+
+### Cloudflare Containers & Vercel
+
+- **Cloudflare Containers + R2 + Neon Postgres**: run `cd deploy/cloudflare && npm install && npm run deploy` (or trigger the `Deploy to Cloudflare Containers` GitHub Actions workflow if you do not have Docker locally).
+- **Vercel + Neon Postgres + Vercel Blob**: import the repo into Vercel (the root `Dockerfile` and `vercel.json` select Vercel's Container Runtime automatically) and attach Neon Postgres + Vercel Blob in the Storage tab.
+
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fcullenwebber%2Fwordpress-rust&env=DATABASE_URL,BLOB_READ_WRITE_TOKEN,WPRS_SECRET_SEED)
 
 ### Build from source
 
@@ -84,7 +96,13 @@ cp deploy/wprs.toml.sqlite.example wprs.toml
 ./target/release/wprs serve --config wprs.toml --listen 127.0.0.1:8080
 ```
 
-Open `http://127.0.0.1:8080/` for the site or `/wp-admin/` for the dashboard. For Vercel (root `Dockerfile` + Neon Postgres + Vercel Blob), Cloudflare Containers (`deploy/cloudflare/` + R2), or Docker, see [Deployment](docs/DEPLOY.md).
+Open `http://127.0.0.1:8080/` for the site or `/wp-admin/` for the dashboard. See [Deployment](docs/DEPLOY.md) for full Cloudflare, Vercel, Docker, and VPS instructions.
+
+## Trade-offs
+
+- **No PHP runtime**: existing PHP plugins and PHP-based classic themes do not execute. Plugins and classic themes are written as compiled Rust crates using `wprs-sdk`.
+- **Block themes work directly**: standard WordPress block themes (`theme.json` + HTML templates/parts) load without writing Rust.
+- **Standalone server binary**: `wprs` runs as a persistent HTTP server (VPS, Docker, Cloudflare Containers, Vercel Container Runtime), not on PHP-only shared hosting.
 
 ## Configuration
 
@@ -103,8 +121,11 @@ bundle_admin_scripts = true
 ## Docs
 
 - [Themes & plugins](docs/EXTENSIONS.md): unified `wp-content/` layout for block themes, classic Rust themes, and plugins.
-- [Deployment](docs/DEPLOY.md): VPS installs, SSH deploys, Caddy, Nginx, Cloudflare, multisite, backups, and `systemd`.
+- [Deployment](docs/DEPLOY.md): Cloudflare Containers, Vercel, VPS installs, SSH deploys, Caddy, Nginx, multisite, backups, and `systemd`.
+- [Contributing](CONTRIBUTING.md) and [Security](SECURITY.md).
 
 ## License
 
 GPLv2-or-later. See [LICENSE](LICENSE).
+
+WordPress Rust (`wprs`) is an independent project and is not affiliated with, endorsed by, or sponsored by the WordPress Foundation or Automattic.

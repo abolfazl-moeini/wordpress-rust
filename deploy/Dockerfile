@@ -15,14 +15,14 @@ COPY deploy/entrypoint.sh ./deploy/entrypoint.sh
 
 # Production release binary.
 ENV CARGO_INCREMENTAL=0
-RUN cargo build --release --locked -p wprs --bin wprs \
+RUN cargo build --release --no-default-features --locked -p wprs --bin wprs \
     && strip /src/target/release/wprs \
     && mkdir -p /srv/stage \
     && cp -R /src/assets/. /srv/stage/ \
     && mkdir -p /srv/stage/wp-content \
     && cp -R /src/wp-content/. /srv/stage/wp-content/ \
     && find /srv/stage/wp-content \( -name 'Cargo.toml' -o -name 'Cargo.lock' -o -name '*.rs' \) -delete \
-    && find /srv/stage/wp-content -type d \( -name 'src' -o -name 'target' -o -name 'tests' -o -name 'uploads' -o -name 'cache' -o -name 'languages' \) -prune -exec rm -rf {} +
+    && find /srv/stage/wp-content -type d \( -name 'src' -o -name 'target' -o -name 'tests' -o -name 'uploads' -o -name 'cache' -o -name 'languages' -o -name 'database' \) -prune -exec rm -rf {} +
 
 FROM debian:bookworm-slim AS runtime
 
@@ -40,10 +40,12 @@ COPY --from=builder /srv/stage/ /srv/wprs/
 
 RUN chmod 0755 /usr/local/bin/wprs-entrypoint.sh \
     && mkdir -p /srv/wprs/wp-content/uploads \
+             /srv/wprs/wp-content/database \
              /srv/wprs/wp-content/languages \
              /srv/wprs/wp-content/cache \
              /var/log/wprs \
     && chown -R wprs:wprs /srv/wprs/wp-content/uploads \
+                          /srv/wprs/wp-content/database \
                           /srv/wprs/wp-content/languages \
                           /srv/wprs/wp-content/cache \
                           /var/log/wprs

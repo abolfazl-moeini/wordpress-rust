@@ -181,6 +181,23 @@ fn is_public_extension_asset(rest: &str) -> bool {
 }
 
 fn public(path: &str) -> bool {
+    let lower = path.to_ascii_lowercase();
+    if [
+        ".sqlite",
+        ".sqlite3",
+        ".sqlite-wal",
+        ".sqlite-shm",
+        ".db",
+        ".db-wal",
+        ".db-shm",
+        ".toml",
+        ".env",
+    ]
+    .iter()
+    .any(|ext| lower.ends_with(ext))
+    {
+        return false;
+    }
     if [
         "/wp-includes/js/",
         "/wp-includes/css/",
@@ -1623,6 +1640,11 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn public_alias_cannot_expose_private_files() {
+        assert!(!public("/wp-content/uploads/site.sqlite"));
+        assert!(!public("/wp-content/uploads/site.sqlite-wal"));
+        assert!(!public("/wp-content/uploads/wprs.toml"));
+        assert!(!public("/wp-content/database/site.sqlite"));
+        assert!(public("/wp-content/uploads/2026/12/photo.png"));
         let site = Site::new();
         fs::write(site.0.join("wprs.toml"), b"secret").unwrap();
         std::os::unix::fs::symlink(
