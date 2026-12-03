@@ -71,21 +71,61 @@ export default {
     const headers = new Headers(request.headers);
     headers.set("X-Forwarded-Proto", url.protocol.replace(":", ""));
     headers.set("X-Forwarded-Host", url.host);
+    // Let Cloudflare's edge handle Brotli/Gzip compression so the Worker can
+    // inspect/upgrade any http:// origin links in text responses cleanly.
+    headers.set("Accept-Encoding", "identity");
     const forwarded = new Request(request, { headers });
     const container = getContainer(env.WPRS, "primary");
     const response = await container.fetch(forwarded);
-    if (url.protocol === "https:") {
-      const loc = response.headers.get("location");
-      const httpOrigin = `http://${url.host}`;
-      if (loc && loc.startsWith(httpOrigin)) {
-        const resHeaders = new Headers(response.headers);
-        resHeaders.set("location", `https://${url.host}${loc.slice(httpOrigin.length)}`);
-        return new Response(response.body, {
+
+    if (url.protocol !== "https:") {
+      return response;
+    }
+
+    const httpOrigin = `http://${url.host}`;
+    const httpsOrigin = `https://${url.host}`;
+    const resHeaders = new Headers(response.headers);
+    let headersChanged = false;
+
+    const loc = resHeaders.get("location");
+    if (loc && loc.startsWith(httpOrigin)) {
+      resHeaders.set("location", `${httpsOrigin}${loc.slice(httpOrigin.length)}`);
+      headersChanged = true;
+    }
+
+    const ct = (resHeaders.get("content-type") ?? "").toLowerCase();
+    const isTextPayload =
+      ct.startsWith("text/html") ||
+      ct.startsWith("text/css") ||
+      ct.startsWith("application/javascript") ||
+      ct.startsWith("application/json") ||
+      ct.startsWith("application/xml") ||
+      ct.startsWith("application/rss+xml");
+
+    if (isTextPayload && !resHeaders.has("content-encoding")) {
+      const bodyText = await response.text();
+      if (bodyText.includes(httpOrigin)) {
+        const upgraded = bodyText.replaceAll(httpOrigin, httpsOrigin);
+        resHeaders.delete("content-length");
+        return new Response(upgraded, {
           status: response.status,
           statusText: response.statusText,
           headers: resHeaders,
         });
       }
+      return new Response(bodyText, {
+        status: response.status,
+        statusText: response.statusText,
+        headers: resHeaders,
+      });
+    }
+
+    if (headersChanged) {
+      return new Response(response.body, {
+        status: response.status,
+        statusText: response.statusText,
+        headers: resHeaders,
+      });
     }
     return response;
   },

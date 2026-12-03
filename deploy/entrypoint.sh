@@ -100,6 +100,10 @@ if [ ! -f "$CONFIG_PATH" ]; then
     echo 'log_path = "/tmp/wprs-mail.jsonl"'
     echo ""
     echo "[wordpress]"
+    if [ -n "$SITE_URL" ]; then
+      printf 'WP_HOME = "%s"\n' "$(toml_escape "$SITE_URL")"
+      printf 'WP_SITEURL = "%s"\n' "$(toml_escape "$SITE_URL")"
+    fi
     case "$SITE_URL" in
       https://*)
         echo "FORCE_SSL_ADMIN = true"

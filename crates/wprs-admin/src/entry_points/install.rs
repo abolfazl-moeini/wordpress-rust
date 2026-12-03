@@ -99,7 +99,12 @@ fn wp_guess_url(ctx: &Ctx) -> Result<String> {
     if ctx.request_host.is_empty() {
         return unsupported("wp_guess_url without a Host header");
     }
-    let url = [b"http://".as_slice(), &ctx.request_host, path].concat();
+    let scheme = if ctx.is_ssl() {
+        b"https://".as_slice()
+    } else {
+        b"http://".as_slice()
+    };
+    let url = [scheme, &ctx.request_host, path].concat();
     let mut url = String::from_utf8(url).map_err(|_| {
         "install.php behavior is not implemented: non-UTF-8 site address".to_string()
     })?;
@@ -509,7 +514,7 @@ pub(crate) fn serve(ctx: &mut Ctx, boot: &Arc<Boot>, query: &str) -> Result<Opti
                         public: public != 0,
                         password: &admin_password,
                         url: &url,
-                        is_ssl: false,
+                        is_ssl: ctx.is_ssl(),
                         force_ssl_admin: setup.force_ssl_admin,
                         language: b"en_US",
                     },
