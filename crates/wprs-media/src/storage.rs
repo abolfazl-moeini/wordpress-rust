@@ -178,6 +178,20 @@ impl StorageConfig {
         {
             self.public_url = Some(v);
         }
+        // Vercel Blob public stores follow https://<storeId>.public.blob.vercel-storage.com
+        // where <storeId> is the segment after `vercel_blob_rw_` in BLOB_READ_WRITE_TOKEN.
+        if self.driver == StorageDriver::VercelBlob
+            && self.public_url.as_deref().is_none_or(str::is_empty)
+            && let Some(rest) = self.token.strip_prefix("vercel_blob_rw_")
+            && let Some((store_id, _)) = rest.split_once('_')
+            && !store_id.is_empty()
+            && store_id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+        {
+            self.public_url = Some(format!(
+                "https://{}.public.blob.vercel-storage.com",
+                store_id.to_ascii_lowercase()
+            ));
+        }
         self
     }
 
