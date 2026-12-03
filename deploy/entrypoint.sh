@@ -189,6 +189,19 @@ if [ -n "${WPRS_ADMIN_EMAIL:-}" ] && [ -n "${WPRS_ADMIN_PASSWORD:-}" ] && [ -n "
   fi
 fi
 
+# If WPRS_SITE_URL is explicitly configured and differs from an already-installed
+# database's siteurl (e.g. migrating from *.workers.dev to a custom domain),
+# sync both siteurl and home automatically.
+if [ -n "${WPRS_SITE_URL:-}" ]; then
+  CLEAN_SITE_URL="${WPRS_SITE_URL%/}"
+  CUR_SITEURL="$("$WPRS_BIN" wp --config "$CONFIG_PATH" option get siteurl 2>/dev/null || true)"
+  if [ -n "$CUR_SITEURL" ] && [ "$CUR_SITEURL" != "$CLEAN_SITE_URL" ]; then
+    "$WPRS_BIN" wp --config "$CONFIG_PATH" option update siteurl "$CLEAN_SITE_URL" >/dev/null 2>&1 || true
+    "$WPRS_BIN" wp --config "$CONFIG_PATH" option update home "$CLEAN_SITE_URL" >/dev/null 2>&1 || true
+    echo "wprs: updated siteurl/home -> ${CLEAN_SITE_URL}" >&2
+  fi
+fi
+
 if [ "$USE_LITESTREAM" -eq 1 ]; then
   echo "wprs: replicating SQLite -> s3://${LS_BUCKET}/${LS_PATH} (sync=${LS_SYNC_INTERVAL})" >&2
   exec "$LITESTREAM_BIN" replicate -config "$LITESTREAM_CONFIG" \

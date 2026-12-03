@@ -422,7 +422,7 @@ pub(crate) fn handle(ctx: &mut Ctx, admin: &mut Admin, request: &mut Request) ->
     if let Some(allowed) = options.filter(|list| !list.is_empty()) {
         let mut updates = Vec::new();
         for name in &allowed {
-            let value = match bytes(post, name) {
+            let mut value = match bytes(post, name) {
                 Some(v) => Value::String(unslash(trim(&v))),
                 None => Value::Null,
             };
@@ -435,12 +435,13 @@ pub(crate) fn handle(ctx: &mut Ctx, admin: &mut Admin, request: &mut Request) ->
                     super::permalink::require_flush_unhooked(ctx)?;
                 }
                 "siteurl" | "home" => {
-                    if let Value::String(new) = &value
-                        && Value::String(new.clone()) != old
-                    {
-                        // update_home_siteurl() flushes rewrite rules and
-                        // wp_update_https_migration_required() runs for home.
-                        return unsupported("changing the site or home URL");
+                    if let Value::String(ref mut new) = value {
+                        while new.last() == Some(&b'/') {
+                            new.pop();
+                        }
+                        if Value::String(new.clone()) != old {
+                            super::permalink::require_flush_unhooked(ctx)?;
+                        }
                     }
                 }
                 "new_admin_email" => {
@@ -466,7 +467,7 @@ pub(crate) fn handle(ctx: &mut Ctx, admin: &mut Admin, request: &mut Request) ->
         for (name, value) in updates {
             let changed =
                 wprs_options::update(ctx, name, value, &Value::Null).map_err(|e| e.to_string())?;
-            if changed && name == "page_on_front" {
+            if changed && matches!(name, "page_on_front" | "siteurl" | "home") {
                 super::permalink::flush_rewrite_rules(ctx)?;
             }
             if changed && name == "new_admin_email" {
