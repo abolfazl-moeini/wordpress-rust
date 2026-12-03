@@ -16,6 +16,8 @@ What's included:
 
 Tested on an Apple M1 Pro (10 cores, 16 GiB RAM) against a 10,000-post, 50,000-comment MySQL 8.0 database using Twenty Twenty-Five and `/%postname%/` permalinks. Both ran 10 workers; PHP 8.3.20 used OPcache and tracing JIT.
 
+Concurrency is measured in simultaneous in-flight requests with zero pause between them, not individual visitors. At 128 concurrent requests, `wprs` sustains over 1,700 dynamic pages/sec (roughly 15k to 30k active readers browsing at once) or 120k+ cached pages/sec (over 1 million active readers).
+
 The charts compare three built-in `wprs` modes:
 
 - **Uncached**: queries MySQL and renders fresh HTML/JSON on every request.
@@ -26,12 +28,12 @@ The charts compare three built-in `wprs` modes:
 
 ![wprs in-memory HTTP cache throughput](docs/perf/charts/throughput-fullstack.png)
 
-![Front page throughput under load and 99th-percentile latency at 128 clients](docs/perf/charts/scaling-and-latency.png)
+![Front page throughput and 99th-percentile latency at 128 concurrent requests](docs/perf/charts/scaling-and-latency.png)
 
 <details>
 <summary>Full 12-route benchmark numbers</summary>
 
-| Route | SQL (uncached -> DB cache) | PHP 8.3 (10 clients, 1-client median) | `wprs` uncached (10 clients, 1-client median) | `wprs` in-memory DB cache (10 clients, 1-client median) | `wprs` in-memory HTTP cache |
+| Route | SQL (uncached -> DB cache) | PHP 8.3 (10 concurrent, 1-req median) | `wprs` uncached (10 concurrent, 1-req median) | `wprs` in-memory DB cache (10 concurrent, 1-req median) | `wprs` in-memory HTTP cache |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Front page (`/`) | 15 -> 0 | 190.5/s (60.9 ms) | 798.4/s (9.5 ms) | 1,743/s (3.3 ms) | 155,943/s |
 | Single post | 30 -> 0 | 182.8/s (67.3 ms) | 694.8/s (13.4 ms) | 1,661/s (3.1 ms) | 156,593/s |
@@ -47,7 +49,7 @@ The charts compare three built-in `wprs` modes:
 | Static JS (`jquery.min.js`) | 0 -> 0 | 34.4/s (0.53 ms) | 82,516/s (0.04 ms) | 133,461/s | 150,130/s |
 
 - **Memory and startup**: 64.3 MiB peak RSS vs 686.1 MiB for 10 PHP workers (10.7x less RAM), 53 ms cold start.
-- **WP-CLI (single-client median)**: `option get` 8.4 ms vs 205 ms (23.4x faster); `post list` 15.8 ms vs 220 ms (15.0x faster).
+- **WP-CLI (single-request median)**: `option get` 8.4 ms vs 205 ms (23.4x faster); `post list` 15.8 ms vs 220 ms (15.0x faster).
 - **Mixed reads + live writes (32 readers, REST updates every 80 ms)**: 66,053 req/s, 0.25 ms median, 4.62 ms p99, 0 errors, 0 stale reads.
 
 </details>
