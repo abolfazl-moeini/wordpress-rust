@@ -358,11 +358,6 @@ fn edit_user(
         if !locale.is_empty() && locale != b"en_US" {
             return unsupported("password change notices in a user locale");
         }
-        // profile_update's default_password_nag_edit_user clears the nag
-        // through the user settings; only users without it are ported.
-        if Value::String(meta_text(ctx, uid, "default_password_nag")?).to_bool() {
-            return unsupported("changing the password of a user with the default password nag");
-        }
     }
     let email = edit
         .user_email
@@ -586,6 +581,18 @@ fn update_user(
     }
     // profile_update: default_password_nag_edit_user acts only on a
     // password change.
+    if edit.user_pass.is_some()
+        && Value::String(meta_text(ctx, uid, "default_password_nag")?).to_bool()
+    {
+        meta::update(
+            ctx,
+            MetaType::User,
+            uid,
+            b"default_password_nag",
+            Value::String(Vec::new()),
+        )
+        .map_err(|e| e.to_string())?;
+    }
     Ok(())
 }
 

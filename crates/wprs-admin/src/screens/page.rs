@@ -1277,7 +1277,7 @@ pub(crate) fn header(ctx: &mut Ctx, admin: &mut Admin, menu_html: &str) -> Resul
     out.push_str("\n\t\t\n<div id=\"wpbody\" role=\"main\">\n\n<div id=\"wpbody-content\">\n");
     admin.screen.set_parentage(&admin.parent_file);
     out.push_str(&screen_meta(ctx, admin)?);
-    admin_notices(ctx, admin)?;
+    out.push_str(&admin_notices(ctx, admin)?);
     if !ctx.loaded_plugin_files.is_empty() && ctx.hooks().has("admin_notices", None, None).to_bool()
     {
         wprs_hooks::do_action(ctx, "admin_notices", &[]);
@@ -2000,12 +2000,22 @@ fn options_head(ctx: &mut Ctx, admin: &Admin) -> Result<String> {
     Ok(out)
 }
 
-/// admin_notices default callbacks: refused whenever one of them would print.
-fn admin_notices(ctx: &mut Ctx, admin: &mut Admin) -> Result<()> {
+/// admin_notices default callbacks.
+fn admin_notices(ctx: &mut Ctx, admin: &mut Admin) -> Result<String> {
+    let mut out = String::new();
     // update_nag: only with an available core update (none are stored).
     // default_password_nag.
-    if user_option(ctx, admin.user_id, "default_password_nag")?.to_bool() {
-        return unsupported("the default password nag");
+    if admin.pagenow != "profile.php"
+        && user_option(ctx, admin.user_id, "default_password_nag")?.to_bool()
+    {
+        let profile_url = format!(
+            "{}#password",
+            lossy(&login::admin_url(ctx, "profile.php", "admin")?)
+        );
+        let escaped_profile = esc_url(ctx, profile_url.as_bytes())?;
+        out.push_str(&format!(
+            "<div class=\"notice error default-password-nag\"><p><strong>Notice:</strong> You are using the auto-generated password for your account. Would you like to change it?</p><p><a href=\"{escaped_profile}\">Yes, take me to my profile page</a> | <a href=\"?default_password_nag=0\" id=\"default-password-nag-no\">No thanks, do not remind me again</a></p></div>"
+        ));
     }
     // new_user_email_admin_notice: only on profile.php with ?updated=1.
     // deactivated_plugins_notice() in wp-admin/includes/plugin.php:2600-2628.
@@ -2028,7 +2038,7 @@ fn admin_notices(ctx: &mut Ctx, admin: &mut Admin) -> Result<()> {
         return unsupported("the maintenance nag");
     }
     // WP_Privacy_Policy_Content::notice: only on the privacy policy page editor.
-    Ok(())
+    Ok(out)
 }
 
 /// admin-footer.php from the footer text to the closing body.

@@ -500,6 +500,21 @@ fn admin_init_rest(ctx: &mut Ctx, admin: &mut Admin) -> Result<()> {
     // wp_admin_headers, send_frame_options_header: response_headers().
     // _maybe_update_core/_plugins/_themes: admin_init_events().
     // default_password_nag_handler: acts only on ?default_password_nag=0.
+    if admin.user_id != 0
+        && let Some(pos) = ctx.request_uri.iter().position(|&b| b == b'?')
+        && ctx.request_uri[pos + 1..]
+            .split(|&b| b == b'&')
+            .any(|pair| pair == b"default_password_nag=0")
+    {
+        wprs_model::meta::update(
+            ctx,
+            wprs_model::meta::MetaType::User,
+            admin.user_id,
+            b"default_password_nag",
+            Value::String(Vec::new()),
+        )
+        .map_err(|e| e.to_string())?;
+    }
     // _wp_admin_bar_init: WP_Admin_Bar::initialize().
     admin.enqueue_script("admin-bar")?;
     admin.enqueue_style("admin-bar")?;
