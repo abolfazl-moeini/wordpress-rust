@@ -436,6 +436,14 @@ impl Ctx {
             .is_some_and(|(_, v)| v.eq_ignore_ascii_case(b"https"))
     }
 
+    /// WordPress `force_ssl_admin()` (`FORCE_SSL_ADMIN` / legacy `FORCE_SSL_LOGIN`).
+    pub(crate) fn force_ssl_admin(&self) -> bool {
+        self.wp_constants
+            .get("FORCE_SSL_ADMIN")
+            .or_else(|| self.wp_constants.get("FORCE_SSL_LOGIN"))
+            .is_some_and(config::Constant::to_bool)
+    }
+
     /// A logged-out context with no client input, no hooks and no configured
     /// constants. Every context starts here (or at [`Ctx::booted`]), so a new
     /// field is added in one place.
@@ -783,11 +791,9 @@ fn log_request_sql(path: &str, query: &str, status: u16, queries: &[String]) {
 /// media trash) are not ported; their defaults are.
 const WRITE_CONSTANTS: &[&str] = &["EMPTY_TRASH_DAYS", "WP_POST_REVISIONS", "MEDIA_TRASH"];
 
-/// Constants whose wp-login.php effects (cookie paths/names, SSL, relocation,
+/// Constants whose wp-login.php effects (cookie paths/names, relocation,
 /// script concatenation and compression, locale) are not ported.
 const LOGIN_CONSTANTS: &[&str] = &[
-    "FORCE_SSL_ADMIN",
-    "FORCE_SSL_LOGIN",
     "RELOCATE",
     "COOKIEPATH",
     "SITECOOKIEPATH",

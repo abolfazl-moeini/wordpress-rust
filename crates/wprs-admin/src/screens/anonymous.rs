@@ -57,7 +57,7 @@ pub fn redirect(ctx: &mut Ctx) -> Result<Option<Response>, String> {
         wprs_options::get(ctx, "siteurl", None),
         Ok(Value::String(ref u)) if u.starts_with(b"https://")
     );
-    let req_scheme: &[u8] = if ctx.is_ssl() || site_https {
+    let req_scheme: &[u8] = if ctx.is_ssl() || ctx.force_ssl_admin() || site_https {
         b"https://"
     } else {
         b"http://"

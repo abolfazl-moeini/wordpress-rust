@@ -169,6 +169,11 @@ pub(crate) fn set_url_scheme(ctx: &mut Ctx, url: &[u8], scheme: Option<&str>) ->
         Some("relative") => "relative",
         Some("https") => "https",
         Some("http") => "http",
+        Some("login" | "login_post" | "admin")
+            if ctx.force_ssl_admin() || ctx.is_ssl() || trimmed.starts_with(b"https://") =>
+        {
+            "https"
+        }
         _ if ctx.is_ssl() || trimmed.starts_with(b"https://") => "https",
         _ => "http",
     };

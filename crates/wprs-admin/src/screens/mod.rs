@@ -346,7 +346,7 @@ pub(crate) fn auth_cookie_user(ctx: &mut Ctx) -> Result<Option<u64>> {
                 .filter(|v| !v.is_empty())
         })
     };
-    let is_https = ctx.is_ssl() || siteurl.starts_with(b"https://");
+    let is_https = ctx.is_ssl() || ctx.force_ssl_admin() || siteurl.starts_with(b"https://");
     if is_https
         && let Some(cookie) = find_cookie(
             ctx,

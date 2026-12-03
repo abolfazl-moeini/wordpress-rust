@@ -101,7 +101,7 @@ pub fn authenticate(
     let site_is_https = bytes(option(ctx, "siteurl")?)
         .map(|u| u.starts_with(b"https://"))
         .unwrap_or(false);
-    let default_secure = ctx.is_ssl() || site_is_https;
+    let default_secure = ctx.is_ssl() || ctx.force_ssl_admin() || site_is_https;
     let _secure_signon = apply_filters(
         ctx,
         "secure_signon_cookie",
@@ -534,7 +534,7 @@ pub fn issue(
     };
     let site = bytes(option(ctx, "siteurl")?)?;
     let home = bytes(option(ctx, "home")?)?;
-    let default_secure = ctx.is_ssl() || site.starts_with(b"https://");
+    let default_secure = ctx.is_ssl() || ctx.force_ssl_admin() || site.starts_with(b"https://");
     let secure = apply_filters(
         ctx,
         "secure_auth_cookie",
