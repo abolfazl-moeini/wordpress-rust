@@ -217,12 +217,32 @@ pub(crate) fn set_url_scheme(ctx: &mut Ctx, url: &[u8], scheme: Option<&str>) ->
 pub(crate) fn site_url(ctx: &mut Ctx, path: &str, scheme: Option<&str>) -> Result<Vec<u8>> {
     let configured = option_bytes(ctx, "siteurl")?;
     let mut url = set_url_scheme(ctx, &configured, scheme)?;
-    if has_path(path) {
+    let rewritten_path: std::borrow::Cow<'_, str> = if let Some(slug) = ctx
+        .plugin_extensions
+        .security_policy
+        .as_ref()
+        .and_then(|p| p.custom_login_slug.as_deref())
+    {
+        let trimmed = path.trim_start_matches('/');
+        if trimmed == "wp-login.php" || trimmed.starts_with("wp-login.php?") {
+            std::borrow::Cow::Owned(format!("{slug}{}", &trimmed["wp-login.php".len()..]))
+        } else {
+            std::borrow::Cow::Borrowed(path)
+        }
+    } else {
+        std::borrow::Cow::Borrowed(path)
+    };
+    if has_path(rewritten_path.as_ref()) {
         url.push(b'/');
-        url.extend(path.trim_start_matches('/').as_bytes());
+        url.extend(rewritten_path.trim_start_matches('/').as_bytes());
     }
     let scheme_value = scheme.map_or(Value::Null, s);
-    filter(ctx, "site_url", &url, &[s(path), scheme_value, Value::Null])
+    filter(
+        ctx,
+        "site_url",
+        &url,
+        &[s(rewritten_path.as_ref()), scheme_value, Value::Null],
+    )
 }
 
 /// get_admin_url( null, $path, $scheme ).

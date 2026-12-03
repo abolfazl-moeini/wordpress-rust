@@ -357,6 +357,7 @@ struct Ctx {
     plugins: Arc<wprs_sdk::PluginRegistry<Self>>,
     loaded_plugin_files: Vec<String>,
     plugin_extensions: wprs_sdk::ExtensionRegistry<Self>,
+    security_limiter: Arc<wprs_plugin_security::SecurityLimiter>,
     admin_plugin_head: String,
     admin_plugin_notices: String,
     cache: wprs_cache::ObjectCache,
@@ -458,6 +459,7 @@ impl Ctx {
             plugins: compiled_plugins(),
             loaded_plugin_files: Vec::new(),
             plugin_extensions: wprs_sdk::ExtensionRegistry::new(),
+            security_limiter: Arc::new(wprs_plugin_security::SecurityLimiter::new()),
             admin_plugin_head: String::new(),
             admin_plugin_notices: String::new(),
             cache: wprs_cache::ObjectCache::default(),
@@ -576,6 +578,7 @@ impl Ctx {
             plugins: Arc::clone(&state.plugins),
             loaded_plugin_files: Vec::new(),
             plugin_extensions: wprs_sdk::ExtensionRegistry::new(),
+            security_limiter: Arc::clone(&state.security_limiter),
             admin_plugin_head: String::new(),
             admin_plugin_notices: String::new(),
             cache,
@@ -708,6 +711,7 @@ struct Boot {
     server_limits: config::ServerConfig,
     hooks: Arc<wprs_hooks::Registry<Ctx>>,
     plugins: Arc<wprs_sdk::PluginRegistry<Ctx>>,
+    security_limiter: Arc<wprs_plugin_security::SecurityLimiter>,
     entities: Arc<wprs_formatting::entities::EntityTables>,
     secrets: Arc<wprs_auth::cookie::Secrets>,
     unported_login_constant: Option<&'static str>,
@@ -1393,10 +1397,12 @@ async fn entry_point(boot: &Arc<Boot>, request: Request) -> impl IntoResponse {
     };
     let path = raw_path.to_string();
     let query = raw_query.to_string();
-    let request_ip = request
-        .extensions()
-        .get::<axum::extract::ConnectInfo<SocketAddr>>()
-        .map(|peer| peer.0.ip().to_string());
+    let request_ip = extract_client_ip(headers).or_else(|| {
+        request
+            .extensions()
+            .get::<axum::extract::ConnectInfo<SocketAddr>>()
+            .map(|peer| peer.0.ip().to_string())
+    });
     let user_agent = user_agent_ref.map(<[u8]>::to_vec);
     let http_referer = headers
         .get(axum::http::header::REFERER)
@@ -1693,6 +1699,30 @@ async fn entry_point(boot: &Arc<Boot>, request: Request) -> impl IntoResponse {
                             &state.js_bundles,
                         );
                     }
+                    if ctx
+                        .plugin_extensions
+                        .security_policy
+                        .as_ref()
+                        .is_some_and(|p| p.security_headers)
+                    {
+                        for (name, val) in [
+                            ("X-Content-Type-Options", "nosniff"),
+                            ("X-Frame-Options", "SAMEORIGIN"),
+                            ("Referrer-Policy", "strict-origin-when-cross-origin"),
+                            (
+                                "Permissions-Policy",
+                                "camera=(), microphone=(), geolocation=()",
+                            ),
+                        ] {
+                            if !feed
+                                .headers
+                                .iter()
+                                .any(|(k, _)| k.eq_ignore_ascii_case(name))
+                            {
+                                feed.headers.push((name.to_owned(), val.to_owned()));
+                            }
+                        }
+                    }
                     let body_bytes = bytes::Bytes::from(feed.body);
                     if let Some(guard) = flight_guard.take() {
                         if wprs_cache::page_cache::is_response_cacheable(
@@ -1890,12 +1920,28 @@ async fn front_entry(
     }
 }
 
+/// Extract the real client IP behind reverse proxies (Cloudflare, Vercel, Caddy/Nginx).
+fn extract_client_ip(headers: &axum::http::HeaderMap) -> Option<String> {
+    for name in ["cf-connecting-ip", "x-real-ip", "x-forwarded-for"] {
+        if let Some(val) = headers.get(name).and_then(|v| v.to_str().ok()) {
+            let candidate = val.split(',').next().unwrap_or("").trim();
+            if candidate.parse::<std::net::IpAddr>().is_ok() {
+                return Some(candidate.to_owned());
+            }
+        }
+    }
+    None
+}
+
 /// Build the compiled-in Rust plugin registry (SPEC §9.4).
 fn compiled_plugins() -> Arc<wprs_sdk::PluginRegistry<Ctx>> {
     let mut registry = wprs_sdk::PluginRegistry::new();
     registry
         .register(Arc::new(wprs_plugin_cf::WprsCfPlugin))
         .expect("register WPRS Custom Fields plugin");
+    registry
+        .register(Arc::new(wprs_plugin_security::WprsSecurityPlugin))
+        .expect("register WPRS Security plugin");
     Arc::new(registry)
 }
 
@@ -2167,6 +2213,36 @@ impl wprs_plugin_cf::WprsCfContext for Ctx {
     }
 }
 
+impl wprs_plugin_security::WprsSecurityContext for Ctx {
+    fn security_site_url(&mut self) -> String {
+        login::site_url(self, "", None)
+            .map(|b| String::from_utf8_lossy(&b).into_owned())
+            .unwrap_or_default()
+    }
+
+    fn security_admin_url(&mut self, path: &str) -> String {
+        login::admin_url(self, path, "admin")
+            .map(|b| String::from_utf8_lossy(&b).into_owned())
+            .unwrap_or_else(|_| format!("/wp-admin/{path}"))
+    }
+
+    fn security_current_user_can(&mut self, cap: &str) -> bool {
+        wprs_auth::capabilities::current_user_can(self, cap.as_bytes(), &[]).unwrap_or(false)
+    }
+
+    fn security_create_nonce(&mut self, action: &str) -> String {
+        admin::page::nonce(self, action).unwrap_or_default()
+    }
+
+    fn security_verify_nonce(&mut self, nonce: &str, action: &str) -> bool {
+        admin::media_ajax::verify_nonce(self, nonce.as_bytes(), action).unwrap_or(false)
+    }
+
+    fn security_limiter(&self) -> Arc<wprs_plugin_security::SecurityLimiter> {
+        Arc::clone(&self.security_limiter)
+    }
+}
+
 /// Extract active plugin files from `active_sitewide_plugins` (in multisite)
 /// plus the current blog's `active_plugins` option.
 fn active_plugin_files(ctx: &mut Ctx) -> Result<Vec<String>, String> {
@@ -2375,6 +2451,7 @@ fn boot(
         server_limits: config.server.clone(),
         hooks: Arc::new(hooks),
         plugins: compiled_plugins(),
+        security_limiter: Arc::new(wprs_plugin_security::SecurityLimiter::new()),
         entities: Arc::new(wprs_formatting::entities::EntityTables::default()),
         workers: rayon::ThreadPoolBuilder::new()
             .num_threads(usize::from(workers))
@@ -3095,6 +3172,18 @@ impl wprs_rest::RestContext for Ctx {
             tracing::warn!(%err, key = %rel_str, "failed to delete upload from remote storage");
         }
     }
+    fn block_rest_user_enum(&self) -> bool {
+        self.plugin_extensions
+            .security_policy
+            .as_ref()
+            .is_some_and(|p| p.block_rest_user_enum)
+    }
+    fn disable_application_passwords(&self) -> bool {
+        self.plugin_extensions
+            .security_policy
+            .as_ref()
+            .is_some_and(|p| p.disable_app_passwords)
+    }
     fn unported_write_constant(&self) -> Option<&'static str> {
         self.unported_write_constant
     }
@@ -3364,6 +3453,56 @@ fn dispatch(
 ) -> Result<Option<wprs_feeds::Response>, String> {
     // check_theme_switched() on init (priority 99) of every WordPress load.
     admin::check_theme_switched(ctx)?;
+    if let Some(policy) = ctx.plugin_extensions.security_policy.clone() {
+        if policy.disable_xmlrpc && path == "/xmlrpc.php" {
+            let ip = ctx.request_ip.as_deref().unwrap_or("unknown");
+            ctx.security_limiter
+                .record_block(ip, "", "xmlrpc", "blocked /xmlrpc.php (403)");
+            return Ok(Some(wprs_feeds::Response {
+                status: 403,
+                headers: vec![
+                    ("Content-Type".into(), "text/plain; charset=UTF-8".into()),
+                    (
+                        "Cache-Control".into(),
+                        "no-cache, must-revalidate, max-age=0, no-store, private".into(),
+                    ),
+                ],
+                body: b"XML-RPC services are disabled on this site.".to_vec(),
+            }));
+        }
+        if let Some(ref slug) = policy.custom_login_slug {
+            let trimmed = path.trim_end_matches('/');
+            let logged_in = ctx
+                .cookies
+                .iter()
+                .any(|(n, _)| n.starts_with(b"wordpress_logged_in_"));
+            let is_hidden_login = matches!(trimmed, "/wp-login.php" | "/login" | "/login.php")
+                || (!logged_in && matches!(trimmed, "/admin" | "/dashboard" | "/wp-admin"));
+            if is_hidden_login {
+                let ip = ctx.request_ip.as_deref().unwrap_or("unknown");
+                ctx.security_limiter.record_block(
+                    ip,
+                    "",
+                    "hidden-login",
+                    &format!("blocked {trimmed} (404)"),
+                );
+                return Ok(Some(wprs_feeds::Response {
+                    status: 404,
+                    headers: vec![
+                        ("Content-Type".into(), "text/html; charset=UTF-8".into()),
+                        (
+                            "Cache-Control".into(),
+                            "no-cache, must-revalidate, max-age=0, no-store, private".into(),
+                        ),
+                    ],
+                    body: b"<!doctype html><html><head><title>404 Not Found</title></head><body><h1>404 Not Found</h1></body></html>".to_vec(),
+                }));
+            }
+            if trimmed.strip_prefix('/') == Some(slug.as_str()) {
+                return login::serve(ctx, query);
+            }
+        }
+    }
     if let Some(entry) = ENTRY_POINTS
         .iter()
         .find(|entry| entry.path == path && (!entry.get_only || ctx.method == "GET"))

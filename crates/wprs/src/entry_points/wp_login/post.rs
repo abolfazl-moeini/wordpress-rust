@@ -110,6 +110,32 @@ pub fn authenticate(
     )
     .to_bool();
     let mut failures = Vec::new();
+    let policy = ctx.plugin_extensions.security_policy.clone();
+    let client_ip = ctx.request_ip.clone().unwrap_or_else(|| "unknown".into());
+    let username_str = String::from_utf8_lossy(&username).into_owned();
+
+    // Check active IP lockout before touching the database or hashing passwords.
+    if let Some(ref sec) = policy
+        && sec.rate_limit_enabled
+        && let Some(remaining_mins) = ctx.security_limiter.check_lockout(&client_ip)
+    {
+        ctx.security_limiter.record_block(
+            &client_ip,
+            &username_str,
+            "login",
+            &format!("rejected (locked out, {remaining_mins}m remaining)"),
+        );
+        let plural = if remaining_mins == 1 { "" } else { "s" };
+        failures.push(Failure {
+            code: "too_many_retries",
+            message: format!(
+                "<strong>Error:</strong> Too many failed login attempts. Please try again in {remaining_mins} minute{plural}."
+            )
+            .into_bytes(),
+        });
+        return Ok(Outcome::Failure(failures));
+    }
+
     wprs_hooks::do_action(ctx, "wp_authenticate", &[s(&username), s(password)]);
     if username.is_empty() || username == b"0" {
         failures.push(Failure {
@@ -226,7 +252,51 @@ pub fn authenticate(
         }];
     }
     if !failures.is_empty() {
+        let is_auth_failure = failures.iter().any(|f| {
+            matches!(
+                f.code,
+                "invalid_username" | "invalid_email" | "incorrect_password"
+            )
+        });
+        if is_auth_failure && let Some(ref sec) = policy {
+            if sec.rate_limit_enabled {
+                match ctx.security_limiter.record_failure(
+                    &client_ip,
+                    &username_str,
+                    "login",
+                    sec.max_login_attempts,
+                    sec.attempt_window_mins,
+                    sec.lockout_duration_mins,
+                ) {
+                    wprs_plugin_security::FailureOutcome::LockedOut { remaining_mins } => {
+                        let plural = if remaining_mins == 1 { "" } else { "s" };
+                        return Ok(Outcome::Failure(vec![Failure {
+                            code: "too_many_retries",
+                            message: format!(
+                                "<strong>Error:</strong> Too many failed login attempts. Please try again in {remaining_mins} minute{plural}."
+                            )
+                            .into_bytes(),
+                        }]));
+                    }
+                    wprs_plugin_security::FailureOutcome::Recorded { .. } => {}
+                }
+            }
+            if sec.generic_login_errors {
+                for failure in &mut failures {
+                    if matches!(
+                        failure.code,
+                        "invalid_username" | "invalid_email" | "incorrect_password"
+                    ) {
+                        failure.message =
+                            b"<strong>Error:</strong> Invalid username or password.".to_vec();
+                    }
+                }
+            }
+        }
         return Ok(Outcome::Failure(failures));
+    }
+    if policy.as_ref().is_some_and(|s| s.rate_limit_enabled) {
+        ctx.security_limiter.clear_failures(&client_ip);
     }
     let user = user.expect("authenticated user");
     if !user_meta(ctx, user.id, b"use_ssl")?.to_bool() {

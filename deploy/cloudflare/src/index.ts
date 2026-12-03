@@ -213,9 +213,13 @@ export default {
     }
 
     // Populate Cloudflare edge cache for 200 static assets and anonymous public pages.
+    const originCc = (finalResponse.headers.get("cache-control") ?? "").toLowerCase();
+    const originAllowsEdgeCache =
+      !originCc.includes("no-store") && !originCc.includes("private");
     if (
       finalResponse.status === 200 &&
       !finalResponse.headers.has("set-cookie") &&
+      originAllowsEdgeCache &&
       (isStatic || isPublicHtml)
     ) {
       const edgeHeaders = new Headers(finalResponse.headers);

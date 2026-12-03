@@ -446,6 +446,11 @@ fn wp_redirect_admin_locations(
         "no-cache, must-revalidate, max-age=0, no-store, private".into(),
     ));
     headers.extend(wprs_theme::page::link_headers(ctx, main).map_err(|e| e.to_string())?);
+    let custom_login_active = ctx
+        .plugin_extensions
+        .security_policy
+        .as_ref()
+        .is_some_and(|p| p.custom_login_slug.is_some());
     let admins = [
         login::home_url_relative(ctx, "wp-admin")?,
         login::home_url_relative(ctx, "dashboard")?,
@@ -454,6 +459,18 @@ fn wp_redirect_admin_locations(
         login::site_url(ctx, "admin", Some("relative"))?,
     ];
     if admins.contains(&requested) {
+        if custom_login_active
+            && !ctx
+                .cookies
+                .iter()
+                .any(|(n, _)| n.starts_with(b"wordpress_logged_in_"))
+        {
+            return Ok(Some(wprs_feeds::Response {
+                status: 404,
+                headers,
+                body: b"<!doctype html><html><head><title>404 Not Found</title></head><body><h1>404 Not Found</h1></body></html>".to_vec(),
+            }));
+        }
         let location = login::admin_url(ctx, "", "admin")?;
         return login::redirect(ctx, headers, location, 302).map(Some);
     }
@@ -464,6 +481,13 @@ fn wp_redirect_admin_locations(
         login::site_url(ctx, "login", Some("relative"))?,
     ];
     if logins.contains(&requested) {
+        if custom_login_active {
+            return Ok(Some(wprs_feeds::Response {
+                status: 404,
+                headers,
+                body: b"<!doctype html><html><head><title>404 Not Found</title></head><body><h1>404 Not Found</h1></body></html>".to_vec(),
+            }));
+        }
         let location = login::wp_login_url(ctx)?;
         return login::redirect(ctx, headers, location, 302).map(Some);
     }
@@ -568,6 +592,40 @@ pub(crate) fn serve(
             get
         }
     };
+    // Block unauthenticated `/?author=N` user enumeration probes when enabled by WPRS Security.
+    if ctx
+        .plugin_extensions
+        .security_policy
+        .as_ref()
+        .is_some_and(|p| p.block_author_enum)
+        && !ctx
+            .cookies
+            .iter()
+            .any(|(n, _)| n.starts_with(b"wordpress_logged_in_"))
+        && get
+            .get(&wprs_php::Key::from_bytes(b"author".to_vec()))
+            .is_some_and(|v| match v {
+                wprs_php::Value::String(b) => !b.is_empty(),
+                wprs_php::Value::Int(n) => *n > 0,
+                _ => false,
+            })
+    {
+        let ip = ctx.request_ip.as_deref().unwrap_or("unknown");
+        ctx.security_limiter
+            .record_block(ip, "", "author-enum", "blocked /?author= probe (404)");
+        return Ok(Some(wprs_feeds::Response {
+            status: 404,
+            headers: vec![
+                ("Content-Type".into(), "text/html; charset=UTF-8".into()),
+                (
+                    "Cache-Control".into(),
+                    "no-cache, must-revalidate, max-age=0, no-store, private".into(),
+                ),
+            ],
+            body: b"<!doctype html><html><head><title>404 Not Found</title></head><body><h1>404 Not Found</h1></body></html>".to_vec(),
+        }));
+    }
+
     // wp-settings.php: the active classic theme's functions.php and
     // after_setup_theme run before init.
     wprs_theme::classic::load_theme(ctx).map_err(|error| error.to_string())?;

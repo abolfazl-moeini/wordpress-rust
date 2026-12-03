@@ -23,6 +23,12 @@ impl wprs_theme::ThemeContext for Ctx {
     fn request_cookies(&self) -> Vec<(Vec<u8>, Vec<u8>)> {
         self.cookies.clone()
     }
+    fn custom_login_slug(&self) -> Option<&str> {
+        self.plugin_extensions
+            .security_policy
+            .as_ref()
+            .and_then(|p| p.custom_login_slug.as_deref())
+    }
     fn request_time(&self) -> Result<i64, wprs_theme::ThemeError> {
         wprs_options::transients::TransientContext::unix_time(self)
             .map_err(wprs_theme::ThemeError::Option)

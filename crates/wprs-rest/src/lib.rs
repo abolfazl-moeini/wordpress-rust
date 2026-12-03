@@ -312,6 +312,14 @@ pub trait RestContext:
     /// Called after a media file is deleted under `uploads_basedir`, allowing remote
     /// object storage (S3/R2/Vercel Blob) to delete the corresponding object.
     fn on_upload_deleted(&self, _abs_path: &std::path::Path) {}
+    /// Whether an active security policy blocks unauthenticated `/wp/v2/users` reads.
+    fn block_rest_user_enum(&self) -> bool {
+        false
+    }
+    /// Whether an active security policy disables WordPress Application Passwords.
+    fn disable_application_passwords(&self) -> bool {
+        false
+    }
     /// A configured EMPTY_TRASH_DAYS/WP_POST_REVISIONS-style constant whose
     /// write behaviour is not ported; writes refuse while one is set.
     fn unported_write_constant(&self) -> Option<&'static str> {

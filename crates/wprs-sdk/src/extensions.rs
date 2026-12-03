@@ -282,6 +282,35 @@ impl<C> fmt::Debug for RestPostFieldRegistration<C> {
     }
 }
 
+/// Request-scoped security policy installed by an active security plugin
+/// (such as `wprs-plugin-security`). When `None`, WordPress core defaults apply.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct SecurityPolicy {
+    /// Custom login URL slug (without leading/trailing slashes, e.g. `"secret-login"`).
+    /// When `Some`, `/wp-login.php` and unauthenticated `/wp-admin` redirects return 404.
+    pub custom_login_slug: Option<String>,
+    /// Block all `/xmlrpc.php` requests with HTTP 403.
+    pub disable_xmlrpc: bool,
+    /// Block unauthenticated `/wp/v2/users` REST requests.
+    pub block_rest_user_enum: bool,
+    /// Block unauthenticated `/?author=N` author enumeration probes.
+    pub block_author_enum: bool,
+    /// Replace leaky login error messages with a uniform generic message.
+    pub generic_login_errors: bool,
+    /// Disable WordPress Application Passwords (REST Basic Auth).
+    pub disable_app_passwords: bool,
+    /// Attach standard HTTP security headers (`X-Content-Type-Options`, `X-Frame-Options`, etc.).
+    pub security_headers: bool,
+    /// Enforce login brute-force rate limiting and IP lockouts.
+    pub rate_limit_enabled: bool,
+    /// Maximum failed login attempts within `attempt_window_mins` before lockout.
+    pub max_login_attempts: u32,
+    /// Rolling observation window for failed login attempts, in minutes.
+    pub attempt_window_mins: u32,
+    /// Lockout duration once threshold is reached, in minutes.
+    pub lockout_duration_mins: u32,
+}
+
 /// Request-scoped registry of all active-plugin extensions.
 pub struct ExtensionRegistry<C> {
     pub admin_pages: Vec<AdminPageRegistration<C>>,
@@ -289,6 +318,7 @@ pub struct ExtensionRegistry<C> {
     pub block_binding_sources: Vec<BlockBindingSource<C>>,
     pub shortcodes: Vec<ShortcodeRegistration<C>>,
     pub rest_post_fields: Vec<RestPostFieldRegistration<C>>,
+    pub security_policy: Option<SecurityPolicy>,
 }
 
 impl<C> Default for ExtensionRegistry<C> {
@@ -317,6 +347,7 @@ impl<C> ExtensionRegistry<C> {
             block_binding_sources: Vec::new(),
             shortcodes: Vec::new(),
             rest_post_fields: Vec::new(),
+            security_policy: None,
         }
     }
 
@@ -326,6 +357,7 @@ impl<C> ExtensionRegistry<C> {
             && self.block_binding_sources.is_empty()
             && self.shortcodes.is_empty()
             && self.rest_post_fields.is_empty()
+            && self.security_policy.is_none()
     }
 
     pub fn register_admin_page(&mut self, reg: AdminPageRegistration<C>) {
@@ -462,6 +494,11 @@ pub fn register_rest_post_field<C: ExtensionContext>(
     reg: RestPostFieldRegistration<C>,
 ) {
     cx.extensions().register_rest_post_field(reg);
+}
+
+/// Install the active request-scoped [`SecurityPolicy`].
+pub fn set_security_policy<C: ExtensionContext>(cx: &mut C, policy: SecurityPolicy) {
+    cx.extensions().security_policy = Some(policy);
 }
 
 fn php_array_str(arr: &PhpArray, name: &str) -> Option<String> {

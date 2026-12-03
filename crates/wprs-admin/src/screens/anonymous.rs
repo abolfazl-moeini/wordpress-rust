@@ -11,6 +11,24 @@ fn text(value: &[u8]) -> Value {
 /// auth_redirect() for a request without a valid `auth` cookie: the reauth
 /// login redirect, after admin.php's checks have passed.
 pub fn redirect(ctx: &mut Ctx) -> Result<Option<Response>, String> {
+    if ctx
+        .plugin_extensions
+        .security_policy
+        .as_ref()
+        .is_some_and(|p| p.custom_login_slug.is_some())
+    {
+        return Ok(Some(Response {
+            status: 404,
+            headers: vec![
+                ("Content-Type".into(), "text/html; charset=UTF-8".into()),
+                (
+                    "Cache-Control".into(),
+                    "no-cache, must-revalidate, max-age=0, no-store, private".into(),
+                ),
+            ],
+            body: b"<!doctype html><html><head><title>404 Not Found</title></head><body><h1>404 Not Found</h1></body></html>".to_vec(),
+        }));
+    }
     let headers = vec![
         ("Content-Type".into(), "text/html; charset=UTF-8".into()),
         ("Expires".into(), "Wed, 11 Jan 1984 05:00:00 GMT".into()),

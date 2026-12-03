@@ -185,7 +185,9 @@ impl StorageConfig {
             && let Some(rest) = self.token.strip_prefix("vercel_blob_rw_")
             && let Some((store_id, _)) = rest.split_once('_')
             && !store_id.is_empty()
-            && store_id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+            && store_id
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '-')
         {
             self.public_url = Some(format!(
                 "https://{}.public.blob.vercel-storage.com",

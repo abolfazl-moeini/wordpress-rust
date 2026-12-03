@@ -24,6 +24,7 @@ members = [
     "crates/wprs-theme",
     "crates/wprs-theme-macros",
     "wp-content/plugins/wprs-cf",
+    "wp-content/plugins/wprs-security",
     "wp-content/themes/twentytwentyone",
 ]
 default-members = ["crates/wprs"]

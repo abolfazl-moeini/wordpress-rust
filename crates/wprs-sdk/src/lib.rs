@@ -26,9 +26,9 @@ pub use extensions::{
     AdminPageHandler, AdminPageMeta, AdminPageRegistration, AdminPageRequest, AdminPageResponse,
     BlockBindingSource, BlockBindingValueFn, ExtensionContext, ExtensionRegistry, MetaBoxPost,
     MetaBoxRegistration, MetaBoxRenderFn, MetaBoxSaveFn, RestPostFieldGetFn,
-    RestPostFieldRegistration, RestPostFieldUpdateFn, ShortcodeCallback, ShortcodeRegistration,
-    register_admin_page, register_block_bindings_source, register_meta_box,
-    register_rest_post_field, register_shortcode,
+    RestPostFieldRegistration, RestPostFieldUpdateFn, SecurityPolicy, ShortcodeCallback,
+    ShortcodeRegistration, register_admin_page, register_block_bindings_source, register_meta_box,
+    register_rest_post_field, register_shortcode, set_security_policy,
 };
 pub use plugin::{Plugin, PluginError, PluginMeta, PluginRegistry, SDK_VERSION, is_sdk_compatible};
 

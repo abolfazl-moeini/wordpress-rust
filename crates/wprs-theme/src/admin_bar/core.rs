@@ -215,7 +215,8 @@ pub(crate) fn logout_url<C: ThemeContext>(
     ctx: &mut C,
     redirect: &[u8],
 ) -> Result<Vec<u8>, ThemeError> {
-    let mut link = format!("{}/wp-login.php?action=logout", option(ctx, "siteurl")?);
+    let login_path = ctx.custom_login_slug().unwrap_or("wp-login.php").to_owned();
+    let mut link = format!("{}/{login_path}?action=logout", option(ctx, "siteurl")?);
     if !redirect.is_empty() {
         link.push_str("&redirect_to=");
         link.push_str(&String::from_utf8_lossy(

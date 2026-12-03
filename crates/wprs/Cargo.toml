@@ -52,4 +52,5 @@ wprs-theme = { path = "../wprs-theme" }
 wprs-i18n = { path = "../wprs-i18n" }
 wprs-sdk = { path = "../wprs-sdk" }
 wprs-plugin-cf = { path = "../../wp-content/plugins/wprs-cf" }
+wprs-plugin-security = { path = "../../wp-content/plugins/wprs-security" }
 wprs-theme-twentytwentyone = { path = "../../wp-content/themes/twentytwentyone" }

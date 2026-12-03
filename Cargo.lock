@@ -2924,6 +2924,7 @@ dependencies = [
  "wprs-options",
  "wprs-php",
  "wprs-plugin-cf",
+ "wprs-plugin-security",
  "wprs-query",
  "wprs-rest",
  "wprs-scripts",
@@ -3157,6 +3158,19 @@ dependencies = [
 
 [[package]]
 name = "wprs-plugin-cf"
+version = "1.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "wprs-formatting",
+ "wprs-hooks",
+ "wprs-options",
+ "wprs-php",
+ "wprs-sdk",
+]
+
+[[package]]
+name = "wprs-plugin-security"
 version = "1.0.0"
 dependencies = [
  "serde",

@@ -170,6 +170,9 @@ impl<C: RestContext> AppPasswordStore for StoreAdapter<'_, C> {
 /// `is_ssl() || 'local' === wp_get_environment_type()`, filtered by
 /// `wp_is_application_passwords_available`.
 pub(crate) fn available<C: RestContext>(ctx: &mut C) -> Result<bool, RestError> {
+    if ctx.disable_application_passwords() {
+        return Ok(false);
+    }
     let site_https = match wprs_options::get(ctx, "siteurl", None) {
         Ok(Value::String(url)) => url.starts_with(b"https://"),
         _ => false,

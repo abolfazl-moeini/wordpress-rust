@@ -312,6 +312,10 @@ pub trait ThemeContext:
     fn theme_hash(&mut self, _data: &[u8]) -> Result<Vec<u8>, ThemeError> {
         Err(ThemeError::Unsupported("wp_hash context".into()))
     }
+    /// Custom login URL slug set by an active security plugin, if any.
+    fn custom_login_slug(&self) -> Option<&str> {
+        None
+    }
 }
 
 /// The wp_get_current_commenter() array.

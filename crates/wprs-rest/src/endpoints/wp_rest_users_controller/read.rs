@@ -98,6 +98,13 @@ pub(crate) fn get_item_permission<C: RestContext>(
         return Ok(Err(invalid));
     }
     let viewer = wprs_auth::capabilities::CapabilityContext::current_user_id(ctx);
+    if viewer == 0 && ctx.block_rest_user_enum() {
+        return Ok(Err(RestErrorResponse {
+            code: "rest_user_cannot_view",
+            message: "Sorry, you are not allowed to list users.",
+            status: crate::auth_required_code(ctx),
+        }));
+    }
     if viewer != 0 && viewer as i64 == id {
         return Ok(Ok(()));
     }
@@ -251,6 +258,15 @@ pub(crate) fn get_items_permission<C: RestContext>(
     q: &crate::params::Query,
 ) -> Result<Result<(), RestErrorResponse>, RestError> {
     let code = crate::auth_required_code(ctx);
+    if ctx.block_rest_user_enum()
+        && wprs_auth::capabilities::CapabilityContext::current_user_id(ctx) == 0
+    {
+        return Ok(Err(RestErrorResponse {
+            code: "rest_user_cannot_view",
+            message: "Sorry, you are not allowed to list users.",
+            status: code,
+        }));
+    }
     for (param, message) in [
         (
             "roles",
