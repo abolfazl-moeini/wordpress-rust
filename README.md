@@ -2,13 +2,14 @@
 
 ## About
 
-WordPress Rust (`wprs`) is a native Rust rewrite of WordPress 7.1.4. It compiles the web server, themes, plugins, REST API, and WP-CLI into one binary that runs against a standard WordPress MySQL 8.0 or MariaDB 10.6+ database. No PHP or PHP-FPM needed.
+WordPress Rust (`wprs`) is a native Rust rewrite of WordPress 7.1.4. It compiles the web server, themes, plugins, REST API, and WP-CLI into one binary that runs against MySQL 8.0+, MariaDB 10.6+, PostgreSQL 14+ (including Neon), or a single embedded SQLite file. No PHP or PHP-FPM needed.
 
 What's included:
 
 - Core WordPress 7.1.4 (`db_version 61833`), pretty permalinks, feeds, XML sitemaps, comments, revisions, cron, WXR import/export, multisite, and `wp_mail`.
 - Full `wp-admin`, Gutenberg Block Editor, Site Editor, Media Library, and bundled themes (Twenty Twenty-Five, Twenty Twenty-Four, Twenty Twenty-Three, and classic Twenty Twenty-One).
 - All 257 core REST API routes, Application Passwords, 77 XML-RPC methods, and built-in WP-CLI (`wprs wp`).
+- Pluggable databases (MySQL, MariaDB, PostgreSQL/Neon, embedded SQLite) and remote media uploads (local disk, S3/Cloudflare R2, Vercel Blob).
 - Built-in in-memory database cache, in-memory HTTP response cache with automatic invalidation on writes, Brotli/Gzip compression, and admin script bundling.
 - A Rust SDK (`wprs-sdk`) with Hello Dolly and WPRS-CF (an SCF/ACF-compatible custom fields plugin) built in.
 
@@ -69,20 +70,21 @@ Already have MySQL or MariaDB? Drop `--install-mariadb` and pass `--db-host`, `-
 
 ### Build from source
 
-Requires stable Rust and MySQL 8.0+ or MariaDB 10.6+:
+Requires stable Rust (and optionally MySQL/MariaDB or PostgreSQL; SQLite works out of the box with no database server):
 
 ```bash
 git clone https://github.com/cullenwebber/wordpress-rust.git
 cd wordpress-rust
 cargo build --release --no-default-features --locked -p wprs --bin wprs
 
-cp deploy/wprs.toml.prod.example wprs.toml
+# Pick SQLite (zero DB setup), PostgreSQL/Neon, or MySQL:
+cp deploy/wprs.toml.sqlite.example wprs.toml
 ./target/release/wprs install --config wprs.toml --url http://127.0.0.1:8080 \
   --title "My Site" --admin-user admin --admin-email you@example.test
 ./target/release/wprs serve --config wprs.toml --listen 127.0.0.1:8080
 ```
 
-Open `http://127.0.0.1:8080/` for the site or `/wp-admin/` for the dashboard. For Docker, run `docker compose up -d` inside `deploy/`.
+Open `http://127.0.0.1:8080/` for the site or `/wp-admin/` for the dashboard. For Vercel (root `Dockerfile` + Neon Postgres + Vercel Blob), Cloudflare Containers (`deploy/cloudflare/` + R2), or Docker, see [Deployment](docs/DEPLOY.md).
 
 ## Configuration
 

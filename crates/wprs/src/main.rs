@@ -350,6 +350,7 @@ struct Ctx {
     protocols: wprs_formatting::protocols::ProtocolState,
     kses: wprs_formatting::kses::KsesState<<Self as wprs_formatting::utf8::Utf8Context>::Error>,
     entities: Arc<wprs_formatting::entities::EntityTables>,
+    storage: Arc<wprs_media::storage::UploadStorage>,
     connection: wprs_db::Connection,
     database: Arc<wprs_db::Database>,
     hooks: wprs_hooks::Hooks<Self>,
@@ -450,6 +451,7 @@ impl Ctx {
             protocols: Default::default(),
             kses: Default::default(),
             entities: Arc::new(wprs_formatting::entities::EntityTables::default()),
+            storage: Arc::new(wprs_media::storage::UploadStorage::local()),
             connection,
             database,
             hooks: wprs_hooks::Hooks::default(),
@@ -567,6 +569,7 @@ impl Ctx {
             protocols: Default::default(),
             kses: Default::default(),
             entities: Arc::clone(&state.entities),
+            storage: Arc::clone(&state.storage),
             connection,
             database: db,
             hooks: wprs_hooks::Hooks::new(Arc::clone(&state.hooks)),
@@ -717,6 +720,8 @@ struct Boot {
     mail: Arc<wprs_mail::MailConfig>,
     /// Multisite runtime configuration (`wprs.toml` / `ms-settings.php`).
     multisite: config::MultisiteConfig,
+    /// Pluggable uploads storage (`local`, `s3`/R2, `vercel_blob`).
+    storage: Arc<wprs_media::storage::UploadStorage>,
     /// Setup mode (an empty database): install.php runs the installation.
     setup: Option<install::Setup>,
 }
@@ -2367,14 +2372,18 @@ fn boot(
     } else {
         std::time::Duration::ZERO
     };
+    let storage = Arc::new(wprs_media::storage::UploadStorage::new(
+        config.storage.clone(),
+    )?);
     let boot = Arc::new(Boot {
         mail: Arc::new(config.mail.clone()),
         multisite: config.multisite_config(),
         asset_root: asset_root.to_path_buf(),
-        asset_cache: Arc::new(assets::AssetCache::with_revalidation(
-            asset_root,
-            asset_revalidation,
-        )),
+        asset_cache: Arc::new(
+            assets::AssetCache::with_revalidation(asset_root, asset_revalidation)
+                .with_storage(Arc::clone(&storage)),
+        ),
+        storage,
         js_bundles: Arc::new(js_bundle::JsBundleCache::new()),
         secrets,
         unported_login_constant,
@@ -3069,6 +3078,49 @@ impl wprs_rest::RestContext for Ctx {
         login::INSTALL_ROOT
             .get()
             .map(|root| root.join("wp-content").join("uploads"))
+    }
+    fn on_upload_written(&self, abs_path: &std::path::Path, data: &[u8]) {
+        if !self.storage.is_remote() {
+            return;
+        }
+        let Some(base) = self.uploads_basedir() else {
+            return;
+        };
+        let Ok(rel) = abs_path.strip_prefix(&base) else {
+            return;
+        };
+        let rel_str = rel.to_string_lossy().replace('\\', "/");
+        let ext = abs_path
+            .extension()
+            .and_then(|e| e.to_str())
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        let content_type = wprs_media::mime::allowed_mime_types(true)
+            .into_iter()
+            .find_map(|(exts, mime)| {
+                exts.split('|')
+                    .any(|e| e.eq_ignore_ascii_case(&ext))
+                    .then_some(mime)
+            })
+            .unwrap_or("application/octet-stream");
+        if let Err(err) = self.storage.put(&rel_str, data, content_type) {
+            tracing::warn!(%err, key = %rel_str, "failed to mirror upload to remote storage");
+        }
+    }
+    fn on_upload_deleted(&self, abs_path: &std::path::Path) {
+        if !self.storage.is_remote() {
+            return;
+        }
+        let Some(base) = self.uploads_basedir() else {
+            return;
+        };
+        let Ok(rel) = abs_path.strip_prefix(&base) else {
+            return;
+        };
+        let rel_str = rel.to_string_lossy().replace('\\', "/");
+        if let Err(err) = self.storage.delete(&rel_str) {
+            tracing::warn!(%err, key = %rel_str, "failed to delete upload from remote storage");
+        }
     }
     fn unported_write_constant(&self) -> Option<&'static str> {
         self.unported_write_constant

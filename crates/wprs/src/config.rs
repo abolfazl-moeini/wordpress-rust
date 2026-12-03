@@ -24,6 +24,9 @@ pub struct Config {
     /// `[server]`: optional HTTP request safety limits (SPEC §10).
     #[serde(default)]
     pub server: ServerConfig,
+    /// `[storage]`: optional remote uploads backend (`local`, `s3`/R2, `vercel_blob`).
+    #[serde(default)]
+    pub storage: wprs_media::storage::StorageConfig,
 }
 
 /// Process-wide object cache configuration (`[cache]`, SPEC §5.5).
@@ -172,6 +175,7 @@ pub enum ConfigError {
     MissingSecret,
     Database(wprs_db::DbError),
     Mail(String),
+    Storage(String),
 }
 impl fmt::Display for ConfigError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -183,6 +187,7 @@ impl fmt::Display for ConfigError {
             Self::MissingSecret => formatter.write_str("Configure all eight nonempty AUTH/SECURE_AUTH/LOGGED_IN/NONCE keys and salts under [wordpress]"),
             Self::Database(error) => fmt::Display::fmt(error, formatter),
             Self::Mail(error) => formatter.write_str(error),
+            Self::Storage(error) => formatter.write_str(error),
         }
     }
 }
@@ -215,17 +220,47 @@ impl Default for MultisiteConfig {
 
 impl Config {
     pub fn read(path: &Path) -> Result<Self, ConfigError> {
-        let mut config = Self::parse(&fs::read_to_string(path).map_err(|_| ConfigError::Read)?)?;
-        // A relative mail log path is relative to the configuration file.
+        let source = fs::read_to_string(path).map_err(|_| ConfigError::Read)?;
+        let mut config = Self::parse_raw(&source)?;
+        // Support cloud environment variables (`WPRS_DATABASE_URL`, `DATABASE_URL`,
+        // `POSTGRES_URL`) when running on Vercel / Neon / Cloudflare / containers.
+        if let Ok(explicit_url) = std::env::var("WPRS_DATABASE_URL")
+            && !explicit_url.trim().is_empty()
+        {
+            config.database.url = Some(explicit_url.trim().to_owned());
+        } else if config.database.url.as_deref().is_none_or(str::is_empty)
+            && config.database.path.as_deref().is_none_or(str::is_empty)
+            && config.database.name.is_empty()
+        {
+            for var in ["DATABASE_URL", "POSTGRES_URL"] {
+                if let Ok(env_url) = std::env::var(var)
+                    && !env_url.trim().is_empty()
+                {
+                    config.database.url = Some(env_url.trim().to_owned());
+                    break;
+                }
+            }
+        }
+        // Resolve relative SQLite file paths against the directory holding wprs.toml.
         let dir = path.parent().unwrap_or_else(|| Path::new("."));
+        if let Some(ref db_path) = config.database.path
+            && !db_path.is_empty()
+            && db_path != ":memory:"
+            && !Path::new(db_path).is_absolute()
+        {
+            config.database.path = Some(dir.join(db_path).to_string_lossy().into_owned());
+        }
+        config.storage = std::mem::take(&mut config.storage).with_env_defaults();
+        config.validate_parts()?;
+        // A relative mail log path is relative to the configuration file.
         config.mail = std::mem::take(&mut config.mail)
             .validate(dir)
             .map_err(ConfigError::Mail)?;
         Ok(config)
     }
 
-    pub fn parse(source: &str) -> Result<Self, ConfigError> {
-        let config: Self = toml::from_str(source).map_err(|error: toml::de::Error| {
+    fn parse_raw(source: &str) -> Result<Self, ConfigError> {
+        toml::from_str(source).map_err(|error: toml::de::Error| {
             let offset = error
                 .span()
                 .map(|span| span.start)
@@ -237,9 +272,13 @@ impl Config {
                 .count()
                 + 1;
             ConfigError::Parse { line }
-        })?;
-        config.database.validate().map_err(ConfigError::Database)?;
-        for name in config.wordpress.keys() {
+        })
+    }
+
+    fn validate_parts(&self) -> Result<(), ConfigError> {
+        self.database.validate().map_err(ConfigError::Database)?;
+        self.storage.validate().map_err(ConfigError::Storage)?;
+        for name in self.wordpress.keys() {
             if name.is_empty()
                 || !name
                     .bytes()
@@ -258,12 +297,17 @@ impl Config {
             "LOGGED_IN_SALT",
             "NONCE_SALT",
         ] {
-            if !matches!(config.wordpress.get(name), Some(Constant::String(value)) if !value.is_empty())
+            if !matches!(self.wordpress.get(name), Some(Constant::String(value)) if !value.is_empty())
             {
                 return Err(ConfigError::MissingSecret);
             }
         }
-        let mut config = config;
+        Ok(())
+    }
+
+    pub fn parse(source: &str) -> Result<Self, ConfigError> {
+        let mut config = Self::parse_raw(source)?;
+        config.validate_parts()?;
         config.mail = std::mem::take(&mut config.mail)
             .validate(Path::new(""))
             .map_err(ConfigError::Mail)?;

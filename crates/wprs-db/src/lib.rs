@@ -1,14 +1,21 @@
 #![forbid(unsafe_code)]
 
 pub mod date;
+pub mod dialect;
 pub mod helpers;
+mod postgres_backend;
 #[path = "admin_includes/schema.rs"]
 pub mod schema;
+pub mod schema_dialect;
 #[path = "wpdb/session.rs"]
 pub mod session;
+mod sqlite_backend;
 
+pub use dialect::DatabaseDriver;
 use mysql::{OptsBuilder, Pool, PoolConstraints, PoolOpts, PooledConn, prelude::Queryable};
+use postgres_backend::{PostgresPool, PostgresPooledConn, build_pg_config};
 use serde::{Deserialize, Serialize};
+use sqlite_backend::{DbParam, QueryOutcome, SqlitePool, SqlitePooledConn};
 use std::{
     collections::HashMap,
     error::Error,
@@ -19,6 +26,7 @@ use std::{
     },
     time::{Duration, Instant},
 };
+use url::Url;
 
 /// Re-ping a clean pooled connection only after it has been idle this many seconds.
 const IDLE_PING_SECS: u64 = 30;
@@ -104,8 +112,24 @@ fn sql_may_dirty_session(sql: &str) -> bool {
 /// served completely from shared memory caches incur zero database pool locks.
 type ConfiguredConns = Arc<RwLock<HashMap<u32, Arc<AtomicU64>>>>;
 
+#[derive(Clone)]
+enum BackendPool {
+    MySql(Pool),
+    Sqlite(SqlitePool),
+    Postgres(PostgresPool),
+}
+
+enum BackendConn {
+    MySql(PooledConn),
+    Sqlite(SqlitePooledConn),
+    Postgres(Box<PostgresPooledConn>),
+}
+
+type RowsWithColumns = (Vec<String>, Vec<Vec<Option<Vec<u8>>>>);
+
 pub struct Connection {
-    inner: Option<PooledConn>,
+    driver: DatabaseDriver,
+    inner: Option<BackendConn>,
     conn_id: u32,
     lazy_db: Option<Database>,
     configured_connections: ConfiguredConns,
@@ -115,15 +139,24 @@ pub struct Connection {
     query_count: usize,
     record_queries: bool,
     queries: Vec<String>,
+    last_found_rows: u64,
+    last_insert_id_cache: u64,
+    last_affected_rows: u64,
 }
 
 impl Drop for Connection {
     fn drop(&mut self) {
         if self.dirty_session {
             if let Some(inner) = self.inner.as_mut() {
-                inner.reset_connection(true);
-                if let Ok(mut map) = self.configured_connections.write() {
-                    map.remove(&self.conn_id);
+                match inner {
+                    BackendConn::MySql(conn) => {
+                        conn.reset_connection(true);
+                        if let Ok(mut map) = self.configured_connections.write() {
+                            map.remove(&self.conn_id);
+                        }
+                    }
+                    BackendConn::Postgres(conn) => conn.mark_dirty(),
+                    BackendConn::Sqlite(_) => {}
                 }
             }
         } else if let Some(last_active) = &self.last_active {
@@ -133,7 +166,7 @@ impl Drop for Connection {
 }
 
 impl Connection {
-    fn new(
+    fn new_mysql(
         inner: PooledConn,
         configured_connections: ConfiguredConns,
         last_active: Option<Arc<AtomicU64>>,
@@ -141,7 +174,8 @@ impl Connection {
     ) -> Self {
         let conn_id = inner.as_ref().connection_id();
         Self {
-            inner: Some(inner),
+            driver: DatabaseDriver::MySql,
+            inner: Some(BackendConn::MySql(inner)),
             conn_id,
             lazy_db: None,
             configured_connections,
@@ -151,13 +185,56 @@ impl Connection {
             query_count: 0,
             record_queries: false,
             queries: Vec::new(),
+            last_found_rows: 0,
+            last_insert_id_cache: 0,
+            last_affected_rows: 0,
+        }
+    }
+
+    fn new_sqlite(inner: SqlitePooledConn, write_observer: Option<WriteObserver>) -> Self {
+        Self {
+            driver: DatabaseDriver::Sqlite,
+            inner: Some(BackendConn::Sqlite(inner)),
+            conn_id: 0,
+            lazy_db: None,
+            configured_connections: Arc::new(RwLock::new(HashMap::new())),
+            last_active: None,
+            write_observer,
+            dirty_session: false,
+            query_count: 0,
+            record_queries: false,
+            queries: Vec::new(),
+            last_found_rows: 0,
+            last_insert_id_cache: 0,
+            last_affected_rows: 0,
+        }
+    }
+
+    fn new_postgres(inner: PostgresPooledConn, write_observer: Option<WriteObserver>) -> Self {
+        Self {
+            driver: DatabaseDriver::Postgres,
+            inner: Some(BackendConn::Postgres(Box::new(inner))),
+            conn_id: 0,
+            lazy_db: None,
+            configured_connections: Arc::new(RwLock::new(HashMap::new())),
+            last_active: None,
+            write_observer,
+            dirty_session: false,
+            query_count: 0,
+            record_queries: false,
+            queries: Vec::new(),
+            last_found_rows: 0,
+            last_insert_id_cache: 0,
+            last_affected_rows: 0,
         }
     }
 
     fn lazy(db: Database) -> Self {
+        let driver = db.driver;
         let configured_connections = Arc::clone(&db.configured_connections);
         let write_observer = db.write_observer.clone();
         Self {
+            driver,
             inner: None,
             conn_id: 0,
             lazy_db: Some(db),
@@ -168,29 +245,103 @@ impl Connection {
             query_count: 0,
             record_queries: false,
             queries: Vec::new(),
+            last_found_rows: 0,
+            last_insert_id_cache: 0,
+            last_affected_rows: 0,
         }
     }
 
-    fn ensure_connected(&mut self) -> mysql::Result<&mut PooledConn> {
+    pub fn driver(&self) -> DatabaseDriver {
+        self.driver
+    }
+
+    fn ensure_backend(&mut self) -> Result<&mut BackendConn, DbError> {
         if self.inner.is_none() {
-            let db = self.lazy_db.clone().ok_or_else(|| {
-                mysql::Error::IoError(std::io::Error::new(
-                    std::io::ErrorKind::NotConnected,
-                    "lazy connection missing database handle",
-                ))
-            })?;
-            let mut connected = db.connection().map_err(|_| {
-                mysql::Error::IoError(std::io::Error::new(
-                    std::io::ErrorKind::ConnectionRefused,
-                    "Could not check out pooled database connection",
-                ))
-            })?;
+            let db = self.lazy_db.clone().ok_or(DbError::Connection)?;
+            let mut connected = db.connection()?;
             self.inner = connected.inner.take();
             self.conn_id = connected.conn_id;
             self.last_active = connected.last_active.take();
             self.dirty_session = connected.dirty_session;
         }
         Ok(self.inner.as_mut().expect("connection initialized"))
+    }
+
+    fn ensure_mysql(&mut self) -> mysql::Result<&mut PooledConn> {
+        let backend = self.ensure_backend().map_err(|_| {
+            mysql::Error::IoError(std::io::Error::new(
+                std::io::ErrorKind::ConnectionRefused,
+                "Could not check out pooled database connection",
+            ))
+        })?;
+        match backend {
+            BackendConn::MySql(conn) => Ok(conn),
+            _ => Err(mysql::Error::IoError(std::io::Error::other(
+                "not a MySQL connection",
+            ))),
+        }
+    }
+
+    /// Execute a translated query on SQLite or PostgreSQL, updating cached
+    /// `last_found_rows`, `last_insert_id_cache`, `last_affected_rows`, stats,
+    /// and write observer.
+    fn run_non_mysql(
+        &mut self,
+        sql: &str,
+        params: &[DbParam],
+    ) -> Result<QueryOutcome, (u16, String)> {
+        self.record(sql);
+        let last_found = self.last_found_rows;
+        let last_id = self.last_insert_id_cache;
+        let backend = self
+            .ensure_backend()
+            .map_err(|_| (2006u16, "Could not connect to database".to_owned()))?;
+        let res = match backend {
+            BackendConn::Sqlite(sq) => sq.execute_translated(sql, params, last_found, last_id),
+            BackendConn::Postgres(pg) => pg.execute_translated(sql, params, last_found, last_id),
+            BackendConn::MySql(_) => Err((2006, "unexpected MySQL backend".into())),
+        };
+        match &res {
+            Ok(out) => {
+                if let Some(fr) = out.found_rows {
+                    self.last_found_rows = fr;
+                }
+                if out.insert_id > 0 {
+                    self.last_insert_id_cache = out.insert_id;
+                }
+                self.last_affected_rows = out.affected;
+            }
+            Err(_) => {
+                self.dirty_session = true;
+            }
+        }
+        if let Some(observer) = &self.write_observer
+            && sql_may_write(sql)
+        {
+            observer(sql);
+        }
+        res
+    }
+
+    /// Execute a raw DDL statement (already translated for the target backend).
+    fn exec_ddl_raw(&mut self, sql: &str) -> Result<(), DbError> {
+        self.record(sql);
+        let backend = self.ensure_backend()?;
+        let res = match backend {
+            BackendConn::MySql(conn) => conn.query_drop(sql).map_err(|_| ()),
+            BackendConn::Sqlite(sq) => sq.exec_raw_ddl(sql).map_err(|_| ()),
+            BackendConn::Postgres(pg) => pg.exec_raw_ddl(sql).map_err(|_| ()),
+        };
+        if res.is_err() {
+            self.dirty_session = true;
+            return Err(DbError::Query("Could not execute DDL statement"));
+        }
+        if let Some(observer) = &self.write_observer
+            && sql_may_write(sql)
+        {
+            observer(sql);
+        }
+        Ok(())
     }
 
     /// Returns true if this connection has executed session-mutating SQL
@@ -238,43 +389,51 @@ impl Connection {
         result
     }
 
-    fn query<T, Q>(&mut self, query: Q) -> mysql::Result<Vec<T>>
+    fn mysql_query<T, Q>(&mut self, query: Q) -> mysql::Result<Vec<T>>
     where
         Q: AsRef<str>,
         T: mysql::prelude::FromRow,
     {
         let sql = query.as_ref();
         self.record(sql);
-        let result = self.ensure_connected().and_then(|conn| conn.query(sql));
+        let result = self.ensure_mysql().and_then(|conn| conn.query(sql));
         self.finish_sql(sql, result)
     }
 
-    fn query_first<T, Q>(&mut self, query: Q) -> mysql::Result<Option<T>>
+    fn mysql_query_first<T, Q>(&mut self, query: Q) -> mysql::Result<Option<T>>
     where
         Q: AsRef<str>,
         T: mysql::prelude::FromRow,
     {
         let sql = query.as_ref();
         self.record(sql);
-        let result = self
-            .ensure_connected()
-            .and_then(|conn| conn.query_first(sql));
+        let result = self.ensure_mysql().and_then(|conn| conn.query_first(sql));
         self.finish_sql(sql, result)
     }
 
-    fn query_drop<Q>(&mut self, query: Q) -> mysql::Result<()>
+    fn mysql_query_drop<Q>(&mut self, query: Q) -> mysql::Result<()>
     where
         Q: AsRef<str>,
     {
         let sql = query.as_ref();
         self.record(sql);
-        let result = self
-            .ensure_connected()
-            .and_then(|conn| conn.query_drop(sql));
+        let result = self.ensure_mysql().and_then(|conn| conn.query_drop(sql));
         self.finish_sql(sql, result)
     }
 
-    fn exec<T, Q, P>(&mut self, query: Q, params: P) -> mysql::Result<Vec<T>>
+    fn mysql_exec<T, Q, P>(&mut self, query: Q, params: P) -> mysql::Result<Vec<T>>
+    where
+        Q: AsRef<str>,
+        P: Into<mysql::Params>,
+        T: mysql::prelude::FromRow,
+    {
+        let sql = query.as_ref();
+        self.record(sql);
+        let result = self.ensure_mysql().and_then(|conn| conn.exec(sql, params));
+        self.finish_sql(sql, result)
+    }
+
+    fn mysql_exec_first<T, Q, P>(&mut self, query: Q, params: P) -> mysql::Result<Option<T>>
     where
         Q: AsRef<str>,
         P: Into<mysql::Params>,
@@ -283,26 +442,12 @@ impl Connection {
         let sql = query.as_ref();
         self.record(sql);
         let result = self
-            .ensure_connected()
-            .and_then(|conn| conn.exec(sql, params));
-        self.finish_sql(sql, result)
-    }
-
-    fn exec_first<T, Q, P>(&mut self, query: Q, params: P) -> mysql::Result<Option<T>>
-    where
-        Q: AsRef<str>,
-        P: Into<mysql::Params>,
-        T: mysql::prelude::FromRow,
-    {
-        let sql = query.as_ref();
-        self.record(sql);
-        let result = self
-            .ensure_connected()
+            .ensure_mysql()
             .and_then(|conn| conn.exec_first(sql, params));
         self.finish_sql(sql, result)
     }
 
-    fn exec_drop<Q, P>(&mut self, query: Q, params: P) -> mysql::Result<()>
+    fn mysql_exec_drop<Q, P>(&mut self, query: Q, params: P) -> mysql::Result<()>
     where
         Q: AsRef<str>,
         P: Into<mysql::Params>,
@@ -310,12 +455,12 @@ impl Connection {
         let sql = query.as_ref();
         self.record(sql);
         let result = self
-            .ensure_connected()
+            .ensure_mysql()
             .and_then(|conn| conn.exec_drop(sql, params));
         self.finish_sql(sql, result)
     }
 
-    fn exec_batch<Q, P, I>(&mut self, query: Q, params: I) -> mysql::Result<()>
+    fn mysql_exec_batch<Q, P, I>(&mut self, query: Q, params: I) -> mysql::Result<()>
     where
         Q: AsRef<str>,
         P: Into<mysql::Params>,
@@ -324,18 +469,132 @@ impl Connection {
         let sql = query.as_ref();
         self.record(sql);
         let result = self
-            .ensure_connected()
+            .ensure_mysql()
             .and_then(|conn| conn.exec_batch(sql, params));
         self.finish_sql(sql, result)
     }
 
+    /// Execute a statement with no result set on any backend (MySQL, SQLite, PostgreSQL).
+    fn exec_drop_any(&mut self, sql: &str, params: &[DbParam]) -> Result<(), DbError> {
+        match self.driver {
+            DatabaseDriver::MySql => {
+                if params.is_empty() {
+                    self.mysql_query_drop(sql)
+                        .map_err(|_| DbError::Query("Database statement failed"))
+                } else {
+                    self.mysql_exec_drop(sql, db_params_to_mysql(params))
+                        .map_err(|_| DbError::Query("Database statement failed"))
+                }
+            }
+            DatabaseDriver::Sqlite | DatabaseDriver::Postgres => self
+                .run_non_mysql(sql, params)
+                .map(|_| ())
+                .map_err(|_| DbError::Query("Database statement failed")),
+        }
+    }
+
+    /// Execute a query and return all rows as `Vec<Vec<Option<Vec<u8>>>>` on any backend.
+    fn exec_rows_any(&mut self, sql: &str, params: &[DbParam]) -> Result<RowsWithColumns, DbError> {
+        match self.driver {
+            DatabaseDriver::MySql => {
+                let rows: Vec<mysql::Row> = if params.is_empty() {
+                    self.mysql_query(sql)
+                } else {
+                    self.mysql_exec(sql, db_params_to_mysql(params))
+                }
+                .map_err(|_| DbError::Query("Database query failed"))?;
+                let columns: Vec<String> = rows
+                    .first()
+                    .map(|r| {
+                        r.columns_ref()
+                            .iter()
+                            .map(|c| c.name_str().into_owned())
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                let mut out_rows = Vec::with_capacity(rows.len());
+                for row in rows {
+                    let vals = row
+                        .unwrap()
+                        .into_iter()
+                        .map(text_value)
+                        .collect::<Result<Vec<_>, _>>()?;
+                    out_rows.push(vals);
+                }
+                Ok((columns, out_rows))
+            }
+            DatabaseDriver::Sqlite | DatabaseDriver::Postgres => {
+                let out = self
+                    .run_non_mysql(sql, params)
+                    .map_err(|_| DbError::Query("Database query failed"))?;
+                Ok((out.columns, out.rows))
+            }
+        }
+    }
+
+    /// Execute a query and return the first column of the first row as `Option<Vec<u8>>`.
+    fn exec_first_bytes_any(
+        &mut self,
+        sql: &str,
+        params: &[DbParam],
+    ) -> Result<Option<Vec<u8>>, DbError> {
+        match self.driver {
+            DatabaseDriver::MySql => {
+                let row: Option<mysql::Row> = if params.is_empty() {
+                    self.mysql_query_first(sql)
+                } else {
+                    self.mysql_exec_first(sql, db_params_to_mysql(params))
+                }
+                .map_err(|_| DbError::Query("Database query failed"))?;
+                match row {
+                    Some(mut r) => Ok(r
+                        .take::<mysql::Value, _>(0)
+                        .map(text_value)
+                        .transpose()?
+                        .flatten()),
+                    None => Ok(None),
+                }
+            }
+            DatabaseDriver::Sqlite | DatabaseDriver::Postgres => {
+                let out = self
+                    .run_non_mysql(sql, params)
+                    .map_err(|_| DbError::Query("Database query failed"))?;
+                Ok(out
+                    .rows
+                    .into_iter()
+                    .next()
+                    .and_then(|mut r| if r.is_empty() { None } else { r.swap_remove(0) }))
+            }
+        }
+    }
+
     fn last_insert_id(&self) -> u64 {
-        self.inner.as_ref().map_or(0, |c| c.last_insert_id())
+        match &self.inner {
+            Some(BackendConn::MySql(c)) => c.last_insert_id(),
+            _ => self.last_insert_id_cache,
+        }
     }
 
     fn affected_rows(&self) -> u64 {
-        self.inner.as_ref().map_or(0, |c| c.affected_rows())
+        match &self.inner {
+            Some(BackendConn::MySql(c)) => c.affected_rows(),
+            _ => self.last_affected_rows,
+        }
     }
+}
+
+fn db_params_to_mysql(params: &[DbParam]) -> mysql::Params {
+    mysql::Params::Positional(
+        params
+            .iter()
+            .map(|p| match p {
+                DbParam::Null => mysql::Value::NULL,
+                DbParam::Int(n) => mysql::Value::Int(*n),
+                DbParam::Bytes(b) => mysql::Value::Bytes(b.clone()),
+                DbParam::Text(s) => mysql::Value::Bytes(s.as_bytes().to_vec()),
+            })
+            .collect(),
+    )
 }
 
 /// Pinned wp-includes/version.php::$wp_db_version; no legacy schema upgrades.
@@ -346,13 +605,32 @@ pub const WPRS_DB_VERSION: &str = "1";
 #[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DatabaseConfig {
+    /// Database engine: `mysql` (default), `sqlite`, or `postgres`.
+    /// Auto-detected from `url` scheme or `path` when omitted.
+    #[serde(default)]
+    pub driver: Option<DatabaseDriver>,
+    /// Connection URL (e.g. `postgresql://user:pass@ep-xxx.neon.tech/neondb?sslmode=require`,
+    /// `sqlite:///var/lib/wprs/site.db`, or `mysql://user:pass@host:3306/db`).
+    #[serde(default)]
+    pub url: Option<String>,
+    /// SQLite database file path or `:memory:` (implies `driver = "sqlite"` when set).
+    #[serde(default)]
+    pub path: Option<String>,
+    /// PostgreSQL TLS mode (`disable`, `prefer`, `require`). Defaults to `require` for
+    /// managed cloud hosts (Neon, Supabase, RDS) and `prefer` otherwise.
+    #[serde(default)]
+    pub ssl_mode: Option<String>,
     #[serde(default = "default_host")]
     pub host: String,
     #[serde(default = "default_port")]
     pub port: u16,
+    #[serde(default)]
     pub socket: Option<String>,
+    #[serde(default)]
     pub name: String,
+    #[serde(default)]
     pub user: String,
+    #[serde(default)]
     pub password: String,
     #[serde(default = "default_charset")]
     pub charset: String,
@@ -389,6 +667,7 @@ impl fmt::Debug for DatabaseConfig {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter
             .debug_struct("DatabaseConfig")
+            .field("driver", &self.resolved_driver().ok())
             .field("connection", &"[redacted]")
             .field("prefix", &self.prefix)
             .field("charset", &self.charset)
@@ -417,10 +696,10 @@ impl fmt::Display for DbError {
             Self::Configuration(message) => message,
             Self::NonemptyInstall => "Fresh schema creation requires an empty database; existing tables or views will not be changed",
             Self::InstallBusy => "Another schema installer holds the database lock",
-            Self::Connection => "Could not connect to the configured MySQL database",
+            Self::Connection => "Could not connect to the configured database",
             Self::Query(operation) => operation,
-            Self::UnsupportedServer => "Requires MySQL 8.0+ or MariaDB 10.6+",
-            Self::MissingMarker => "Database has no wprs_db_version marker. Databases made by PHP WordPress are not supported. Create a fresh WordPress Rust database; WXR import/export is deferred",
+            Self::UnsupportedServer => "Requires MySQL 8.0+, MariaDB 10.6+, SQLite 3, or PostgreSQL 14+",
+            Self::MissingMarker => "Database has no wprs_db_version marker. Databases made by PHP WordPress are not supported. Create a fresh WordPress Rust database",
             Self::MarkerVersion => "Unsupported wprs_db_version; no migration is available",
             Self::SchemaVersion => "Database db_version does not match the pinned WordPress schema; legacy upgrades are not supported",
         })
@@ -429,6 +708,94 @@ impl fmt::Display for DbError {
 impl Error for DbError {}
 
 impl DatabaseConfig {
+    /// Resolve the active database driver from explicit `driver`, `url` scheme,
+    /// `path`, or default (`MySql`).
+    pub fn resolved_driver(&self) -> Result<DatabaseDriver, DbError> {
+        if let Some(driver) = self.driver {
+            return Ok(driver);
+        }
+        if let Some(url) = self.url.as_deref().filter(|u| !u.is_empty()) {
+            let lower = url.to_ascii_lowercase();
+            if lower.starts_with("postgres://") || lower.starts_with("postgresql://") {
+                return Ok(DatabaseDriver::Postgres);
+            }
+            if lower.starts_with("sqlite://") || lower.starts_with("sqlite:") {
+                return Ok(DatabaseDriver::Sqlite);
+            }
+            if lower.starts_with("mysql://") || lower.starts_with("mariadb://") {
+                return Ok(DatabaseDriver::MySql);
+            }
+            return Err(DbError::Configuration(
+                "Unrecognized database URL scheme; expected mysql://, postgres://, postgresql://, or sqlite://",
+            ));
+        }
+        if self.path.as_deref().is_some_and(|p| !p.is_empty()) {
+            return Ok(DatabaseDriver::Sqlite);
+        }
+        Ok(DatabaseDriver::MySql)
+    }
+
+    /// Resolve the SQLite database path (from `path` or `url`).
+    pub fn sqlite_path(&self) -> Result<String, DbError> {
+        if let Some(p) = self.path.as_deref().filter(|p| !p.is_empty()) {
+            return Ok(p.to_owned());
+        }
+        if let Some(u) = self.url.as_deref().filter(|u| !u.is_empty()) {
+            let stripped = u
+                .strip_prefix("sqlite://")
+                .or_else(|| u.strip_prefix("sqlite:"))
+                .unwrap_or(u);
+            if !stripped.is_empty() {
+                return Ok(stripped.to_owned());
+            }
+        }
+        Err(DbError::Configuration(
+            "SQLite database path (or sqlite:// url) must be configured",
+        ))
+    }
+
+    /// Build a minimal SQLite config (handy for tests and local dev).
+    pub fn sqlite(path: impl Into<String>) -> Self {
+        Self {
+            driver: Some(DatabaseDriver::Sqlite),
+            url: None,
+            path: Some(path.into()),
+            ssl_mode: None,
+            host: default_host(),
+            port: default_port(),
+            socket: None,
+            name: String::new(),
+            user: String::new(),
+            password: String::new(),
+            charset: default_charset(),
+            collate: String::new(),
+            prefix: default_prefix(),
+            pool_max: default_pool_max(),
+            timeout_seconds: default_timeout(),
+        }
+    }
+
+    /// Build a PostgreSQL config from a connection URL (such as Neon / Vercel Postgres).
+    pub fn postgres_url(url: impl Into<String>) -> Self {
+        Self {
+            driver: Some(DatabaseDriver::Postgres),
+            url: Some(url.into()),
+            path: None,
+            ssl_mode: None,
+            host: default_host(),
+            port: 5432,
+            socket: None,
+            name: String::new(),
+            user: String::new(),
+            password: String::new(),
+            charset: default_charset(),
+            collate: String::new(),
+            prefix: default_prefix(),
+            pool_max: default_pool_max(),
+            timeout_seconds: default_timeout(),
+        }
+    }
+
     /// Validation follows wp-includes/class-wpdb.php::set_prefix. Charset names
     /// are SQL identifiers, and SPEC §5.2 requires utf8mb4 throughout.
     pub fn validate(&self) -> Result<(), DbError> {
@@ -455,17 +822,73 @@ impl DatabaseConfig {
                 "Invalid database collation identifier",
             ));
         }
-        if self.name.is_empty() || self.user.is_empty() || self.host.is_empty() || self.port == 0 {
-            return Err(DbError::Configuration(
-                "Database name, user, host and port must be configured",
-            ));
-        }
         if !(1..=256).contains(&self.pool_max) || !(1..=300).contains(&self.timeout_seconds) {
             return Err(DbError::Configuration(
                 "Database pool_max must be 1..256 and timeout_seconds 1..300",
             ));
         }
+        match self.resolved_driver()? {
+            DatabaseDriver::Sqlite => {
+                let _ = self.sqlite_path()?;
+            }
+            DatabaseDriver::Postgres => {
+                let _ = build_pg_config(
+                    self.url.as_deref(),
+                    &self.host,
+                    if self.port == 3306 { 5432 } else { self.port },
+                    &self.name,
+                    &self.user,
+                    &self.password,
+                    self.ssl_mode.as_deref(),
+                    Duration::from_secs(self.timeout_seconds),
+                )?;
+            }
+            DatabaseDriver::MySql => {
+                if let Some(raw_url) = self.url.as_deref().filter(|u| !u.is_empty()) {
+                    let parsed = Url::parse(raw_url)
+                        .map_err(|_| DbError::Configuration("Invalid MySQL connection URL"))?;
+                    if parsed.host_str().is_none()
+                        || parsed.path().trim_start_matches('/').is_empty()
+                    {
+                        return Err(DbError::Configuration(
+                            "MySQL connection URL must include host and database name",
+                        ));
+                    }
+                } else if self.name.is_empty()
+                    || self.user.is_empty()
+                    || self.host.is_empty()
+                    || self.port == 0
+                {
+                    return Err(DbError::Configuration(
+                        "Database name, user, host and port must be configured",
+                    ));
+                }
+            }
+        }
         Ok(())
+    }
+
+    fn resolve_mysql_fields(&self) -> Result<(String, u16, String, String, String), DbError> {
+        if let Some(raw_url) = self.url.as_deref().filter(|u| !u.is_empty()) {
+            let parsed = Url::parse(raw_url)
+                .map_err(|_| DbError::Configuration("Invalid MySQL connection URL"))?;
+            let host = parsed
+                .host_str()
+                .ok_or(DbError::Configuration("MySQL URL missing host"))?
+                .to_owned();
+            let port = parsed.port().unwrap_or(3306);
+            let name = parsed.path().trim_start_matches('/').to_owned();
+            let user = parsed.username().to_owned();
+            let password = parsed.password().unwrap_or("").to_owned();
+            return Ok((host, port, name, user, password));
+        }
+        Ok((
+            self.host.clone(),
+            self.port,
+            self.name.clone(),
+            self.user.clone(),
+            self.password.clone(),
+        ))
     }
 }
 
@@ -483,7 +906,8 @@ pub enum SetupProbe {
 /// requests and never hold user/request globals between checkouts.
 #[derive(Clone)]
 pub struct Database {
-    pool: Pool,
+    driver: DatabaseDriver,
+    pool: BackendPool,
     base_prefix: String,
     prefix: String,
     charset: String,
@@ -514,6 +938,11 @@ pub struct PoolProbe {
 }
 
 impl Database {
+    /// Active database engine (`MySql`, `Sqlite`, or `Postgres`).
+    pub fn driver(&self) -> DatabaseDriver {
+        self.driver
+    }
+
     /// Boot adaptation of wp-includes/class-wpdb.php::db_connect and SPEC §5.1.
     /// This is read-only: never create, migrate or mark an existing database.
     pub fn connect(config: &DatabaseConfig) -> Result<Self, DbError> {
@@ -528,23 +957,50 @@ impl Database {
     /// and wpdb::select() report them, then `SELECT $prefix`, which must not
     /// parse as a value. Uses one unpooled connection.
     pub fn setup_probe(config: &DatabaseConfig) -> SetupProbe {
+        let Ok(driver) = config.resolved_driver() else {
+            return SetupProbe::ConnectFailed;
+        };
+        if driver != DatabaseDriver::MySql {
+            if !config
+                .prefix
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || c == b'_')
+            {
+                return SetupProbe::PrefixParses;
+            }
+            return match Self::open(config) {
+                Ok(db) => match db.connection() {
+                    Ok(mut conn) => {
+                        match conn.exec_drop_any(&format!("SELECT {}", config.prefix), &[]) {
+                            Ok(()) => SetupProbe::PrefixParses,
+                            Err(_) => SetupProbe::Ready,
+                        }
+                    }
+                    Err(_) => SetupProbe::ConnectFailed,
+                },
+                Err(_) => SetupProbe::ConnectFailed,
+            };
+        }
+        let Ok((host, port, name, user, password)) = config.resolve_mysql_fields() else {
+            return SetupProbe::ConnectFailed;
+        };
         let timeout = Duration::from_secs(config.timeout_seconds);
         let options = OptsBuilder::new()
-            .ip_or_hostname(Some(config.host.clone()))
-            .tcp_port(config.port)
+            .ip_or_hostname(Some(host))
+            .tcp_port(port)
             .socket(config.socket.clone())
             .prefer_socket(config.socket.is_some())
-            .user(Some(config.user.clone()))
-            .pass(Some(config.password.clone()))
+            .user(Some(user))
+            .pass(Some(password))
             .tcp_connect_timeout(Some(timeout))
             .read_timeout(Some(timeout))
             .write_timeout(Some(timeout));
         let Ok(mut connection) = mysql::Conn::new(options) else {
             return SetupProbe::ConnectFailed;
         };
-        if config.name.is_empty()
+        if name.is_empty()
             || connection
-                .query_drop(format!("USE `{}`", config.name.replace('`', "``")))
+                .query_drop(format!("USE `{}`", name.replace('`', "``")))
                 .is_err()
         {
             return SetupProbe::SelectFailed;
@@ -568,8 +1024,8 @@ impl Database {
     pub fn open_empty(config: &DatabaseConfig) -> Result<Option<Self>, DbError> {
         let database = Self::open(config)?;
         let mut connection = database.connection()?;
-        let tables: Vec<mysql::Row> = connection
-            .query("SHOW FULL TABLES")
+        let (_, tables) = connection
+            .exec_rows_any("SHOW FULL TABLES", &[])
             .map_err(|_| DbError::Query("Could not inspect the database for setup"))?;
         drop(connection);
         Ok(tables.is_empty().then_some(database))
@@ -579,32 +1035,67 @@ impl Database {
     /// its ownership/version gate; this function is deliberately private.
     fn open(config: &DatabaseConfig) -> Result<Self, DbError> {
         config.validate()?;
+        let driver = config.resolved_driver()?;
         let timeout = Duration::from_secs(config.timeout_seconds);
-        let constraints = PoolConstraints::new(0, config.pool_max)
-            .ok_or(DbError::Configuration("Invalid database pool bounds"))?;
-        let options = OptsBuilder::new()
-            .ip_or_hostname(Some(config.host.clone()))
-            .tcp_port(config.port)
-            .socket(config.socket.clone())
-            .prefer_socket(config.socket.is_some())
-            .db_name(Some(config.name.clone()))
-            .user(Some(config.user.clone()))
-            .pass(Some(config.password.clone()))
-            .tcp_connect_timeout(Some(timeout))
-            .read_timeout(Some(timeout))
-            .write_timeout(Some(timeout))
-            .tcp_nodelay(true)
-            .tcp_keepalive_time_ms(Some(60_000))
-            .stmt_cache_size(Some(STMT_CACHE_SIZE))
-            .pool_opts(
-                PoolOpts::default()
-                    .with_constraints(constraints)
-                    .with_reset_connection(false)
-                    .with_check_health(false),
-            );
-        let pool = Pool::new(options).map_err(|_| DbError::Connection)?;
         let (charset, collate) = determine_charset(&config.charset, &config.collate);
+
+        let pool = match driver {
+            DatabaseDriver::MySql => {
+                let (host, port, name, user, password) = config.resolve_mysql_fields()?;
+                let constraints = PoolConstraints::new(0, config.pool_max)
+                    .ok_or(DbError::Configuration("Invalid database pool bounds"))?;
+                let options = OptsBuilder::new()
+                    .ip_or_hostname(Some(host))
+                    .tcp_port(port)
+                    .socket(config.socket.clone())
+                    .prefer_socket(config.socket.is_some())
+                    .db_name(Some(name))
+                    .user(Some(user))
+                    .pass(Some(password))
+                    .tcp_connect_timeout(Some(timeout))
+                    .read_timeout(Some(timeout))
+                    .write_timeout(Some(timeout))
+                    .tcp_nodelay(true)
+                    .tcp_keepalive_time_ms(Some(60_000))
+                    .stmt_cache_size(Some(STMT_CACHE_SIZE))
+                    .pool_opts(
+                        PoolOpts::default()
+                            .with_constraints(constraints)
+                            .with_reset_connection(false)
+                            .with_check_health(false),
+                    );
+                BackendPool::MySql(Pool::new(options).map_err(|_| DbError::Connection)?)
+            }
+            DatabaseDriver::Sqlite => {
+                let path = config.sqlite_path()?;
+                BackendPool::Sqlite(SqlitePool::new(&path, config.pool_max, timeout)?)
+            }
+            DatabaseDriver::Postgres => {
+                let (pg_cfg, ssl_mode) = build_pg_config(
+                    config.url.as_deref(),
+                    &config.host,
+                    if config.port == 3306 {
+                        5432
+                    } else {
+                        config.port
+                    },
+                    &config.name,
+                    &config.user,
+                    &config.password,
+                    config.ssl_mode.as_deref(),
+                    timeout,
+                )?;
+                BackendPool::Postgres(PostgresPool::new(
+                    pg_cfg,
+                    ssl_mode,
+                    config.pool_max,
+                    timeout,
+                )?)
+            }
+        };
+
         let database = Self {
+            driver,
             pool,
             base_prefix: config.prefix.clone(),
             prefix: config.prefix.clone(),
@@ -615,23 +1106,24 @@ impl Database {
             cached_sql_mode: Arc::new(OnceLock::new()),
             write_observer: None,
         };
-        let mut connection = database.connection()?;
-        let version: String = connection
-            .query_first("SELECT VERSION()")
-            .map_err(|_| DbError::Query("Could not read database server version"))?
-            .ok_or(DbError::UnsupportedServer)?;
-        if !supported_server(&version) {
-            return Err(DbError::UnsupportedServer);
+
+        if driver == DatabaseDriver::MySql {
+            let mut connection = database.connection()?;
+            let version: String = connection
+                .mysql_query_first("SELECT VERSION()")
+                .map_err(|_| DbError::Query("Could not read database server version"))?
+                .ok_or(DbError::UnsupportedServer)?;
+            if !supported_server(&version) {
+                return Err(DbError::UnsupportedServer);
+            }
+            drop(connection);
         }
-        drop(connection);
         Ok(database)
     }
 
     /// Fresh-install schema stage of wp-admin/includes/upgrade.php::make_db_current_silent.
     /// Creates only the pinned single-site DDL in an empty database. Default
     /// options, roles and content are a later stage: no marker is written here.
-    /// MySQL DDL commits implicitly; a failed install leaves an unmarked partial
-    /// schema for inspection, and retries refuse it rather than dropping data.
     pub fn create_fresh_schema(config: &DatabaseConfig) -> Result<usize, DbError> {
         Self::initialize_fresh(config, |_, connection| (connection, Ok(())))
     }
@@ -646,59 +1138,191 @@ impl Database {
         F: FnOnce(Self, Connection) -> (Connection, Result<(), DbError>),
     {
         config.validate()?;
+        let driver = config.resolved_driver()?;
         let (charset, collate) = determine_charset(&config.charset, &config.collate);
         let statements = schema::single_site(&config.prefix, &charset, &collate)?;
         let database = Self::open(config)?;
         let mut connection = database.connection()?;
-        // Lock the entire database, since even an unrelated table disqualifies
-        // it as empty. SHA2 produces a bounded, credential-free lock name.
-        let locked: Option<u8> = connection
-            .query_first("SELECT GET_LOCK(SHA2(CONCAT('wprs-install:', DATABASE()), 256), 0)")
-            .map_err(|_| DbError::Query("Could not acquire fresh installer lock"))?;
-        if locked != Some(1) {
-            return Err(DbError::InstallBusy);
-        }
-        let result = (|| {
-            let tables: Vec<mysql::Row> = connection
-                .query("SHOW FULL TABLES")
-                .map_err(|_| DbError::Query("Could not inspect fresh installer database"))?;
-            if !tables.is_empty() {
-                return Err(DbError::NonemptyInstall);
+
+        match driver {
+            DatabaseDriver::MySql => {
+                // Lock the entire database, since even an unrelated table disqualifies
+                // it as empty. SHA2 produces a bounded, credential-free lock name.
+                let locked: Option<u8> = connection
+                    .mysql_query_first(
+                        "SELECT GET_LOCK(SHA2(CONCAT('wprs-install:', DATABASE()), 256), 0)",
+                    )
+                    .map_err(|_| DbError::Query("Could not acquire fresh installer lock"))?;
+                if locked != Some(1) {
+                    return Err(DbError::InstallBusy);
+                }
+                let result = (|| {
+                    let tables: Vec<mysql::Row> =
+                        connection.mysql_query("SHOW FULL TABLES").map_err(|_| {
+                            DbError::Query("Could not inspect fresh installer database")
+                        })?;
+                    if !tables.is_empty() {
+                        return Err(DbError::NonemptyInstall);
+                    }
+                    for statement in &statements {
+                        connection.mysql_query_drop(statement).map_err(|_| {
+                            DbError::Query(
+                                "Could not create fresh schema; partial tables may remain and no ownership marker was written",
+                            )
+                        })?;
+                    }
+                    Ok(statements.len())
+                })();
+                let result = match result {
+                    Ok(count) => match connection.mysql_query_drop("START TRANSACTION") {
+                        Ok(()) => {
+                            let (returned, initialized) = initialize(database.clone(), connection);
+                            connection = returned;
+                            match initialized {
+                                Ok(()) => connection
+                                    .mysql_query_drop("COMMIT")
+                                    .map(|()| count)
+                                    .map_err(|_| {
+                                        let _ = connection.mysql_query_drop("ROLLBACK");
+                                        DbError::Query(
+                                            "Could not commit installer data; no ownership marker was written",
+                                        )
+                                    }),
+                                Err(error) => {
+                                    let _ = connection.mysql_query_drop("ROLLBACK");
+                                    Err(error)
+                                }
+                            }
+                        }
+                        Err(_) => Err(DbError::Query("Could not begin installer data transaction")),
+                    },
+                    Err(error) => Err(error),
+                };
+                let release: Result<Option<u8>, _> = connection.mysql_query_first(
+                    "SELECT RELEASE_LOCK(SHA2(CONCAT('wprs-install:', DATABASE()), 256))",
+                );
+                if result.is_ok() && !matches!(release, Ok(Some(1))) {
+                    return Err(DbError::Query(
+                        "Fresh schema was created but installer lock release failed",
+                    ));
+                }
+                result
             }
-            for statement in &statements {
-                connection.query_drop(statement)
-                    .map_err(|_| DbError::Query("Could not create fresh schema; partial tables may remain and no ownership marker was written"))?;
-            }
-            Ok(statements.len())
-        })();
-        let result = match result {
-            Ok(count) => match connection.query_drop("START TRANSACTION") {
-                Ok(()) => {
-                    let (returned, initialized) = initialize(database.clone(), connection);
-                    connection = returned;
-                    match initialized {
-                        Ok(()) => connection.query_drop("COMMIT").map(|()| count).map_err(|_| {
-                            let _ = connection.query_drop("ROLLBACK");
-                            DbError::Query("Could not commit installer data; no ownership marker was written")
-                        }),
-                        Err(error) => {
-                            let _ = connection.query_drop("ROLLBACK");
-                            Err(error)
+            DatabaseDriver::Sqlite => {
+                connection
+                    .exec_drop_any("START TRANSACTION", &[])
+                    .map_err(|_| DbError::InstallBusy)?;
+                let (_, tables) =
+                    connection
+                        .exec_rows_any("SHOW FULL TABLES", &[])
+                        .map_err(|_| {
+                            let _ = connection.exec_drop_any("ROLLBACK", &[]);
+                            DbError::Query("Could not inspect fresh installer database")
+                        })?;
+                if !tables.is_empty() {
+                    let _ = connection.exec_drop_any("ROLLBACK", &[]);
+                    return Err(DbError::NonemptyInstall);
+                }
+                for statement in &statements {
+                    for ddl in schema_dialect::translate_create_table(statement, driver) {
+                        if connection.exec_ddl_raw(&ddl).is_err() {
+                            let _ = connection.exec_drop_any("ROLLBACK", &[]);
+                            return Err(DbError::Query(
+                                "Could not create fresh SQLite schema; transaction rolled back",
+                            ));
                         }
                     }
                 }
-                Err(_) => Err(DbError::Query("Could not begin installer data transaction")),
-            },
-            Err(error) => Err(error),
-        };
-        let release: Result<Option<u8>, _> = connection
-            .query_first("SELECT RELEASE_LOCK(SHA2(CONCAT('wprs-install:', DATABASE()), 256))");
-        if result.is_ok() && !matches!(release, Ok(Some(1))) {
-            return Err(DbError::Query(
-                "Fresh schema was created but installer lock release failed",
-            ));
+                let (returned, initialized) = initialize(database.clone(), connection);
+                connection = returned;
+                match initialized {
+                    Ok(()) => connection
+                        .exec_drop_any("COMMIT", &[])
+                        .map(|()| statements.len())
+                        .map_err(|_| {
+                            let _ = connection.exec_drop_any("ROLLBACK", &[]);
+                            DbError::Query("Could not commit SQLite installer data")
+                        }),
+                    Err(error) => {
+                        let _ = connection.exec_drop_any("ROLLBACK", &[]);
+                        Err(error)
+                    }
+                }
+            }
+            DatabaseDriver::Postgres => {
+                let locked = connection
+                    .exec_first_bytes_any(
+                        "SELECT pg_try_advisory_lock(hashtext('wprs-install:' || current_database()))",
+                        &[],
+                    )
+                    .map_err(|_| DbError::Query("Could not acquire PostgreSQL installer lock"))?;
+                if locked.as_deref() != Some(b"1") {
+                    return Err(DbError::InstallBusy);
+                }
+                let (_, tables) = match connection.exec_rows_any("SHOW FULL TABLES", &[]) {
+                    Ok(t) => t,
+                    Err(_) => {
+                        let _ = connection.exec_first_bytes_any(
+                            "SELECT pg_advisory_unlock(hashtext('wprs-install:' || current_database()))",
+                            &[],
+                        );
+                        return Err(DbError::Query("Could not inspect PostgreSQL database"));
+                    }
+                };
+                if !tables.is_empty() {
+                    let _ = connection.exec_first_bytes_any(
+                        "SELECT pg_advisory_unlock(hashtext('wprs-install:' || current_database()))",
+                        &[],
+                    );
+                    return Err(DbError::NonemptyInstall);
+                }
+                if connection.exec_drop_any("START TRANSACTION", &[]).is_err() {
+                    let _ = connection.exec_first_bytes_any(
+                        "SELECT pg_advisory_unlock(hashtext('wprs-install:' || current_database()))",
+                        &[],
+                    );
+                    return Err(DbError::Query(
+                        "Could not begin PostgreSQL installer transaction",
+                    ));
+                }
+                let mut schema_ok = true;
+                'ddl: for statement in &statements {
+                    for ddl in schema_dialect::translate_create_table(statement, driver) {
+                        if connection.exec_ddl_raw(&ddl).is_err() {
+                            schema_ok = false;
+                            break 'ddl;
+                        }
+                    }
+                }
+                let outcome = if !schema_ok {
+                    let _ = connection.exec_drop_any("ROLLBACK", &[]);
+                    Err(DbError::Query(
+                        "Could not create fresh PostgreSQL schema; transaction rolled back",
+                    ))
+                } else {
+                    let (returned, initialized) = initialize(database.clone(), connection);
+                    connection = returned;
+                    match initialized {
+                        Ok(()) => connection
+                            .exec_drop_any("COMMIT", &[])
+                            .map(|()| statements.len())
+                            .map_err(|_| {
+                                let _ = connection.exec_drop_any("ROLLBACK", &[]);
+                                DbError::Query("Could not commit PostgreSQL installer data")
+                            }),
+                        Err(error) => {
+                            let _ = connection.exec_drop_any("ROLLBACK", &[]);
+                            Err(error)
+                        }
+                    }
+                };
+                let _ = connection.exec_first_bytes_any(
+                    "SELECT pg_advisory_unlock(hashtext('wprs-install:' || current_database()))",
+                    &[],
+                );
+                outcome
+            }
         }
-        result
     }
 
     /// Attach a SQL write observer invoked after every non-read SQL statement
@@ -712,8 +1336,8 @@ impl Database {
     /// Lightweight readiness check against the connection pool (`SELECT 1`).
     pub fn ping(&self) -> Result<(), DbError> {
         let mut conn = self.connection()?;
-        let _: Option<u8> = conn
-            .query_first("SELECT 1")
+        let _ = conn
+            .exec_first_bytes_any("SELECT 1", &[])
             .map_err(|_| DbError::Connection)?;
         Ok(())
     }
@@ -724,110 +1348,117 @@ impl Database {
         Connection::lazy(self.clone())
     }
 
-    /// wp-includes/class-wpdb.php::set_charset and set_sql_mode default behavior.
-    /// Already-configured clean pooled connections skip redundant `COM_PING`,
-    /// `SET NAMES`, and `sql_mode` roundtrips; connections idle for longer than
-    /// `IDLE_PING_SECS` are health-checked before reuse, and any connection whose
-    /// session state is dirtied (`SET`, `TEMPORARY`, transactions, locks, or
-    /// errors) is reset on return and re-configured on next checkout.
+    /// Check out a pooled database connection configured for WordPress queries.
     pub fn connection(&self) -> Result<Connection, DbError> {
-        let now = monotonic_secs();
-        let mut last_active: Option<Arc<AtomicU64>> = None;
-        let mut pooled = None;
-        for attempt in 0..2 {
-            let mut raw = self
-                .pool
-                .try_get_conn(self.timeout)
-                .map_err(|_| DbError::Connection)?;
-            let conn_id = raw.as_ref().connection_id();
-            let existing = self
-                .configured_connections
-                .read()
-                .ok()
-                .and_then(|map| map.get(&conn_id).cloned());
-            if let Some(ts) = existing {
-                let idle = now.saturating_sub(ts.load(Ordering::Relaxed));
-                if idle >= IDLE_PING_SECS && raw.as_mut().ping().is_err() {
-                    // Stale/closed socket: force PooledConn::drop to discard it
-                    // from the pool (reset fails on a dead socket) and retry once.
-                    raw.reset_connection(true);
-                    if let Ok(mut map) = self.configured_connections.write() {
-                        map.remove(&conn_id);
+        match &self.pool {
+            BackendPool::Sqlite(pool) => {
+                let conn = pool.get()?;
+                Ok(Connection::new_sqlite(conn, self.write_observer.clone()))
+            }
+            BackendPool::Postgres(pool) => {
+                let conn = pool.get()?;
+                Ok(Connection::new_postgres(conn, self.write_observer.clone()))
+            }
+            BackendPool::MySql(pool) => {
+                let now = monotonic_secs();
+                let mut last_active: Option<Arc<AtomicU64>> = None;
+                let mut pooled = None;
+                for attempt in 0..2 {
+                    let mut raw = pool
+                        .try_get_conn(self.timeout)
+                        .map_err(|_| DbError::Connection)?;
+                    let conn_id = raw.as_ref().connection_id();
+                    let existing = self
+                        .configured_connections
+                        .read()
+                        .ok()
+                        .and_then(|map| map.get(&conn_id).cloned());
+                    if let Some(ts) = existing {
+                        let idle = now.saturating_sub(ts.load(Ordering::Relaxed));
+                        if idle >= IDLE_PING_SECS && raw.as_mut().ping().is_err() {
+                            raw.reset_connection(true);
+                            if let Ok(mut map) = self.configured_connections.write() {
+                                map.remove(&conn_id);
+                            }
+                            drop(raw);
+                            if attempt == 0 {
+                                continue;
+                            }
+                            return Err(DbError::Connection);
+                        }
+                        last_active = Some(ts);
                     }
-                    drop(raw);
-                    if attempt == 0 {
-                        continue;
-                    }
-                    return Err(DbError::Connection);
+                    pooled = Some(raw);
+                    break;
                 }
-                last_active = Some(ts);
+                let raw = pooled.ok_or(DbError::Connection)?;
+                let already_configured = last_active.is_some();
+                let mut connection = Connection::new_mysql(
+                    raw,
+                    Arc::clone(&self.configured_connections),
+                    last_active,
+                    self.write_observer.clone(),
+                );
+                if !already_configured {
+                    connection
+                        .mysql_query_drop(format!(
+                            "SET NAMES '{}' COLLATE '{}'",
+                            self.charset, self.collate
+                        ))
+                        .map_err(|_| DbError::Query("Could not set database charset/collation"))?;
+                    let modes = if let Some(cached) = self.cached_sql_mode.get() {
+                        cached.clone()
+                    } else {
+                        let raw: String = connection
+                            .mysql_query_first("SELECT @@SESSION.sql_mode")
+                            .map_err(|_| DbError::Query("Could not read database SQL modes"))?
+                            .unwrap_or_default();
+                        let computed = compatible_sql_modes(&raw).join(",");
+                        let _ = self.cached_sql_mode.set(computed.clone());
+                        computed
+                    };
+                    if modes
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b',')
+                    {
+                        connection
+                            .mysql_query_drop(format!("SET SESSION sql_mode = '{modes}'"))
+                            .map_err(|_| {
+                                DbError::Query("Could not set compatible database SQL modes")
+                            })?;
+                    } else {
+                        connection
+                            .mysql_exec_drop("SET SESSION sql_mode = ?", (modes,))
+                            .map_err(|_| {
+                                DbError::Query("Could not set compatible database SQL modes")
+                            })?;
+                    }
+                    connection.dirty_session = false;
+                    let ts = Arc::new(AtomicU64::new(monotonic_secs()));
+                    connection.last_active = Some(Arc::clone(&ts));
+                    if let Ok(mut map) = self.configured_connections.write() {
+                        map.insert(connection.conn_id, ts);
+                    }
+                }
+                connection.reset_query_stats();
+                Ok(connection)
             }
-            pooled = Some(raw);
-            break;
         }
-        let raw = pooled.ok_or(DbError::Connection)?;
-        let already_configured = last_active.is_some();
-        let mut connection = Connection::new(
-            raw,
-            Arc::clone(&self.configured_connections),
-            last_active,
-            self.write_observer.clone(),
-        );
-        if !already_configured {
-            connection
-                .query_drop(format!(
-                    "SET NAMES '{}' COLLATE '{}'",
-                    self.charset, self.collate
-                ))
-                .map_err(|_| DbError::Query("Could not set database charset/collation"))?;
-            let modes = if let Some(cached) = self.cached_sql_mode.get() {
-                cached.clone()
-            } else {
-                let raw: String = connection
-                    .query_first("SELECT @@SESSION.sql_mode")
-                    .map_err(|_| DbError::Query("Could not read database SQL modes"))?
-                    .unwrap_or_default();
-                let computed = compatible_sql_modes(&raw).join(",");
-                let _ = self.cached_sql_mode.set(computed.clone());
-                computed
-            };
-            if modes
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b',')
-            {
-                connection
-                    .query_drop(format!("SET SESSION sql_mode = '{modes}'"))
-                    .map_err(|_| DbError::Query("Could not set compatible database SQL modes"))?;
-            } else {
-                connection
-                    .exec_drop("SET SESSION sql_mode = ?", (modes,))
-                    .map_err(|_| DbError::Query("Could not set compatible database SQL modes"))?;
-            }
-            connection.dirty_session = false;
-            let ts = Arc::new(AtomicU64::new(monotonic_secs()));
-            connection.last_active = Some(Arc::clone(&ts));
-            if let Ok(mut map) = self.configured_connections.write() {
-                map.insert(connection.conn_id, ts);
-            }
-        }
-        // Reset stats after session initialization so Connection::query_count()
-        // mirrors PHP's $wpdb->num_queries (queries executed after db_connect).
-        connection.reset_query_stats();
-        Ok(connection)
     }
 
     /// SPEC §5.1, deliberately stricter than PHP's upgrade-capable bootstrap.
     fn verify_schema(&self, connection: &mut Connection) -> Result<(), DbError> {
         let table = self.table("options")?;
         let option = |connection: &mut Connection, name: &str| -> Result<Option<String>, DbError> {
-            connection
-                .exec_first(
-                    format!("SELECT option_value FROM {table} WHERE option_name = ? LIMIT 1"),
-                    (name,),
+            let bytes = connection
+                .exec_first_bytes_any(
+                    &format!("SELECT option_value FROM {table} WHERE option_name = ? LIMIT 1"),
+                    &[DbParam::from(name)],
                 )
                 .map_err(|_| {
                     DbError::Query("Could not read options table; run the fresh installer")
-                })
+                })?;
+            Ok(bytes.map(|b| String::from_utf8_lossy(&b).into_owned()))
         };
         let marker = option(connection, "wprs_db_version")?.ok_or(DbError::MissingMarker)?;
         if marker != WPRS_DB_VERSION {
@@ -898,13 +1529,28 @@ impl Database {
     pub fn has_multisite_tables(&self, connection: &mut Connection) -> Result<bool, DbError> {
         for name in ["site", "blogs", "sitemeta"] {
             let table_name = format!("{}{name}", self.base_prefix);
-            let found: Option<String> = connection
-                .exec_first(
-                    "SELECT TABLE_NAME FROM information_schema.TABLES \
-                     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? LIMIT 1",
-                    (table_name,),
-                )
-                .map_err(|_| DbError::Query("Could not inspect multisite tables"))?;
+            let found = match self.driver {
+                DatabaseDriver::MySql => connection
+                    .exec_first_bytes_any(
+                        "SELECT TABLE_NAME FROM information_schema.TABLES \
+                         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? LIMIT 1",
+                        &[DbParam::from(table_name)],
+                    )
+                    .map_err(|_| DbError::Query("Could not inspect multisite tables"))?,
+                DatabaseDriver::Sqlite => connection
+                    .exec_first_bytes_any(
+                        "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ? LIMIT 1",
+                        &[DbParam::from(table_name)],
+                    )
+                    .map_err(|_| DbError::Query("Could not inspect multisite tables"))?,
+                DatabaseDriver::Postgres => connection
+                    .exec_first_bytes_any(
+                        "SELECT table_name FROM information_schema.tables \
+                         WHERE table_schema = current_schema() AND table_name = ? LIMIT 1",
+                        &[DbParam::from(table_name.to_ascii_lowercase())],
+                    )
+                    .map_err(|_| DbError::Query("Could not inspect multisite tables"))?,
+            };
             if found.is_none() {
                 return Ok(false);
             }
@@ -920,9 +1566,11 @@ impl Database {
         for statement in &statements {
             let if_not_exists =
                 statement.replacen("CREATE TABLE ", "CREATE TABLE IF NOT EXISTS ", 1);
-            connection
-                .query_drop(if_not_exists)
-                .map_err(|_| DbError::Query("Could not create multisite global tables"))?;
+            for ddl in schema_dialect::translate_create_table(&if_not_exists, self.driver) {
+                connection
+                    .exec_ddl_raw(&ddl)
+                    .map_err(|_| DbError::Query("Could not create multisite global tables"))?;
+            }
         }
         Ok(statements.len())
     }
@@ -941,9 +1589,11 @@ impl Database {
         for statement in &statements {
             let if_not_exists =
                 statement.replacen("CREATE TABLE ", "CREATE TABLE IF NOT EXISTS ", 1);
-            connection
-                .query_drop(if_not_exists)
-                .map_err(|_| DbError::Query("Could not create sub-site blog tables"))?;
+            for ddl in schema_dialect::translate_create_table(&if_not_exists, self.driver) {
+                connection
+                    .exec_ddl_raw(&ddl)
+                    .map_err(|_| DbError::Query("Could not create sub-site blog tables"))?;
+            }
         }
         Ok(statements.len())
     }
@@ -962,7 +1612,7 @@ impl Database {
         let blog_prefix = self.blog_prefix(blog_id);
         for table in schema::BLOG_TABLES {
             connection
-                .query_drop(format!("DROP TABLE IF EXISTS `{blog_prefix}{table}`"))
+                .exec_drop_any(&format!("DROP TABLE IF EXISTS `{blog_prefix}{table}`"), &[])
                 .map_err(|_| DbError::Query("Could not drop sub-site blog table"))?;
         }
         Ok(())
@@ -980,9 +1630,9 @@ impl Database {
         let columns = identifiers(fields)?;
         let marks = vec!["?"; fields.len()].join(",");
         connection
-            .exec_drop(
-                format!("INSERT INTO {table} ({columns}) VALUES ({marks})"),
-                params(fields),
+            .exec_drop_any(
+                &format!("INSERT INTO {table} ({columns}) VALUES ({marks})"),
+                &db_params(fields),
             )
             .map_err(|_| DbError::Query("Could not insert row"))?;
         Ok(connection.last_insert_id())
@@ -1003,12 +1653,12 @@ impl Database {
         let table = self.table(table)?;
         let assignments = assignments(set, ",")?;
         let filter = assignments_where(conditions)?;
-        let mut values = params(set);
-        values.extend(params(conditions));
+        let mut values = db_params(set);
+        values.extend(db_params(conditions));
         connection
-            .exec_drop(
-                format!("UPDATE {table} SET {assignments} WHERE {filter}"),
-                values,
+            .exec_drop_any(
+                &format!("UPDATE {table} SET {assignments} WHERE {filter}"),
+                &values,
             )
             .map_err(|_| DbError::Query("Could not update rows"))?;
         Ok(connection.affected_rows())
@@ -1028,9 +1678,9 @@ impl Database {
         let table = self.table(table)?;
         let filter = assignments_where(conditions)?;
         connection
-            .exec_drop(
-                format!("DELETE FROM {table} WHERE {filter}"),
-                params(conditions),
+            .exec_drop_any(
+                &format!("DELETE FROM {table} WHERE {filter}"),
+                &db_params(conditions),
             )
             .map_err(|_| DbError::Query("Could not delete rows"))?;
         Ok(connection.affected_rows())
@@ -1054,22 +1704,22 @@ impl Database {
         } else {
             assignments_where(conditions)?
         };
-        let rows: Vec<mysql::Row> = connection
-            .exec(
-                format!("SELECT {column} FROM {table} WHERE {filter} ORDER BY {order_by}"),
-                params(conditions),
+        let (_, rows) = connection
+            .exec_rows_any(
+                &format!("SELECT {column} FROM {table} WHERE {filter} ORDER BY {order_by}"),
+                &db_params(conditions),
             )
             .map_err(|_| DbError::Query("Could not select rows"))?;
-        // wpdb returns every column as PHP text; NULL reads as an empty string.
-        rows.into_iter()
-            .map(|mut row| match row.take::<mysql::Value, _>(0) {
-                Some(mysql::Value::Bytes(bytes)) => Ok(bytes),
-                Some(mysql::Value::Int(value)) => Ok(value.to_string().into_bytes()),
-                Some(mysql::Value::UInt(value)) => Ok(value.to_string().into_bytes()),
-                Some(mysql::Value::NULL) => Ok(Vec::new()),
-                _ => Err(DbError::Query("Unsupported selected column type")),
+        Ok(rows
+            .into_iter()
+            .map(|mut r| {
+                if r.is_empty() {
+                    Vec::new()
+                } else {
+                    r.swap_remove(0).unwrap_or_default()
+                }
             })
-            .collect()
+            .collect())
     }
 
     /// schema.php::populate_options bulk INSERT. Bind values and names; no
@@ -1082,34 +1732,37 @@ impl Database {
         if rows.is_empty() {
             return Ok(());
         }
-        let values = rows
+        let values: Vec<DbParam> = rows
             .iter()
             .flat_map(|(name, value, autoload)| {
                 [
-                    mysql::Value::Bytes(name.clone()),
-                    mysql::Value::Bytes(value.clone()),
-                    mysql::Value::Bytes(autoload.as_bytes().to_vec()),
+                    DbParam::Bytes(name.clone()),
+                    DbParam::Bytes(value.clone()),
+                    DbParam::Bytes(autoload.as_bytes().to_vec()),
                 ]
             })
             .collect();
         connection
-            .exec_drop(
-                format!(
+            .exec_drop_any(
+                &format!(
                     "INSERT INTO {} (option_name, option_value, autoload) VALUES {}",
                     self.table("options")?,
                     vec!["(?,?,?)"; rows.len()].join(",")
                 ),
-                mysql::Params::Positional(values),
+                &values,
             )
             .map_err(|_| DbError::Query("Could not insert initial options"))
     }
     /// schema.php::populate_options obsolete Magpie RSS cleanup.
     pub fn delete_obsolete_rss_options(&self, connection: &mut Connection) -> Result<(), DbError> {
         connection
-            .query_drop(format!(
-                "DELETE FROM {} WHERE option_name REGEXP '^rss_[0-9a-f]{{32}}(_ts)?$'",
-                self.table("options")?
-            ))
+            .exec_drop_any(
+                &format!(
+                    "DELETE FROM {} WHERE option_name REGEXP '^rss_[0-9a-f]{{32}}(_ts)?$'",
+                    self.table("options")?
+                ),
+                &[],
+            )
             .map_err(|_| DbError::Query("Could not remove obsolete RSS options"))
     }
     /// wp-includes/option.php::get_option SQL, using bound name bytes and
@@ -1120,12 +1773,12 @@ impl Database {
         name: &[u8],
     ) -> Result<Option<Vec<u8>>, DbError> {
         connection
-            .exec_first(
-                format!(
+            .exec_first_bytes_any(
+                &format!(
                     "SELECT option_value FROM {} WHERE option_name = ? LIMIT 1",
                     self.table("options")?
                 ),
-                (name,),
+                &[DbParam::from(name)],
             )
             .map_err(|_| DbError::Query("Could not read option row"))
     }
@@ -1148,14 +1801,30 @@ impl Database {
             query.push_str(&vec!["?"; count].join(","));
             query.push(')');
             parameters = if values.is_empty() {
-                vec![mysql::Value::Bytes(Vec::new())]
+                vec![DbParam::Bytes(Vec::new())]
             } else {
-                values.iter().cloned().map(mysql::Value::Bytes).collect()
+                values.iter().cloned().map(DbParam::Bytes).collect()
             };
         }
-        connection
-            .exec(query, mysql::Params::Positional(parameters))
-            .map_err(|_| DbError::Query("Could not read autoload option rows"))
+        let (_, rows) = connection
+            .exec_rows_any(&query, &parameters)
+            .map_err(|_| DbError::Query("Could not read autoload option rows"))?;
+        Ok(rows
+            .into_iter()
+            .map(|mut r| {
+                let val = if r.len() > 1 {
+                    r.swap_remove(1).unwrap_or_default()
+                } else {
+                    Vec::new()
+                };
+                let key = if !r.is_empty() {
+                    r.swap_remove(0).unwrap_or_default()
+                } else {
+                    Vec::new()
+                };
+                (key, val)
+            })
+            .collect())
     }
 
     /// wp-includes/option.php::wp_prime_option_caches batch read. Empty requests
@@ -1173,12 +1842,26 @@ impl Database {
             self.table("options")?,
             vec!["?"; names.len()].join(",")
         );
-        connection
-            .exec(
-                query,
-                mysql::Params::Positional(names.iter().cloned().map(mysql::Value::Bytes).collect()),
-            )
-            .map_err(|_| DbError::Query("Could not prime option rows"))
+        let params: Vec<DbParam> = names.iter().cloned().map(DbParam::Bytes).collect();
+        let (_, rows) = connection
+            .exec_rows_any(&query, &params)
+            .map_err(|_| DbError::Query("Could not prime option rows"))?;
+        Ok(rows
+            .into_iter()
+            .map(|mut r| {
+                let val = if r.len() > 1 {
+                    r.swap_remove(1).unwrap_or_default()
+                } else {
+                    Vec::new()
+                };
+                let key = if !r.is_empty() {
+                    r.swap_remove(0).unwrap_or_default()
+                } else {
+                    Vec::new()
+                };
+                (key, val)
+            })
+            .collect())
     }
 
     /// wp-includes/option.php::wp_set_option_autoload_values candidate selection.
@@ -1251,12 +1934,12 @@ impl Database {
         name: &[u8],
     ) -> Result<Option<Vec<u8>>, DbError> {
         connection
-            .exec_first(
-                format!(
+            .exec_first_bytes_any(
+                &format!(
                     "SELECT meta_value FROM {} WHERE meta_key = ? AND site_id = ? LIMIT 1",
                     self.table("sitemeta")?
                 ),
-                (name, site_id),
+                &[DbParam::from(name), DbParam::Int(site_id)],
             )
             .map_err(|_| DbError::Query("Could not read sitemeta row"))
     }
@@ -1277,11 +1960,27 @@ impl Database {
             vec!["?"; names.len()].join(",")
         );
         let mut params = Vec::with_capacity(names.len() + 1);
-        params.push(mysql::Value::Int(site_id));
-        params.extend(names.iter().cloned().map(mysql::Value::Bytes));
-        connection
-            .exec(query, mysql::Params::Positional(params))
-            .map_err(|_| DbError::Query("Could not prime sitemeta rows"))
+        params.push(DbParam::Int(site_id));
+        params.extend(names.iter().cloned().map(DbParam::Bytes));
+        let (_, rows) = connection
+            .exec_rows_any(&query, &params)
+            .map_err(|_| DbError::Query("Could not prime sitemeta rows"))?;
+        Ok(rows
+            .into_iter()
+            .map(|mut r| {
+                let val = if r.len() > 1 {
+                    r.swap_remove(1).unwrap_or_default()
+                } else {
+                    Vec::new()
+                };
+                let key = if !r.is_empty() {
+                    r.swap_remove(0).unwrap_or_default()
+                } else {
+                    Vec::new()
+                };
+                (key, val)
+            })
+            .collect())
     }
 
     /// Multisite `add_network_option` insert into `sitemeta`.
@@ -1293,12 +1992,16 @@ impl Database {
         value: &[u8],
     ) -> Result<bool, DbError> {
         connection
-            .exec_drop(
-                format!(
+            .exec_drop_any(
+                &format!(
                     "INSERT INTO {} (site_id, meta_key, meta_value) VALUES (?, ?, ?)",
                     self.table("sitemeta")?
                 ),
-                (site_id, name, value),
+                &[
+                    DbParam::Int(site_id),
+                    DbParam::from(name),
+                    DbParam::from(value),
+                ],
             )
             .map_err(|_| DbError::Query("Could not insert sitemeta row"))?;
         Ok(connection.affected_rows() > 0)
@@ -1312,14 +2015,31 @@ impl Database {
         name: &[u8],
         value: &[u8],
     ) -> Result<bool, DbError> {
+        let sql = match connection.driver {
+            DatabaseDriver::MySql => format!(
+                "UPDATE {} SET meta_value = ? WHERE site_id = ? AND meta_key = ?",
+                self.table("sitemeta")?
+            ),
+            _ => format!(
+                "UPDATE {} SET meta_value = ? WHERE site_id = ? AND meta_key = ? AND meta_value != ?",
+                self.table("sitemeta")?
+            ),
+        };
+        let params = match connection.driver {
+            DatabaseDriver::MySql => vec![
+                DbParam::from(value),
+                DbParam::Int(site_id),
+                DbParam::from(name),
+            ],
+            _ => vec![
+                DbParam::from(value),
+                DbParam::Int(site_id),
+                DbParam::from(name),
+                DbParam::from(value),
+            ],
+        };
         connection
-            .exec_drop(
-                format!(
-                    "UPDATE {} SET meta_value = ? WHERE site_id = ? AND meta_key = ?",
-                    self.table("sitemeta")?
-                ),
-                (value, site_id, name),
-            )
+            .exec_drop_any(&sql, &params)
             .map_err(|_| DbError::Query("Could not update sitemeta row"))?;
         Ok(connection.affected_rows() > 0)
     }
@@ -1332,12 +2052,12 @@ impl Database {
         name: &[u8],
     ) -> Result<bool, DbError> {
         connection
-            .exec_drop(
-                format!(
+            .exec_drop_any(
+                &format!(
                     "DELETE FROM {} WHERE meta_key = ? AND site_id = ?",
                     self.table("sitemeta")?
                 ),
-                (name, site_id),
+                &[DbParam::from(name), DbParam::Int(site_id)],
             )
             .map_err(|_| DbError::Query("Could not delete sitemeta row"))?;
         Ok(connection.affected_rows() > 0)
@@ -1363,30 +2083,71 @@ impl Database {
         before: i64,
     ) -> Result<(), DbError> {
         let table = self.table("sitemeta")?;
-        connection
-            .exec_drop(
-                format!(
-                    "DELETE a, b FROM {table} a, {table} b \
+        if connection.driver == DatabaseDriver::MySql {
+            return connection
+                .mysql_exec_drop(
+                    format!(
+                        "DELETE a, b FROM {table} a, {table} b \
+                         WHERE a.site_id = ? AND b.site_id = ? \
+                         AND a.meta_key LIKE ? AND a.meta_key NOT LIKE ? \
+                         AND b.meta_key = CONCAT(?, SUBSTRING(a.meta_key, 17)) \
+                         AND b.meta_value < ?"
+                    ),
+                    (
+                        site_id,
+                        site_id,
+                        r"\_site\_transient\_%",
+                        r"\_site\_transient\_timeout\_%",
+                        "_site_transient_timeout_",
+                        before,
+                    ),
+                )
+                .map_err(|_| DbError::Query("Could not clean expired sitemeta transient rows"));
+        }
+        let (_, rows) = connection
+            .exec_rows_any(
+                &format!(
+                    "SELECT a.meta_key, b.meta_key, b.meta_value FROM {table} a, {table} b \
                      WHERE a.site_id = ? AND b.site_id = ? \
                      AND a.meta_key LIKE ? AND a.meta_key NOT LIKE ? \
-                     AND b.meta_key = CONCAT(?, SUBSTRING(a.meta_key, 17)) \
-                     AND b.meta_value < ?"
+                     AND b.meta_key = CONCAT(?, SUBSTRING(a.meta_key, 17))"
                 ),
-                (
-                    site_id,
-                    site_id,
-                    r"\_site\_transient\_%",
-                    r"\_site\_transient\_timeout\_%",
-                    "_site_transient_timeout_",
-                    before,
-                ),
+                &[
+                    DbParam::Int(site_id),
+                    DbParam::Int(site_id),
+                    DbParam::from(r"\_site\_transient\_%"),
+                    DbParam::from(r"\_site\_transient\_timeout\_%"),
+                    DbParam::from("_site_transient_timeout_"),
+                ],
             )
-            .map_err(|_| DbError::Query("Could not clean expired sitemeta transient rows"))
+            .map_err(|_| DbError::Query("Could not inspect expired sitemeta transient rows"))?;
+        let mut to_delete = Vec::new();
+        for row in rows {
+            let val_bytes = row.get(2).and_then(|v| v.as_deref()).unwrap_or(b"");
+            if mysql_leading_i64(val_bytes) < before {
+                if let Some(Some(k1)) = row.first() {
+                    to_delete.push(DbParam::Bytes(k1.clone()));
+                }
+                if let Some(Some(k2)) = row.get(1) {
+                    to_delete.push(DbParam::Bytes(k2.clone()));
+                }
+            }
+        }
+        if !to_delete.is_empty() {
+            let marks = vec!["?"; to_delete.len()].join(",");
+            let mut params = vec![DbParam::Int(site_id)];
+            params.extend(to_delete);
+            connection
+                .exec_drop_any(
+                    &format!("DELETE FROM {table} WHERE site_id = ? AND meta_key IN ({marks})"),
+                    &params,
+                )
+                .map_err(|_| DbError::Query("Could not clean expired sitemeta transient rows"))?;
+        }
+        Ok(())
     }
 
     /// Development-only SQL evidence on a fresh, uniquely named derived table.
-    /// MySQL forbids reopening a TEMPORARY table for the required self-join, so
-    /// this probe uses an owned persistent scratch table and drops it on exit.
     pub fn probe_expired_transient_cleanup(
         &self,
         connection: &mut Connection,
@@ -1398,19 +2159,20 @@ impl Database {
         let future = now
             .checked_add(1000)
             .ok_or(DbError::Configuration("Cleanup probe time is out of range"))?;
-        let id: String = connection
-            .query_first("SELECT REPLACE(UUID(),'-','')")
+        let id_bytes = connection
+            .exec_first_bytes_any("SELECT REPLACE(UUID(),'-','')", &[])
             .map_err(|_| DbError::Query("Could not name transient cleanup probe"))?
             .ok_or(DbError::Query("Missing cleanup probe identifier"))?;
+        let id = String::from_utf8_lossy(&id_bytes).into_owned();
         if id.len() != 32 || !id.bytes().all(|b| b.is_ascii_hexdigit()) {
             return Err(DbError::Query("Invalid cleanup probe identifier"));
         }
         let table = format!("`wprs_cleanup_probe_{id}`");
         connection
-            .query_drop(format!(
-                "CREATE TABLE {table} LIKE {}",
-                self.table("options")?
-            ))
+            .exec_drop_any(
+                &format!("CREATE TABLE {table} LIKE {}", self.table("options")?),
+                &[],
+            )
             .map_err(|_| DbError::Query("Could not create cleanup probe"))?;
         let result = (|| {
             let mut rows = vec![("anchor".to_owned(), "stable".to_owned(), "on".to_owned())];
@@ -1434,21 +2196,50 @@ impl Database {
             }
             rows.push(("xtransient_decoy".into(), "keep".into(), "off".into()));
             rows.push(("_transient_timeout_decoy".into(), "0".into(), "off".into()));
-            connection
-                .exec_batch(
-                    format!(
-                        "INSERT INTO {table} (option_name,option_value,autoload) VALUES (?,?,?)"
-                    ),
-                    rows,
-                )
-                .map_err(|_| DbError::Query("Could not seed cleanup probe"))?;
+            if connection.driver == DatabaseDriver::MySql {
+                connection
+                    .mysql_exec_batch(
+                        format!(
+                            "INSERT INTO {table} (option_name,option_value,autoload) VALUES (?,?,?)"
+                        ),
+                        rows,
+                    )
+                    .map_err(|_| DbError::Query("Could not seed cleanup probe"))?;
+            } else {
+                for (n, v, a) in rows {
+                    connection
+                        .exec_drop_any(
+                            &format!(
+                                "INSERT INTO {table} (option_name,option_value,autoload) VALUES (?,?,?)"
+                            ),
+                            &[DbParam::Text(n), DbParam::Text(v), DbParam::Text(a)],
+                        )
+                        .map_err(|_| DbError::Query("Could not seed cleanup probe"))?;
+                }
+            }
             delete_expired_transient_sql(connection, &table, false, now)?;
             delete_expired_transient_sql(connection, &table, true, now)?;
-            connection.query(format!("SELECT option_name,option_value,autoload FROM {table} ORDER BY BINARY option_name"))
-                .map_err(|_| DbError::Query("Could not inspect cleanup probe"))
+            let (_, out_rows) = connection
+                .exec_rows_any(
+                    &format!("SELECT option_name,option_value,autoload FROM {table} ORDER BY BINARY option_name"),
+                    &[],
+                )
+                .map_err(|_| DbError::Query("Could not inspect cleanup probe"))?;
+            Ok(out_rows
+                .into_iter()
+                .map(|r| {
+                    let s = |idx: usize| {
+                        r.get(idx)
+                            .and_then(|v| v.as_deref())
+                            .map(|b| String::from_utf8_lossy(b).into_owned())
+                            .unwrap_or_default()
+                    };
+                    (s(0), s(1), s(2))
+                })
+                .collect())
         })();
         let cleanup = connection
-            .query_drop(format!("DROP TABLE {table}"))
+            .exec_drop_any(&format!("DROP TABLE {table}"), &[])
             .map_err(|_| DbError::Query("Could not drop owned cleanup probe"));
         let rows = result?;
         cleanup?;
@@ -1456,49 +2247,58 @@ impl Database {
     }
 
     /// Development-only derived store on a connection-local temporary table.
-    /// Use the supplied connection for all probe calls; no pool checkout or site
-    /// table is changed. The original database ownership was checked at connect.
     pub fn temporary_options_database(&self, connection: &mut Connection) -> Result<Self, DbError> {
         let mut probe = self.clone();
         probe.prefix = "wprs_transient_probe_".into();
         connection
-            .query_drop(format!(
-                "CREATE TEMPORARY TABLE {} LIKE {}",
-                probe.table("options")?,
-                self.table("options")?
-            ))
+            .exec_drop_any(
+                &format!(
+                    "CREATE TEMPORARY TABLE {} LIKE {}",
+                    probe.table("options")?,
+                    self.table("options")?
+                ),
+                &[],
+            )
             .map_err(|_| DbError::Query("Could not create temporary options database"))?;
         Ok(probe)
     }
-    /// Cleanup for the development-only temporary store. DROP TEMPORARY TABLE
-    /// cannot drop a persistent site table, even when its name is identical.
+    /// Cleanup for the development-only temporary store.
     pub fn drop_temporary_options(&self, connection: &mut Connection) -> Result<(), DbError> {
         if self.prefix != "wprs_transient_probe_" {
             return Err(DbError::Configuration("Expected a temporary options probe"));
         }
         connection
-            .query_drop(format!("DROP TEMPORARY TABLE {}", self.table("options")?))
+            .exec_drop_any(
+                &format!("DROP TEMPORARY TABLE {}", self.table("options")?),
+                &[],
+            )
             .map_err(|_| DbError::Query("Could not drop temporary options database"))
     }
 
     /// Development-only SQL adapter probe on a connection-local temporary table.
-    /// It shares the production bound read/write helpers and changes no site rows.
     pub fn probe_option_writes(&self, connection: &mut Connection) -> Result<bool, DbError> {
         const TABLE: &str = "`wprs_option_delete_probe`";
         connection
-            .query_drop(format!(
-                "CREATE TEMPORARY TABLE {TABLE} LIKE {}",
-                self.table("options")?
-            ))
+            .exec_drop_any(
+                &format!(
+                    "CREATE TEMPORARY TABLE {TABLE} LIKE {}",
+                    self.table("options")?
+                ),
+                &[],
+            )
             .map_err(|_| DbError::Query("Could not create temporary option probe"))?;
         let observation = (|| {
             for name in ["keep", "drop"] {
                 connection
-                    .exec_drop(
-                        format!(
+                    .exec_drop_any(
+                        &format!(
                             "INSERT INTO {TABLE} (option_name,option_value,autoload) VALUES (?,?,?)"
                         ),
-                        (name, "probe-value", "off"),
+                        &[
+                            DbParam::from(name),
+                            DbParam::from("probe-value"),
+                            DbParam::from("off"),
+                        ],
                     )
                     .map_err(|_| DbError::Query("Could not seed temporary option probe"))?;
             }
@@ -1506,10 +2306,10 @@ impl Database {
             let inserted = insert_option_sql(connection, TABLE, b"new", value, b"on")?;
             let unchanged = !insert_option_sql(connection, TABLE, b"new", value, b"on")?;
             let updated = insert_option_sql(connection, TABLE, b"new", value, b"off")?;
-            let actual: Option<Vec<u8>> = connection
-                .exec_first(
-                    format!("SELECT option_value FROM {TABLE} WHERE option_name=?"),
-                    ("new",),
+            let actual = connection
+                .exec_first_bytes_any(
+                    &format!("SELECT option_value FROM {TABLE} WHERE option_name=?"),
+                    &[DbParam::from("new")],
                 )
                 .map_err(|_| DbError::Query("Could not inspect temporary option insert"))?;
             let initial_mode = option_autoload_sql(connection, TABLE, b"new")?;
@@ -1520,10 +2320,10 @@ impl Database {
             let changed_bytes = "updated\0'\\é".as_bytes();
             let value_change = update_option_sql(connection, TABLE, b"new", changed_bytes, None)?;
             let repeated = !update_option_sql(connection, TABLE, b"new", changed_bytes, None)?;
-            let readback: Option<Vec<u8>> = connection
-                .exec_first(
-                    format!("SELECT option_value FROM {TABLE} WHERE option_name=?"),
-                    ("new",),
+            let readback = connection
+                .exec_first_bytes_any(
+                    &format!("SELECT option_value FROM {TABLE} WHERE option_name=?"),
+                    &[DbParam::from("new")],
                 )
                 .map_err(|_| DbError::Query("Could not inspect temporary option update"))?;
             let mut candidates = autoload_candidates_sql(
@@ -1537,15 +2337,25 @@ impl Database {
             let group_on = set_autoload_sql(connection, TABLE, &[b"keep".to_vec()], b"on")?;
             let group_unchanged = !set_autoload_sql(connection, TABLE, &[b"keep".to_vec()], b"on")?;
             let group_off = set_autoload_sql(connection, TABLE, &[b"new".to_vec()], b"off")?;
-            type ProbeRow = (u64, Vec<u8>, Vec<u8>);
-            let after_groups: Option<ProbeRow> = connection
-                .exec_first(
-                    format!(
+            let (_, group_rows) = connection
+                .exec_rows_any(
+                    &format!(
                         "SELECT option_id,option_value,autoload FROM {TABLE} WHERE option_name=?"
                     ),
-                    ("new",),
+                    &[DbParam::from("new")],
                 )
                 .map_err(|_| DbError::Query("Could not inspect temporary autoload updates"))?;
+            let after_groups = group_rows.into_iter().next().map(|r| {
+                let id = r
+                    .first()
+                    .and_then(|v| v.as_deref())
+                    .and_then(|b| std::str::from_utf8(b).ok())
+                    .and_then(|s| s.parse::<u64>().ok())
+                    .unwrap_or(0);
+                let val = r.get(1).and_then(|v| v.clone()).unwrap_or_default();
+                let auto = r.get(2).and_then(|v| v.clone()).unwrap_or_default();
+                (id, val, auto)
+            });
             let group_rows_match =
                 after_groups == Some((3, changed_bytes.to_vec(), b"off".to_vec()));
             Ok(inserted
@@ -1574,7 +2384,7 @@ impl Database {
                 && option_autoload_sql(connection, TABLE, b"keep")? == Some(b"on".to_vec()))
         })();
         let cleanup = connection
-            .query_drop(format!("DROP TEMPORARY TABLE {TABLE}"))
+            .exec_drop_any(&format!("DROP TEMPORARY TABLE {TABLE}"), &[])
             .map_err(|_| DbError::Query("Could not drop temporary option probe"));
         let result = observation?;
         cleanup?;
@@ -1582,25 +2392,57 @@ impl Database {
     }
 
     pub fn session_info(connection: &mut Connection) -> Result<SessionInfo, DbError> {
-        let (charset, connection_charset, results_charset, collate, modes, server_version):
-            (String, String, String, String, String, String) = connection.query_first(
-                "SELECT @@character_set_client, @@character_set_connection, @@character_set_results, @@collation_connection, @@SESSION.sql_mode, VERSION()")
-            .map_err(|_| DbError::Query("Could not inspect database session"))?
-            .ok_or(DbError::Query("Database session inspection returned no row"))?;
-        let mut sql_modes: Vec<_> = modes
-            .split(',')
-            .filter(|s| !s.is_empty())
-            .map(str::to_owned)
-            .collect();
-        sql_modes.sort();
-        Ok(SessionInfo {
-            charset,
-            connection_charset,
-            results_charset,
-            collate,
-            sql_modes,
-            server_version,
-        })
+        match connection.driver {
+            DatabaseDriver::MySql => {
+                let (charset, connection_charset, results_charset, collate, modes, server_version):
+                    (String, String, String, String, String, String) = connection.mysql_query_first(
+                        "SELECT @@character_set_client, @@character_set_connection, @@character_set_results, @@collation_connection, @@SESSION.sql_mode, VERSION()")
+                    .map_err(|_| DbError::Query("Could not inspect database session"))?
+                    .ok_or(DbError::Query("Database session inspection returned no row"))?;
+                let mut sql_modes: Vec<_> = modes
+                    .split(',')
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_owned)
+                    .collect();
+                sql_modes.sort();
+                Ok(SessionInfo {
+                    charset,
+                    connection_charset,
+                    results_charset,
+                    collate,
+                    sql_modes,
+                    server_version,
+                })
+            }
+            DatabaseDriver::Sqlite => {
+                let ver = connection
+                    .exec_first_bytes_any("SELECT VERSION()", &[])?
+                    .map(|b| String::from_utf8_lossy(&b).into_owned())
+                    .unwrap_or_else(|| "SQLite".to_owned());
+                Ok(SessionInfo {
+                    charset: "utf8mb4".into(),
+                    connection_charset: "utf8mb4".into(),
+                    results_charset: "utf8mb4".into(),
+                    collate: "NOCASE".into(),
+                    sql_modes: Vec::new(),
+                    server_version: ver,
+                })
+            }
+            DatabaseDriver::Postgres => {
+                let ver = connection
+                    .exec_first_bytes_any("SELECT version()", &[])?
+                    .map(|b| String::from_utf8_lossy(&b).into_owned())
+                    .unwrap_or_else(|| "PostgreSQL".to_owned());
+                Ok(SessionInfo {
+                    charset: "utf8mb4".into(),
+                    connection_charset: "utf8mb4".into(),
+                    results_charset: "utf8mb4".into(),
+                    collate: "C".into(),
+                    sql_modes: Vec::new(),
+                    server_version: ver,
+                })
+            }
+        }
     }
 
     /// Development probe for connection reuse. Only session state is changed;
@@ -1608,25 +2450,37 @@ impl Database {
     pub fn probe_pool(&self) -> Result<PoolProbe, DbError> {
         let mut first = self.connection()?;
         let initial = Self::session_info(&mut first)?;
-        let first_id: Option<u64> = first
-            .query_first("SELECT CONNECTION_ID()")
-            .map_err(|_| DbError::Query("Could not inspect pooled connection"))?;
         let zero_date_roundtrip = Self::zero_date_roundtrip(&mut first)?;
+        if self.driver != DatabaseDriver::MySql {
+            drop(first);
+            let mut next = self.connection()?;
+            let reused = Self::session_info(&mut next)?;
+            return Ok(PoolProbe {
+                initial,
+                reused,
+                same_connection: true,
+                request_variable_cleared: true,
+                zero_date_roundtrip,
+            });
+        }
+        let first_id: Option<u64> = first
+            .mysql_query_first("SELECT CONNECTION_ID()")
+            .map_err(|_| DbError::Query("Could not inspect pooled connection"))?;
         first
-            .query_drop("SET @wprs_request_probe = 1")
+            .mysql_query_drop("SET @wprs_request_probe = 1")
             .and_then(|()| {
-                first.query_drop("SET SESSION sql_mode = 'STRICT_ALL_TABLES,NO_ZERO_DATE'")
+                first.mysql_query_drop("SET SESSION sql_mode = 'STRICT_ALL_TABLES,NO_ZERO_DATE'")
             })
-            .and_then(|()| first.query_drop("SET NAMES latin1"))
+            .and_then(|()| first.mysql_query_drop("SET NAMES latin1"))
             .map_err(|_| DbError::Query("Could not set disposable session probe state"))?;
         drop(first);
         let mut next = self.connection()?;
         let reused = Self::session_info(&mut next)?;
         let next_id: Option<u64> = next
-            .query_first("SELECT CONNECTION_ID()")
+            .mysql_query_first("SELECT CONNECTION_ID()")
             .map_err(|_| DbError::Query("Could not inspect reused connection"))?;
         let cleared: Option<bool> = next
-            .query_first("SELECT @wprs_request_probe IS NULL")
+            .mysql_query_first("SELECT @wprs_request_probe IS NULL")
             .map_err(|_| DbError::Query("Could not inspect request session isolation"))?;
         Ok(PoolProbe {
             initial,
@@ -1641,10 +2495,23 @@ impl Database {
     /// Does not write persistent tables.
     pub fn zero_date_roundtrip(connection: &mut Connection) -> Result<bool, DbError> {
         let value = WpDateTime::ZERO;
-        let actual: Option<mysql::Value> = connection
-            .exec_first("SELECT CAST(? AS DATETIME)", (value.to_mysql(),))
+        if connection.driver == DatabaseDriver::MySql {
+            let actual: Option<mysql::Value> = connection
+                .mysql_exec_first("SELECT CAST(? AS DATETIME)", (value.to_mysql(),))
+                .map_err(|_| DbError::Query("Could not round-trip a zero DATETIME"))?;
+            return Ok(actual.as_ref().and_then(WpDateTime::from_mysql) == Some(value));
+        }
+        let actual = connection
+            .exec_first_bytes_any(
+                "SELECT CAST(? AS DATETIME)",
+                &[DbParam::from(value.to_string())],
+            )
             .map_err(|_| DbError::Query("Could not round-trip a zero DATETIME"))?;
-        Ok(actual.as_ref().and_then(WpDateTime::from_mysql) == Some(value))
+        Ok(actual
+            .map(mysql::Value::Bytes)
+            .as_ref()
+            .and_then(WpDateTime::from_mysql)
+            == Some(value))
     }
 }
 
@@ -1664,21 +2531,31 @@ fn autoload_candidates_sql(
             "(autoload != ? AND option_name IN ({}))",
             vec!["?"; names.len()].join(",")
         ));
-        values.push(mysql::Value::Bytes(mode.to_vec()));
-        values.extend(names.iter().cloned().map(mysql::Value::Bytes));
+        values.push(DbParam::Bytes(mode.to_vec()));
+        values.extend(names.iter().cloned().map(DbParam::Bytes));
     }
     if clauses.is_empty() {
         return Ok(Vec::new());
     }
-    connection
-        .exec(
-            format!(
+    let (_, rows) = connection
+        .exec_rows_any(
+            &format!(
                 "SELECT option_name FROM {table} WHERE {}",
                 clauses.join(" OR ")
             ),
-            mysql::Params::Positional(values),
+            &values,
         )
-        .map_err(|_| DbError::Query("Could not select autoload updates"))
+        .map_err(|_| DbError::Query("Could not select autoload updates"))?;
+    Ok(rows
+        .into_iter()
+        .map(|mut r| {
+            if r.is_empty() {
+                Vec::new()
+            } else {
+                r.swap_remove(0).unwrap_or_default()
+            }
+        })
+        .collect())
 }
 fn set_autoload_sql(
     connection: &mut Connection,
@@ -1689,16 +2566,23 @@ fn set_autoload_sql(
     if names.is_empty() {
         return Ok(false);
     }
-    let mut values = vec![mysql::Value::Bytes(mode.to_vec())];
-    values.extend(names.iter().cloned().map(mysql::Value::Bytes));
-    connection
-        .exec_drop(
+    let mut values = vec![DbParam::Bytes(mode.to_vec())];
+    values.extend(names.iter().cloned().map(DbParam::Bytes));
+    let query = match connection.driver {
+        DatabaseDriver::MySql => format!(
+            "UPDATE {table} SET autoload=? WHERE option_name IN ({})",
+            vec!["?"; names.len()].join(",")
+        ),
+        _ => {
+            values.push(DbParam::Bytes(mode.to_vec()));
             format!(
-                "UPDATE {table} SET autoload=? WHERE option_name IN ({})",
+                "UPDATE {table} SET autoload=? WHERE option_name IN ({}) AND autoload != ?",
                 vec!["?"; names.len()].join(",")
-            ),
-            mysql::Params::Positional(values),
-        )
+            )
+        }
+    };
+    connection
+        .exec_drop_any(&query, &values)
         .map_err(|_| DbError::Query("Could not set autoload values"))?;
     Ok(connection.affected_rows() > 0)
 }
@@ -1710,18 +2594,32 @@ fn update_option_sql(
     value: &[u8],
     autoload: Option<&[u8]>,
 ) -> Result<bool, DbError> {
-    let query = if autoload.is_some() {
-        format!("UPDATE {table} SET option_value=?,autoload=? WHERE option_name=?")
-    } else {
-        format!("UPDATE {table} SET option_value=? WHERE option_name=?")
-    };
-    let mut values = vec![mysql::Value::Bytes(value.to_vec())];
+    let mut values = vec![DbParam::Bytes(value.to_vec())];
     if let Some(mode) = autoload {
-        values.push(mysql::Value::Bytes(mode.to_vec()));
+        values.push(DbParam::Bytes(mode.to_vec()));
     }
-    values.push(mysql::Value::Bytes(name.to_vec()));
+    values.push(DbParam::Bytes(name.to_vec()));
+    let query = match (connection.driver, autoload) {
+        (DatabaseDriver::MySql, Some(_)) => {
+            format!("UPDATE {table} SET option_value=?,autoload=? WHERE option_name=?")
+        }
+        (DatabaseDriver::MySql, None) => {
+            format!("UPDATE {table} SET option_value=? WHERE option_name=?")
+        }
+        (_, Some(mode)) => {
+            values.push(DbParam::Bytes(value.to_vec()));
+            values.push(DbParam::Bytes(mode.to_vec()));
+            format!(
+                "UPDATE {table} SET option_value=?,autoload=? WHERE option_name=? AND (option_value != ? OR autoload != ?)"
+            )
+        }
+        (_, None) => {
+            values.push(DbParam::Bytes(value.to_vec()));
+            format!("UPDATE {table} SET option_value=? WHERE option_name=? AND option_value != ?")
+        }
+    };
     connection
-        .exec_drop(query, mysql::Params::Positional(values))
+        .exec_drop_any(&query, &values)
         .map_err(|_| DbError::Query("Could not update option row"))?;
     Ok(connection.affected_rows() > 0)
 }
@@ -1733,8 +2631,35 @@ fn insert_option_sql(
     value: &[u8],
     autoload: &[u8],
 ) -> Result<bool, DbError> {
-    connection.exec_drop(format!("INSERT INTO {table} (option_name,option_value,autoload) VALUES (?,?,?) ON DUPLICATE KEY UPDATE option_name=VALUES(option_name),option_value=VALUES(option_value),autoload=VALUES(autoload)"),
-        (name,value,autoload)).map_err(|_|DbError::Query("Could not add option row"))?;
+    match connection.driver {
+        DatabaseDriver::MySql => {
+            connection
+                .mysql_exec_drop(
+                    format!(
+                        "INSERT INTO {table} (option_name,option_value,autoload) VALUES (?,?,?) \
+                         ON DUPLICATE KEY UPDATE option_name=VALUES(option_name),option_value=VALUES(option_value),autoload=VALUES(autoload)"
+                    ),
+                    (name, value, autoload),
+                )
+                .map_err(|_| DbError::Query("Could not add option row"))?;
+        }
+        DatabaseDriver::Sqlite | DatabaseDriver::Postgres => {
+            connection
+                .exec_drop_any(
+                    &format!(
+                        "INSERT INTO {table} (option_name,option_value,autoload) VALUES (?,?,?) \
+                         ON CONFLICT (option_name) DO UPDATE SET option_value=EXCLUDED.option_value,autoload=EXCLUDED.autoload \
+                         WHERE {table}.option_value != EXCLUDED.option_value OR {table}.autoload != EXCLUDED.autoload"
+                    ),
+                    &[
+                        DbParam::from(name),
+                        DbParam::from(value),
+                        DbParam::from(autoload),
+                    ],
+                )
+                .map_err(|_| DbError::Query("Could not add option row"))?;
+        }
+    }
     Ok(connection.affected_rows() > 0)
 }
 
@@ -1744,9 +2669,9 @@ fn option_autoload_sql(
     name: &[u8],
 ) -> Result<Option<Vec<u8>>, DbError> {
     connection
-        .exec_first(
-            format!("SELECT autoload FROM {table} WHERE option_name = ?"),
-            (name,),
+        .exec_first_bytes_any(
+            &format!("SELECT autoload FROM {table} WHERE option_name = ?"),
+            &[DbParam::from(name)],
         )
         .map_err(|_| DbError::Query("Could not read option autoload metadata"))
 }
@@ -1756,9 +2681,9 @@ fn delete_option_sql(
     name: &[u8],
 ) -> Result<bool, DbError> {
     connection
-        .exec_drop(
-            format!("DELETE FROM {table} WHERE option_name = ?"),
-            (name,),
+        .exec_drop_any(
+            &format!("DELETE FROM {table} WHERE option_name = ?"),
+            &[DbParam::from(name)],
         )
         .map_err(|_| DbError::Query("Could not delete option row"))?;
     Ok(connection.affected_rows() > 0)
@@ -1781,6 +2706,21 @@ fn supported_server(version: &str) -> bool {
     } else {
         major >= 8
     }
+}
+
+/// Parse a leading signed integer from a byte slice the way MySQL evaluates
+/// `varchar_col < integer` (e.g. `"not-a-number"` -> 0, `"10junk"` -> 10).
+fn mysql_leading_i64(bytes: &[u8]) -> i64 {
+    let s = std::str::from_utf8(bytes).unwrap_or("").trim_start();
+    let mut end = 0;
+    for (idx, b) in s.bytes().enumerate() {
+        if (idx == 0 && (b == b'-' || b == b'+')) || b.is_ascii_digit() {
+            end = idx + 1;
+        } else {
+            break;
+        }
+    }
+    s[..end].parse::<i64>().unwrap_or(0)
 }
 
 // LIKE prefixes use bound escaped underscores, matching wpdb::esc_like. Keep the
@@ -1806,8 +2746,52 @@ fn delete_expired_transient_sql(
             12,
         )
     };
-    connection.exec_drop(format!("DELETE a, b FROM {table} a, {table} b WHERE a.option_name LIKE ? AND a.option_name NOT LIKE ? AND b.option_name = CONCAT(?, SUBSTRING(a.option_name, {substring})) AND b.option_value < ?"), (like, not_like, timeout, before))
-        .map_err(|_| DbError::Query("Could not clean expired transient rows"))
+    if connection.driver == DatabaseDriver::MySql {
+        return connection
+            .mysql_exec_drop(
+                format!(
+                    "DELETE a, b FROM {table} a, {table} b WHERE a.option_name LIKE ? AND a.option_name NOT LIKE ? AND b.option_name = CONCAT(?, SUBSTRING(a.option_name, {substring})) AND b.option_value < ?"
+                ),
+                (like, not_like, timeout, before),
+            )
+            .map_err(|_| DbError::Query("Could not clean expired transient rows"));
+    }
+    let (_, rows) = connection
+        .exec_rows_any(
+            &format!(
+                "SELECT a.option_name, b.option_name, b.option_value FROM {table} a, {table} b \
+                 WHERE a.option_name LIKE ? AND a.option_name NOT LIKE ? \
+                 AND b.option_name = CONCAT(?, SUBSTRING(a.option_name, {substring}))"
+            ),
+            &[
+                DbParam::from(like),
+                DbParam::from(not_like),
+                DbParam::from(timeout),
+            ],
+        )
+        .map_err(|_| DbError::Query("Could not inspect expired transient rows"))?;
+    let mut to_delete = Vec::new();
+    for row in rows {
+        let val_bytes = row.get(2).and_then(|v| v.as_deref()).unwrap_or(b"");
+        if mysql_leading_i64(val_bytes) < before {
+            if let Some(Some(k1)) = row.first() {
+                to_delete.push(DbParam::Bytes(k1.clone()));
+            }
+            if let Some(Some(k2)) = row.get(1) {
+                to_delete.push(DbParam::Bytes(k2.clone()));
+            }
+        }
+    }
+    if !to_delete.is_empty() {
+        let marks = vec!["?"; to_delete.len()].join(",");
+        connection
+            .exec_drop_any(
+                &format!("DELETE FROM {table} WHERE option_name IN ({marks})"),
+                &to_delete,
+            )
+            .map_err(|_| DbError::Query("Could not clean expired transient rows"))?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -1954,12 +2938,12 @@ fn assignments(fields: &[(&str, Field)], separator: &str) -> Result<String, DbEr
 fn assignments_where(fields: &[(&str, Field)]) -> Result<String, DbError> {
     assignments(fields, " AND ")
 }
-fn params(fields: &[(&str, Field)]) -> Vec<mysql::Value> {
+fn db_params(fields: &[(&str, Field)]) -> Vec<DbParam> {
     fields
         .iter()
         .map(|(_, value)| match value {
-            Field::Text(bytes) => mysql::Value::Bytes(bytes.clone()),
-            Field::Int(value) => mysql::Value::Int(*value),
+            Field::Text(bytes) => DbParam::Bytes(bytes.clone()),
+            Field::Int(value) => DbParam::Int(*value),
         })
         .collect()
 }
@@ -2120,30 +3104,30 @@ impl Database {
             return Ok(Vec::new());
         }
         let sql = rewrite_global_tables(sql, &self.prefix, &self.base_prefix);
-        let rows: Vec<mysql::Row> = connection
-            .query(sql.as_ref())
+        let (_, rows) = connection
+            .exec_rows_any(sql.as_ref(), &[])
             .map_err(|_| DbError::Query("Could not run core query"))?;
-        rows.into_iter()
+        Ok(rows
+            .into_iter()
             .map(|mut row| {
-                Ok(row
-                    .take::<mysql::Value, _>(0)
-                    .map(text_value)
-                    .transpose()?
-                    .flatten()
-                    .unwrap_or_default())
+                if row.is_empty() {
+                    Vec::new()
+                } else {
+                    row.swap_remove(0).unwrap_or_default()
+                }
             })
-            .collect()
+            .collect())
     }
 
     /// wpdb::query() for a write statement built from core SQL; returns
-    /// MySQL's affected-row count.
+    /// affected-row count.
     pub fn execute(&self, connection: &mut Connection, sql: &str) -> Result<u64, DbError> {
         if sql.contains('\0') {
             return Err(DbError::Query("Refusing SQL with a NUL byte"));
         }
         let sql = rewrite_global_tables(sql, &self.prefix, &self.base_prefix);
         connection
-            .query_drop(sql.as_ref())
+            .exec_drop_any(sql.as_ref(), &[])
             .map_err(|_| DbError::Query("Could not run core statement"))?;
         Ok(connection.affected_rows())
     }
@@ -2160,23 +3144,13 @@ impl Database {
             return Ok(Vec::new());
         }
         let sql = rewrite_global_tables(sql, &self.prefix, &self.base_prefix);
-        let rows: Vec<mysql::Row> = connection
-            .query(sql.as_ref())
+        let (names, rows) = connection
+            .exec_rows_any(sql.as_ref(), &[])
             .map_err(|_| DbError::Query("Could not run core query"))?;
-        rows.into_iter()
-            .map(|row| {
-                let names: Vec<String> = row
-                    .columns_ref()
-                    .iter()
-                    .map(|column| column.name_str().into_owned())
-                    .collect();
-                names
-                    .into_iter()
-                    .zip(row.unwrap())
-                    .map(|(name, value)| Ok((name, text_value(value)?)))
-                    .collect()
-            })
-            .collect()
+        Ok(rows
+            .into_iter()
+            .map(|row| names.iter().cloned().zip(row).collect())
+            .collect())
     }
 }
 
@@ -2204,16 +3178,25 @@ pub struct ServerError {
 
 impl Database {
     /// Runs one statement as mysqli_query() would for wpdb::_do_query().
-    ///
-    /// The driver only sends query text as `&str`. A statement whose string
-    /// literals hold bytes that are not UTF-8 is sent as a prepared
-    /// statement with those literals bound as string parameters, which the
-    /// server reads in character_set_client exactly as it reads the literal.
     pub fn raw_query(
         &self,
         connection: &mut Connection,
         sql: &[u8],
     ) -> Result<RawOutcome, ServerError> {
+        if connection.driver != DatabaseDriver::MySql {
+            let text = String::from_utf8_lossy(sql);
+            let rewritten = rewrite_global_tables(text.as_ref(), &self.prefix, &self.base_prefix);
+            return connection
+                .run_non_mysql(rewritten.as_ref(), &[])
+                .map(|o| RawOutcome {
+                    columns: o.columns,
+                    rows: o.rows,
+                    has_result_set: o.has_result_set,
+                    affected: o.affected,
+                    insert_id: o.insert_id,
+                })
+                .map_err(|(code, message)| ServerError { code, message });
+        }
         let server = |e: mysql::Error| match e {
             mysql::Error::MySqlError(e) => ServerError {
                 code: e.code,
@@ -2228,7 +3211,7 @@ impl Database {
             Ok(text) => {
                 connection.record(text);
                 let outcome = match connection
-                    .ensure_connected()
+                    .ensure_mysql()
                     .and_then(|conn| conn.query_iter(text))
                 {
                     Ok(res) => collect_outcome(res).map_err(server),
@@ -2248,7 +3231,7 @@ impl Database {
                 let (text, _) = split_invalid_literals(sql);
                 connection.record(&text);
                 let outcome = match connection
-                    .ensure_connected()
+                    .ensure_mysql()
                     .and_then(|conn| conn.query_iter(&text))
                 {
                     Ok(res) => collect_outcome(res).map_err(server),

@@ -261,13 +261,67 @@ The container runs as the unprivileged `wprs` user (UID 1000), exposes port `808
 3. Add a **Cache Rule** to cache static assets at the edge (`/wp-includes/*`, `/wp-content/themes/*`, `/wp-content/plugins/*`, `/wp-content/uploads/*`) while bypassing edge HTML caching whenever the request path starts with `/wp-admin`, `/wp-login.php`, `/wp-json`, or carries a `wordpress_logged_in_` or `comment_author_` cookie.
 4. Keep `FORCE_SSL_ADMIN = true` and `WP_HOME` / `WP_SITEURL` set to `https://yourdomain.com` in `wprs.toml`.
 
-### Deploying to Cloudflare Containers (or Any OCI Container Host)
+### Deploying to Cloudflare Containers + R2 + Neon Postgres
 
-[deploy/Dockerfile](../deploy/Dockerfile) builds a self-contained Debian slim runtime image (~65 MiB + static assets) listening on `0.0.0.0:8080` with `GET /__wprs/health`:
+The root [Dockerfile](../Dockerfile) builds a self-contained Debian slim runtime image listening on `0.0.0.0:${PORT:-8080}` with `GET /__wprs/health`. When no `wprs.toml` is mounted, [deploy/entrypoint.sh](../deploy/entrypoint.sh) automatically generates one from environment variables (`DATABASE_URL`, `R2_*` / `S3_*` / `BLOB_READ_WRITE_TOKEN`, and `WPRS_SECRET_SEED`).
 
-- Supply `wprs.toml` via secret volume mount or startup script pointing `[database]` at a managed MySQL 8.0 endpoint (e.g., PlanetScale / Cloud SQL / RDS / Aiven with TLS).
-- Mount persistent storage for `/srv/wprs/wp-content/uploads` (or sync media to object storage).
-- Set `[cache] shared = true` and `page_cache = true` for single-writer replicas; if running multiple concurrent write replicas behind a load balancer, set `shared = false` and `page_cache = false` (or purge via your edge CDN) so replicas never serve stale writes to each other.
+A ready-to-deploy Cloudflare Containers project lives in [deploy/cloudflare/](../deploy/cloudflare/) (`package.json`, `wrangler.jsonc`, and `src/index.ts`):
+
+```bash
+cd deploy/cloudflare
+npm install
+npx wrangler secret put DATABASE_URL          # Neon / Supabase / managed Postgres URL
+npx wrangler secret put R2_ACCESS_KEY_ID
+npx wrangler secret put R2_SECRET_ACCESS_KEY
+npx wrangler secret put WPRS_SECRET_SEED      # `openssl rand -hex 32` so login cookies persist across restarts
+# Set R2_BUCKET, R2_ENDPOINT, and R2_PUBLIC_URL as vars or secrets
+npm run deploy
+```
+
+On first visit to an empty database, `wprs` serves WordPress's standard web installer at `/wp-admin/install.php`. To skip the browser installer, also set `WPRS_SITE_URL`, `WPRS_ADMIN_EMAIL`, and `WPRS_ADMIN_PASSWORD` (and optional `WPRS_SITE_TITLE` / `WPRS_ADMIN_USER`) so `entrypoint.sh` runs `wprs install` automatically on first boot.
+
+### Deploying to Vercel (Container Runtime + Neon Postgres + Vercel Blob)
+
+The repository includes a root [Dockerfile](../Dockerfile), [.dockerignore](../.dockerignore), and [vercel.json](../vercel.json) (`{ "framework": "container" }`) ready for Vercel's Container Runtime on Fluid Compute:
+
+1. Import the repository in Vercel (or run `vercel deploy`).
+2. In the Vercel **Storage** tab, attach **Neon Postgres** (sets `DATABASE_URL` / `POSTGRES_URL`) and **Vercel Blob** (sets `BLOB_READ_WRITE_TOKEN`).
+3. Add `WPRS_SECRET_SEED` (`openssl rand -hex 32`) in Project Environment Variables so login cookies survive container restarts.
+4. Deploy. Open your Vercel URL to finish setup at `/wp-admin/install.php`, or set `WPRS_ADMIN_EMAIL` and `WPRS_ADMIN_PASSWORD` (the site URL is inferred automatically from `VERCEL_PROJECT_PRODUCTION_URL`) for zero-click first-boot install.
+
+When `VERCEL=1` is detected, [deploy/entrypoint.sh](../deploy/entrypoint.sh) automatically selects `driver = "vercel_blob"` for uploads, enables `FORCE_SSL_ADMIN = true`, and disables process-local caching by default so multiple Fluid Compute replicas never serve stale writes to each other (override with `WPRS_CACHE_SHARED=true` / `WPRS_PAGE_CACHE=true` if desired).
+
+### Database Backends (MySQL, SQLite, PostgreSQL / Neon)
+
+`wprs` supports three database engines out of the box through `[database]` in `wprs.toml` (or `DATABASE_URL` / `POSTGRES_URL` / `WPRS_DATABASE_URL`):
+
+- **MySQL 8.0+ / MariaDB 10.6+** (default): see [deploy/wprs.toml.prod.example](../deploy/wprs.toml.prod.example).
+- **SQLite (single-file, zero external DB server)**: see [deploy/wprs.toml.sqlite.example](../deploy/wprs.toml.sqlite.example). Set `driver = "sqlite"` and `path = "wp-content/site.sqlite"`. Ideal for local development, small single-node sites, or embedded deploys.
+- **PostgreSQL 14+ (Neon, Vercel Postgres, Supabase, RDS)**: see [deploy/wprs.toml.postgres.example](../deploy/wprs.toml.postgres.example). TLS (`rustls` + `webpki-roots`) is built in and enabled automatically for `sslmode=require` and managed hosts like `*.neon.tech` and `*.supabase.co`.
+
+```toml
+[database]
+driver = "postgres"
+url = "postgresql://neondb_owner:PASSWORD@ep-xxx.us-east-2.aws.neon.tech/neondb?sslmode=require"
+prefix = "wp_"
+```
+
+### Remote Uploads Storage (S3, Cloudflare R2, Vercel Blob)
+
+For stateless container deployments, configure `[storage]` so uploaded media and generated thumbnails mirror automatically to object storage, and `/wp-content/uploads/*` redirects to your public CDN URL (or proxies directly from private buckets):
+
+```toml
+[storage]
+driver = "s3"                                              # "local", "s3", or "vercel_blob"
+bucket = "my-wp-uploads"
+region = "auto"                                            # "auto" for R2, or AWS region
+endpoint = "https://<account-id>.r2.cloudflarestorage.com" # omit for AWS S3
+public_url = "https://media.example.com"                   # optional CDN / R2 custom domain
+```
+
+Credentials can be passed via environment variables (`R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, or `BLOB_READ_WRITE_TOKEN` for `driver = "vercel_blob"`).
+
+> **Multi-replica note:** Set `[cache] shared = true` and `page_cache = true` for single-writer replicas; if running multiple concurrent write replicas behind a load balancer, set `shared = false` and `page_cache = false` (or purge via your edge CDN) so replicas never serve stale writes to each other.
 
 ---
 

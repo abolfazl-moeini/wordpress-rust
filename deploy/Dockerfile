@@ -11,6 +11,7 @@ COPY Cargo.toml Cargo.lock ./
 COPY crates ./crates
 COPY wp-content ./wp-content
 COPY assets ./assets
+COPY deploy/entrypoint.sh ./deploy/entrypoint.sh
 
 # Production release binary.
 ENV CARGO_INCREMENTAL=0
@@ -34,10 +35,11 @@ RUN apt-get update \
 WORKDIR /srv/wprs
 
 COPY --from=builder /src/target/release/wprs /usr/local/bin/wprs
+COPY --from=builder /src/deploy/entrypoint.sh /usr/local/bin/wprs-entrypoint.sh
 COPY --from=builder /srv/stage/ /srv/wprs/
 
-# Only uploads, languages, cache and logs need write access.
-RUN mkdir -p /srv/wprs/wp-content/uploads \
+RUN chmod 0755 /usr/local/bin/wprs-entrypoint.sh \
+    && mkdir -p /srv/wprs/wp-content/uploads \
              /srv/wprs/wp-content/languages \
              /srv/wprs/wp-content/cache \
              /var/log/wprs \
@@ -51,7 +53,7 @@ USER wprs
 EXPOSE 8080
 
 HEALTHCHECK --interval=15s --timeout=3s --start-period=10s --retries=3 \
-    CMD curl -fsS http://127.0.0.1:8080/__wprs/health >/dev/null || exit 1
+    CMD curl -fsS http://127.0.0.1:${PORT:-8080}/__wprs/health >/dev/null || exit 1
 
-ENTRYPOINT ["/usr/local/bin/wprs"]
-CMD ["serve", "--config", "/srv/wprs/wprs.toml", "--listen", "0.0.0.0:8080", "--root", "/srv/wprs"]
+ENTRYPOINT ["/usr/local/bin/wprs-entrypoint.sh"]
+CMD []

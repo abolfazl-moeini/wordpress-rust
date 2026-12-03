@@ -315,7 +315,9 @@ fn sql_server(ctx: &mut Ctx) -> Result<Json> {
             .next()
             .unwrap_or_default(),
     );
-    let mariadb = version.to_ascii_lowercase().contains("mariadb");
+    let lower = version.to_ascii_lowercase();
+    let is_sqlite_or_pg = lower.contains("sqlite") || lower.contains("postgresql");
+    let mariadb = lower.contains("mariadb");
     let recommended = if mariadb { "10.11" } else { "8.0" };
     let product = if mariadb { "MariaDB" } else { "MySQL" };
     let mut r = result(
@@ -326,7 +328,7 @@ fn sql_server(ctx: &mut Ctx) -> Result<Json> {
         "<p>The SQL server is a required piece of software for the database WordPress uses to store all your site&#8217;s content and settings.</p>".into(),
         Some(external("https://wordpress.org/about/requirements/", "Learn more about what WordPress requires to run.")),
     );
-    if !version_le(recommended, &version) {
+    if !is_sqlite_or_pg && !version_le(recommended, &version) {
         set(&mut r, "status", "recommended");
         set(&mut r, "label", "Outdated SQL server");
         append(
@@ -337,7 +339,7 @@ fn sql_server(ctx: &mut Ctx) -> Result<Json> {
             ),
         );
     }
-    if !version_le("5.5", &version) {
+    if !is_sqlite_or_pg && !version_le("5.5", &version) {
         set(&mut r, "status", "critical");
         set(&mut r, "label", "Severely outdated SQL server");
         if let Json::Object(m) = &mut r {

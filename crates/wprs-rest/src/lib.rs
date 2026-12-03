@@ -306,6 +306,12 @@ pub trait RestContext:
     fn uploads_basedir(&self) -> Option<std::path::PathBuf> {
         None
     }
+    /// Called after a media file (original or generated size) is written under
+    /// `uploads_basedir`, allowing remote object storage (S3/R2/Vercel Blob) to mirror it.
+    fn on_upload_written(&self, _abs_path: &std::path::Path, _data: &[u8]) {}
+    /// Called after a media file is deleted under `uploads_basedir`, allowing remote
+    /// object storage (S3/R2/Vercel Blob) to delete the corresponding object.
+    fn on_upload_deleted(&self, _abs_path: &std::path::Path) {}
     /// A configured EMPTY_TRASH_DAYS/WP_POST_REVISIONS-style constant whose
     /// write behaviour is not ported; writes refuse while one is set.
     fn unported_write_constant(&self) -> Option<&'static str> {

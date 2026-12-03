@@ -587,6 +587,10 @@ fn respond(front: &Front, setup: &SetupConfig, path: &str, input: &Input) -> Res
                         .to_string()
                 })?;
             let database = wprs_db::DatabaseConfig {
+                driver: None,
+                url: None,
+                path: None,
+                ssl_mode: None,
                 host: if host.is_empty() {
                     "localhost".into()
                 } else {
@@ -906,6 +910,10 @@ mod tests {
     #[test]
     fn written_configuration_parses() {
         let database = wprs_db::DatabaseConfig {
+            driver: None,
+            url: None,
+            path: None,
+            ssl_mode: None,
             host: "127.0.0.1".into(),
             port: 3307,
             socket: None,

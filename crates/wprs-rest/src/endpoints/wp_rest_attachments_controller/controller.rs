@@ -1657,6 +1657,7 @@ impl WpRestAttachmentsController {
                 Some(error_status_data(500)),
             ));
         }
+        ctx.on_upload_written(&dest, data);
 
         let mut out = PhpArray::new();
         put(&mut out, "file", text(&dest.to_string_lossy()));
@@ -1759,6 +1760,7 @@ impl WpRestAttachmentsController {
                 Some(error_status_data(500)),
             ));
         }
+        ctx.on_upload_written(&dest, &data);
 
         let mut out = PhpArray::new();
         put(&mut out, "file", text(&dest.to_string_lossy()));

@@ -36,6 +36,7 @@ pub mod pclzip_archive;
 pub mod pclzip_ops;
 #[path = "media/srcset.rs"]
 pub mod srcset;
+pub mod storage;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MediaError {

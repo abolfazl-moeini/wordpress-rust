@@ -663,6 +663,7 @@ pub(crate) fn move_upload<C: RestContext>(
     let new_file = PathBuf::from(format!("{}/{filename_text}", dir.path.display()));
     std::fs::write(&new_file, data)
         .map_err(|e| RestError::Unsupported(format!("upload move failed: {e}")))?;
+    ctx.on_upload_written(&new_file, data);
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -717,6 +718,7 @@ pub fn handle_import_upload<C: RestContext>(
     let new_file = PathBuf::from(format!("{}/{filename_text}", dir.path.display()));
     std::fs::write(&new_file, data)
         .map_err(|e| RestError::Unsupported(format!("upload move failed: {e}")))?;
+    ctx.on_upload_written(&new_file, data);
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -1448,6 +1450,9 @@ pub fn update_image_subsizes<C: RestContext>(ctx: &mut C, id: i64) -> Result<(),
     missing.sort_by_key(|s| rank(&s.name));
     for sub in &missing {
         if let Some(saved) = editor.make_subsize(sub)? {
+            if let Ok(bytes) = std::fs::read(&saved.path) {
+                ctx.on_upload_written(&saved.path, &bytes);
+            }
             if let Some(Value::Array(sizes)) = meta.get_mut(&Key::from_bytes(b"sizes".to_vec())) {
                 sizes.insert(
                     Key::from_bytes(sub.name.as_bytes().to_vec()),
@@ -1604,6 +1609,9 @@ fn create_image_subsizes<C: RestContext>(
     let editor = editor.exif_rotated(orientation).unwrap_or(editor);
     for sub in &sizes {
         if let Some(saved) = editor.make_subsize(sub)? {
+            if let Ok(bytes) = std::fs::read(&saved.path) {
+                ctx.on_upload_written(&saved.path, &bytes);
+            }
             if let Some(Value::Array(existing)) = meta.get_mut(&Key::from_bytes(b"sizes".to_vec()))
             {
                 existing.insert(
@@ -1874,6 +1882,7 @@ fn attach_cover<C: RestContext>(
     let new_file = PathBuf::from(format!("{}/{filename_text}", dir.path.display()));
     std::fs::write(&new_file, &cover.data)
         .map_err(|e| RestError::Unsupported(format!("upload move failed: {e}")))?;
+    ctx.on_upload_written(&new_file, &cover.data);
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -3131,7 +3140,9 @@ fn delete_attachment_rows_and_files<C: RestContext>(
             if name.contains('/') || name == ".." {
                 return unsupported("intermediate file names with directories");
             }
-            let _ = std::fs::remove_file(dir.join(name));
+            let target = dir.join(name);
+            let _ = std::fs::remove_file(&target);
+            ctx.on_upload_deleted(&target);
         }
         Some(main)
     } else {
@@ -3141,7 +3152,8 @@ fn delete_attachment_rows_and_files<C: RestContext>(
         delete_attachment_backups(&basedir, &meta, &backups);
     }
     if let Some(main) = main {
-        let _ = std::fs::remove_file(main);
+        let _ = std::fs::remove_file(&main);
+        ctx.on_upload_deleted(&main);
     }
     Ok(true)
 }

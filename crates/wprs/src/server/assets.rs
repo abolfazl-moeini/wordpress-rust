@@ -293,6 +293,7 @@ type CombinedKey = (PathBuf, bool, String);
 pub struct AssetCache {
     content_root: PathBuf,
     static_root: PathBuf,
+    storage: Option<Arc<wprs_media::storage::UploadStorage>>,
     file_shards: [FileShard; ASSET_SHARDS],
     combined: RwLock<HashMap<CombinedKey, CachedCombinedEntry>>,
     revalidation_ttl_ms: u64,
@@ -354,6 +355,7 @@ impl AssetCache {
         Self {
             content_root,
             static_root,
+            storage: None,
             file_shards: std::array::from_fn(|_| FileShard::default()),
             combined: RwLock::new(HashMap::new()),
             revalidation_ttl_ms: revalidation_ttl.as_millis() as u64,
@@ -366,6 +368,13 @@ impl AssetCache {
             evict_cursor: AtomicUsize::new(0),
             seq: AtomicU64::new(0),
         }
+    }
+
+    pub fn with_storage(mut self, storage: Arc<wprs_media::storage::UploadStorage>) -> Self {
+        if storage.is_remote() {
+            self.storage = Some(storage);
+        }
+        self
     }
 
     #[inline]
@@ -916,6 +925,61 @@ pub fn serve(
 /// Full blocking static asset + `load-scripts.php`/`load-styles.php` handler
 /// that populates `cache` (when supplied) and supports negotiated Brotli / gzip
 /// encoding per RFC 9110.
+fn serve_remote_upload(
+    storage: &wprs_media::storage::UploadStorage,
+    method: &str,
+    relative: &Path,
+    rel: &str,
+) -> Option<Response> {
+    let ext_lower = relative.extension()?.to_str()?.to_ascii_lowercase();
+    let default_mime = mime(&ext_lower)?;
+    if !matches!(method, "GET" | "HEAD") {
+        let mut response = empty(StatusCode::METHOD_NOT_ALLOWED);
+        response
+            .headers_mut()
+            .insert(header::ALLOW, HeaderValue::from_static("GET, HEAD"));
+        return Some(response);
+    }
+    if let Some(target) = storage.public_url_for(rel)
+        && let Ok(loc) = HeaderValue::from_str(&target)
+    {
+        let mut response = empty(StatusCode::FOUND);
+        let headers = response.headers_mut();
+        headers.insert(header::LOCATION, loc);
+        headers.insert(
+            header::CACHE_CONTROL,
+            HeaderValue::from_static("public, max-age=31536000"),
+        );
+        return Some(response);
+    }
+    let (bytes, ct) = storage.get(rel).ok()??;
+    let content_type = ct
+        .as_deref()
+        .and_then(|v| HeaderValue::from_str(v).ok())
+        .unwrap_or_else(|| HeaderValue::from_static(default_mime));
+    let len = bytes.len();
+    let mut response = Response::new(if method == "HEAD" {
+        Body::empty()
+    } else {
+        Body::from(bytes)
+    });
+    let headers = response.headers_mut();
+    headers.insert(header::CONTENT_TYPE, content_type);
+    headers.insert(
+        header::CONTENT_LENGTH,
+        HeaderValue::from_str(&len.to_string()).unwrap(),
+    );
+    headers.insert(
+        header::CACHE_CONTROL,
+        HeaderValue::from_static("public, max-age=31536000"),
+    );
+    headers.insert(
+        HeaderName::from_static("x-content-type-options"),
+        HeaderValue::from_static("nosniff"),
+    );
+    Some(response)
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn serve_with_cache(
     root: &Path,
@@ -976,7 +1040,15 @@ pub fn serve_with_cache(
         file.push(component);
         match fs::symlink_metadata(&file) {
             Ok(metadata) if !metadata.file_type().is_symlink() => final_meta = Some(metadata),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return None,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                if let Some(rel) = path.strip_prefix("/wp-content/uploads/")
+                    && let Some(storage) = cache.and_then(|c| c.storage.as_deref())
+                    && storage.is_remote()
+                {
+                    return serve_remote_upload(storage, method, relative, rel);
+                }
+                return None;
+            }
             _ => return denied(),
         }
     }
