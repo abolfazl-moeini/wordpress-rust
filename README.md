@@ -55,11 +55,55 @@ The charts compare three built-in `wprs` modes:
 
 </details>
 
-## Getting started
+## Get started
+
+### Local
+
+Requires stable Rust. Embedded SQLite works out of the box with no database server (PostgreSQL and MySQL/MariaDB are also supported):
+
+```bash
+git clone https://github.com/cullenwebber/wordpress-rust.git
+cd wordpress-rust
+cargo build --release --no-default-features --locked -p wprs --bin wprs
+
+cp deploy/wprs.toml.sqlite.example wprs.toml
+./target/release/wprs install --config wprs.toml --url http://127.0.0.1:8080 \
+  --title "My Site" --admin-user admin --admin-email you@example.test
+./target/release/wprs serve --config wprs.toml --listen 127.0.0.1:8080
+```
+
+Open `http://127.0.0.1:8080/` for the site or `http://127.0.0.1:8080/wp-admin/` for the dashboard.
+
+### Cloudflare
+
+Run 100% on Cloudflare with zero external database: Cloudflare Containers runs `wprs` with embedded SQLite, Litestream continuously replicates the database to a single Cloudflare R2 bucket (which also stores media uploads), and the Worker caches public pages and admin assets at the edge.
+
+```bash
+cd deploy/cloudflare
+npm install
+npx wrangler r2 bucket create wprs-site
+
+# Set your Worker secrets (R2 API token + random seed)
+npx wrangler secret put R2_BUCKET
+npx wrangler secret put CLOUDFLARE_ACCOUNT_ID
+npx wrangler secret put R2_ACCESS_KEY_ID
+npx wrangler secret put R2_SECRET_ACCESS_KEY
+npx wrangler secret put WPRS_SECRET_SEED
+
+npm run deploy
+```
+
+No local Docker? Set `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` in GitHub Actions secrets and trigger the **Deploy to Cloudflare Containers** workflow. To pin container placement closer to your users (for example `OC,APAC` or `WEUR,EEUR`), pass the `regions` workflow input or set `constraints.regions` in [deploy/cloudflare/wrangler.jsonc](deploy/cloudflare/wrangler.jsonc).
+
+### Vercel
+
+Import the repository into Vercel and attach **Neon Postgres** and **Vercel Blob** in the Storage tab. The root `Dockerfile` and `vercel.json` select Vercel's Container Runtime automatically.
+
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fcullenwebber%2Fwordpress-rust&env=DATABASE_URL,BLOB_READ_WRITE_TOKEN,WPRS_SECRET_SEED)
 
 ### Linux VPS
 
-Run the installer on Ubuntu, Debian, Rocky/AlmaLinux, or Alpine with embedded SQLite (zero database server) or MariaDB, plus `systemd` and automatic HTTPS via Caddy:
+On Ubuntu, Debian, Rocky/AlmaLinux, or Alpine, the installer sets up `wprs`, `systemd`, and automatic HTTPS via Caddy with embedded SQLite (or MariaDB/PostgreSQL):
 
 ```bash
 # Embedded SQLite (fastest setup, no database server):
@@ -71,32 +115,7 @@ curl -fsSL https://raw.githubusercontent.com/cullenwebber/wordpress-rust/main/de
   | sudo bash -s -- --domain example.com --email you@example.com --install-mariadb --enable-caddy
 ```
 
-Already have MySQL, MariaDB, or PostgreSQL/Neon? Pass `--postgres-url` or `--db-host`/`--db-name`/`--db-user`/`--db-pass`.
-
-### Cloudflare Containers & Vercel
-
-- **100% Cloudflare (zero external DB)**: Cloudflare Containers + embedded SQLite automatically replicated to Cloudflare R2 via Litestream (one R2 bucket for both DB and media). Set your R2 secrets and run `cd deploy/cloudflare && npm install && npm run deploy`, or trigger the `Deploy to Cloudflare Containers` GitHub Actions workflow with no local Docker.
-- **Vercel + Neon Postgres + Vercel Blob**: import the repo into Vercel (the root `Dockerfile` and `vercel.json` select Vercel's Container Runtime automatically) and attach Neon Postgres + Vercel Blob in the Storage tab.
-
-[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fcullenwebber%2Fwordpress-rust&env=DATABASE_URL,BLOB_READ_WRITE_TOKEN,WPRS_SECRET_SEED)
-
-### Build from source
-
-Requires stable Rust (and optionally MySQL/MariaDB or PostgreSQL; SQLite works out of the box with no database server):
-
-```bash
-git clone https://github.com/cullenwebber/wordpress-rust.git
-cd wordpress-rust
-cargo build --release --no-default-features --locked -p wprs --bin wprs
-
-# Pick SQLite (zero DB setup), PostgreSQL/Neon, or MySQL:
-cp deploy/wprs.toml.sqlite.example wprs.toml
-./target/release/wprs install --config wprs.toml --url http://127.0.0.1:8080 \
-  --title "My Site" --admin-user admin --admin-email you@example.test
-./target/release/wprs serve --config wprs.toml --listen 127.0.0.1:8080
-```
-
-Open `http://127.0.0.1:8080/` for the site or `/wp-admin/` for the dashboard. See [Deployment](docs/DEPLOY.md) for full Cloudflare, Vercel, Docker, and VPS instructions.
+Already have MySQL, MariaDB, or PostgreSQL/Neon? Pass `--postgres-url` or `--db-host`/`--db-name`/`--db-user`/`--db-pass`. See [Deployment](docs/DEPLOY.md) for full Cloudflare, Vercel, Docker, and VPS instructions.
 
 ## Trade-offs
 
