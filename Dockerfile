@@ -15,8 +15,10 @@ COPY wp-content ./wp-content
 COPY assets ./assets
 COPY deploy/entrypoint.sh ./deploy/entrypoint.sh
 
-# Production release binary.
-ENV CARGO_INCREMENTAL=0
+# Production release binary (thin LTO keeps Docker build RAM and time low on CI/PaaS builders).
+ENV CARGO_INCREMENTAL=0 \
+    CARGO_PROFILE_RELEASE_LTO=thin \
+    CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16
 RUN cargo build --release --no-default-features --locked -p wprs --bin wprs \
     && strip /src/target/release/wprs \
     && mkdir -p /srv/stage \
